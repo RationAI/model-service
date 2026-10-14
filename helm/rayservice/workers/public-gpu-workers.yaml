@@ -1,0 +1,70 @@
+groupName: gpu-workers
+replicas: 0
+minReplicas: 0
+maxReplicas: 4
+rayStartParams:
+  num-gpus: "1"
+template:
+  spec:
+    securityContext:
+      fsGroup: 1000
+      fsGroupChangePolicy: OnRootMismatch
+      runAsNonRoot: true
+      runAsUser: 1000
+      seccompProfile:
+        type: RuntimeDefault
+    containers:
+      - name: ray-worker
+        image: cerit.io/rationai/model-service:2.56.0-gpu
+        imagePullPolicy: Always
+        resources:
+          limits:
+            cpu: 8
+            memory: 24Gi
+            nvidia.com/gpu: 1
+          requests:
+            cpu: 8
+            memory: 24Gi
+        env:
+          - name: HTTPS_PROXY
+            value: http://proxy.ics.muni.cz:3128
+          - name: HF_TOKEN
+            valueFrom:
+              secretKeyRef:
+                name: huggingface-secret
+                key: token
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: ["ALL"]
+          runAsUser: 1000
+        lifecycle:
+          preStop:
+            exec:
+              command: ["/bin/sh", "-c", "ray stop"]
+        volumeMounts:
+          - name: data
+            mountPath: /mnt/data
+          - name: public-data
+            mountPath: /mnt/data/Public
+          - name: projects
+            mountPath: /mnt/projects
+          - name: trt-cache
+            mountPath: /mnt/cache
+          - name: huggingface-cache
+            mountPath: /mnt/huggingface_cache
+    volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: rationai-data-ro-pvc-jobs
+      - name: public-data
+        persistentVolumeClaim:
+          claimName: rationai-data-ro-pvc-jobs
+      - name: projects
+        persistentVolumeClaim:
+          claimName: rationai-projects-pvc-jobs
+      - name: trt-cache
+        emptyDir: {}
+      - name: huggingface-cache
+        persistentVolumeClaim:
+          claimName: huggingface-cache-pvc

@@ -1,0 +1,9 @@
+workers:
+  - public-cpu-workers
+  - public-gpu-workers
+
+applications:
+  - episeg-1-public
+  - heatmap-builder-public
+  - prov-gigapath
+  - virchow2
