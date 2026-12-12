@@ -41,7 +41,6 @@ if TYPE_CHECKING:
         ExecutionStorage,
         StorageUnit,
     )
-    from model_service.control_plane.scheduler.targets import CapacityLimits
 
 
 logger = logging.getLogger(__name__)
@@ -55,7 +54,7 @@ class ExecutionRepository:
         storage: ExecutionStorage,
         *,
         cipher: ProtectedContextCipher,
-        capacity_limits: CapacityLimits,
+        seats: int,
         processing_policy: RetryPolicy,
         finish_policy: RetryPolicy,
     ) -> None:
@@ -64,15 +63,15 @@ class ExecutionRepository:
         Args:
             storage: Where executions live.
             cipher: Cipher for provider contexts at rest.
-            capacity_limits: Attempts allowed at once per capacity key (a model,
-                or a model-free pipeline).
+            seats: Processing attempts the pipeline runner takes at once, over
+                the whole cluster.
             processing_policy: Processing retry policy.
             finish_policy: Provider finish retry policy.
         """
         self._storage = storage
         self._cipher = cipher
         self._transitions = ExecutionTransitions(processing_policy, finish_policy)
-        self._queue = WorkQueue(capacity_limits, self._transitions.expiry)
+        self._queue = WorkQueue(seats, self._transitions.expiry)
 
     async def initialize(self) -> None:
         """Prepare the storage before first use."""

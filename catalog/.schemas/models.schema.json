@@ -376,20 +376,6 @@
           "default": null,
           "description": "Seconds of low load before the autoscaler removes a replica; Ray Serve's default (600) when left out.",
           "title": "Downscale Delay S"
-        },
-        "max_concurrent_runs": {
-          "anyOf": [
-            {
-              "exclusiveMinimum": 0,
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Scheduled pipeline runs using this model at once; the control plane's PER_MODEL_LIMIT when left out.",
-          "title": "Max Concurrent Runs"
         }
       },
       "title": "Serving",

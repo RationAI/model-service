@@ -64,7 +64,6 @@ Main knobs in a model file, and the Serve option each becomes:
 - `serving.min_replicas`, `serving.max_replicas`, `serving.target_ongoing_requests`, `serving.downscale_delay_s` → `autoscaling_config`: Min/max replicas (default 0 and 4), scale target (default half of `batching.max_size`, at least 1) and Ray's scale-down delay.
 - `resources.cpus`, `resources.gpus`, `resources.memory_gib` → `ray_actor_options`: CPU (default 1), GPU (default 0, fractions share one) and memory (required, in GiB) reservation per replica. A model without a GPU also requests the CPU marker resource ([4. Cluster and Worker Resources](#4-cluster-and-worker-resources)).
 - `batching.max_size`, `batching.wait_s`: The largest batch the runtime gets, and how long the model host waits for more tiles before it runs a smaller one.
-- `serving.max_concurrent_runs`: Scheduled pipeline runs that may use the model at once. Default `controlPlane.perModelLimit`.
 
 Example serving block:
 
@@ -176,10 +175,8 @@ Durations are seconds and may be fractional. A control plane with an invalid set
 - `controlPlane.providerFinishAttempts` (`8`): Attempts at delivering a finished run's result, spanning several minutes of backoff.
 - `controlPlane.defaultDeadlineSeconds` (`21600`, 6 h): Deadline of a scheduled execution that asks for none.
 - `controlPlane.maximumDeadlineSeconds` (`86400`, 24 h): Longest deadline a caller may ask for.
-- `controlPlane.perModelLimit` (`2`): Scheduled runs that may use one model at once, when its file sets no `serving.max_concurrent_runs`. Also the limit of a pipeline that calls no model.
-- `controlPlane.maxConcurrentExecutions` (`4`): Attempts one control-plane pod runs at once, deliveries included.
 
-Size `maxConcurrentExecutions`, summed over the control-plane pods, against what the runner accepts (`max_ongoing_requests + max_queued_requests` per replica, times `max_replicas`). Work claimed beyond that is refused and requeued, see [Queues and Backpressure](../architecture/queues-and-backpressure.md).
+The control plane starts as many scheduled runs at once as the pipeline runner has seats (`pipelineRunner.deployment.max_ongoing_requests` times its `max_replicas`), over all its pods; the chart passes that as `RUNNER_SEATS`. See [Queues and Backpressure](../architecture/queues-and-backpressure.md#3-scheduler-capacity-the-pipeline-runners-seats).
 
 ## 6. Secrets
 

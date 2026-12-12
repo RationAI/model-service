@@ -14,13 +14,13 @@ moves it through processing and provider finish.
 | `worker.py`, `running_work.py` | Claim loop, lease renewal, dispatch, settlement |
 | `dispatch.py` | Calling the pipeline runner over HTTP |
 | `transitions/` | Every state change: admit, claim, renew, settle, cancel, lease recovery, deadlines. `ExecutionTransitions` holds one object per concern (`admission`, `leases`, `outcomes`, `expiry`); leases and outcomes get the expiry object for deadline checks |
-| `transitions/work.py` | What each work kind means: `WORK` maps every stored `WorkKind` to a `Work` (`Processing`, `Publication`, `Report`) that gives its attempt counter, retry policy, deadline, capacity, leased and waiting status and endings; `ProviderWork` adds the mutation mark, the outcome for the provider and the status after it. Transitions, queue, worker and views ask the object instead of comparing kinds |
+| `transitions/work.py` | What each work kind means: `WORK` maps every stored `WorkKind` to a `Work` (`Processing`, `Publication`, `Report`) that gives its attempt counter, retry policy, deadline, whether it holds a runner seat, leased and waiting status and endings; `ProviderWork` adds the mutation mark, the outcome for the provider and the status after it. Transitions, queue, worker and views ask the object instead of comparing kinds |
 | `internal_state.py`, `status.py` | Internal records, the scheduler's error codes |
 | `protocols.py` | `PipelineResolver` and `PipelineDispatch`, what the scheduler resolves and runs pipelines through, and the errors a dispatch raises |
-| `queue.py` | Which work is due, which attempt is claimed next (work holding no capacity, publication and reports, first; then processing with a free slot in each pool), what maintenance fixes |
+| `queue.py` | Which work is due, which attempt is claimed next (work holding no runner seat, publication and reports, first; then processing while a seat is free; each by priority, then due time, then age), what maintenance fixes |
 | `store/repository.py` | `ExecutionRepository`: every operation (admit, claim, renew, settle, cancel, maintain) as one transaction over a storage, applying `queue.py` and `transitions/`; encrypts provider contexts and drops them once work ends |
 | `store/storage.py` | What a storage must do: read and write records in transactions, and serialize claims |
-| `targets.py` | What an execution runs, and its capacity keys |
+| `targets.py` | What an execution runs |
 | `store/postgres/` | `PostgresStorage`: rows over a pooled connection; row locks guard each record's changes and one transaction-scoped advisory lock serializes claims |
 | `store/migrations/` | Yoyo migrations, applied at startup ([guide](store/migrations/README.md)) |
 | `store/protected_context.py` | AES-GCM encryption of provider secrets at rest |
@@ -41,9 +41,11 @@ cancel ────────────────────────�
 
 - An attempt sends the document stored at admission, whatever the catalog
   holds now.
-- A processing attempt is claimed only when each of its capacity keys has a
-  free slot: every model it calls (`serving.max_concurrent_runs`,
-  default `PER_MODEL_LIMIT`), or its pipeline ID when it calls none.
+- A processing attempt is claimed only while the pipeline runner has a free
+  seat: fewer live processing leases, over the whole cluster, than
+  `RUNNER_SEATS` (the chart's runner `max_ongoing_requests` x `max_replicas`).
+  A claimed run so never bounces off a full runner, and the next free seat
+  goes to the highest-priority due job. How runs share a model is Ray Serve's.
 - A runner that isn't ready (`GET /pipelines/ready` within
   `RUNNER_READY_SECONDS`) or rejects with 429, e.g. a model without a replica
   yet, is retried without spending an attempt.

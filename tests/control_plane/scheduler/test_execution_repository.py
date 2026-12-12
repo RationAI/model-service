@@ -1,4 +1,4 @@
-"""The execution repository: claim order, per-model capacity, leases, deadlines and credentials."""
+"""The execution repository: claim order, runner seats, leases, deadlines and credentials."""
 
 from __future__ import annotations
 
@@ -36,6 +36,7 @@ class ExecutionRepositoryTests(unittest.IsolatedAsyncioTestCase):
             clock=lambda: self.now,
             processing_policy=policy,
             finish_policy=policy,
+            seats=2,
         )
         self.storage = self.repository.storage
 
@@ -49,7 +50,6 @@ class ExecutionRepositoryTests(unittest.IsolatedAsyncioTestCase):
         pipeline_id: str = "pipeline-a",
         priority: int = Priority.NORMAL,
         *,
-        models: tuple[str, ...] | None = None,
         deadline: timedelta = timedelta(minutes=5),
         credential: str | None = None,
     ) -> str:
@@ -57,9 +57,7 @@ class ExecutionRepositoryTests(unittest.IsolatedAsyncioTestCase):
         admitted = await self.repository.admit(
             Admission(
                 identity=SubmissionIdentity("shared_storage", key, key),
-                target=stored_target(
-                    pipeline_id, (model_id,) if models is None else models
-                ),
+                target=stored_target(pipeline_id, (model_id,)),
                 invocation=Invocation(
                     inputs={},
                     parameters=None,
@@ -110,22 +108,7 @@ class ExecutionRepositoryTests(unittest.IsolatedAsyncioTestCase):
         assert selected is not None and selected.execution_id == urgent_id, selected
         assert (await self.repository.get(urgent_id)).priority == Priority.HIGH
 
-    async def test_a_model_with_urgent_work_is_served_before_older_models(
-        self,
-    ) -> None:
-        await self._admit_execution("older", "older-model")
-        await self._advance_time(timedelta(milliseconds=10))
-        await self._admit_execution("normal", "busy-model")
-        await self._advance_time(timedelta(milliseconds=10))
-        urgent_id = await self._admit_execution(
-            "urgent", "busy-model", priority=Priority.HIGH
-        )
-
-        selected = await self.repository.claim_due("worker", timedelta(seconds=30))
-
-        assert selected is not None and selected.execution_id == urgent_id, selected
-
-    async def test_processing_within_model_orders_by_due_time(self) -> None:
+    async def test_processing_orders_by_due_time(self) -> None:
         older_id = await self._admit_execution("older")
         older_claim = await self.repository.claim_due("worker", timedelta(seconds=30))
         assert older_claim is not None
@@ -180,89 +163,40 @@ class ExecutionRepositoryTests(unittest.IsolatedAsyncioTestCase):
         assert selected is not None
         assert selected.execution_id == newer_id, selected
 
-    async def test_processing_models_order_by_oldest_eligible_creation(self) -> None:
-        older_id = await self._admit_execution("older", "older-model")
-        older_claim = await self.repository.claim_due("worker", timedelta(seconds=30))
-        assert older_claim is not None
-        await self.repository.settle(
-            older_id,
-            older_claim.fencing_token,
-            ProcessingRejected(timedelta(milliseconds=200)),
-        )
-        await self._advance_time(timedelta(milliseconds=10))
-        await self._admit_execution("newer", "newer-model")
-        await self._advance_time(timedelta(milliseconds=300))
+    async def test_no_processing_is_claimed_while_every_seat_is_taken(self) -> None:
+        await self._admit_execution("first")
+        await self._admit_execution("second", "model-b", pipeline_id="other")
+        await self._admit_execution("third", "model-c", pipeline_id="third")
+        first = await self.repository.claim_due("worker-1", timedelta(seconds=30))
+        second = await self.repository.claim_due("worker-2", timedelta(seconds=30))
 
-        selected = await self.repository.claim_due("worker", timedelta(seconds=30))
+        third = await self.repository.claim_due("worker-1", timedelta(seconds=30))
 
-        assert selected is not None
-        assert selected.execution_id == older_id, selected
-
-    async def test_model_at_capacity_does_not_block_another_model(self) -> None:
-        await self._admit_execution("active")
-        active = await self.repository.claim_due("worker", timedelta(seconds=30))
-        assert active is not None
-        await self._advance_time(timedelta(milliseconds=10))
-        await self._admit_execution("blocked")
-        await self._advance_time(timedelta(milliseconds=10))
-        available_id = await self._admit_execution("available", "another-model")
-
-        selected = await self.repository.claim_due("worker", timedelta(seconds=30))
-
-        assert selected is not None
-        assert selected.execution_id == available_id, selected
-
-    async def test_pipelines_sharing_a_model_share_its_capacity(self) -> None:
-        await self._admit_execution("active", pipeline_id="first")
-        active = await self.repository.claim_due("worker", timedelta(seconds=30))
-        assert active is not None
-        await self._advance_time(timedelta(milliseconds=10))
-        await self._admit_execution("other-pipeline", pipeline_id="second")
-
-        selected = await self.repository.claim_due("worker", timedelta(seconds=30))
-
-        assert selected is None, selected
-
-    async def test_a_multi_model_run_waits_for_a_slot_in_every_model(self) -> None:
-        await self._admit_execution("active", "model-b")
-        assert await self.repository.claim_due("worker", timedelta(seconds=30))
-        await self._advance_time(timedelta(milliseconds=10))
-        await self._admit_execution("both", models=("model-a", "model-b"))
-        await self._advance_time(timedelta(milliseconds=10))
-        single_id = await self._admit_execution("single", "model-a")
-
-        selected = await self.repository.claim_due("worker", timedelta(seconds=30))
-
-        assert selected is not None and selected.execution_id == single_id, selected
-
-    async def test_a_multi_model_run_takes_a_slot_in_each_model(self) -> None:
-        both_id = await self._admit_execution("both", models=("model-b", "model-a"))
-        claimed = await self.repository.claim_due("worker", timedelta(seconds=30))
-        assert claimed is not None and claimed.execution_id == both_id, claimed
-        await self._admit_execution("first", "model-a")
-        await self._admit_execution("second", "model-b")
-
-        selected = await self.repository.claim_due("worker", timedelta(seconds=30))
-
-        assert selected is None, selected
-
-    async def test_model_free_runs_are_counted_by_their_pipeline(self) -> None:
-        await self._admit_execution("active", pipeline_id="free", models=())
-        assert await self.repository.claim_due("worker", timedelta(seconds=30))
-        await self._advance_time(timedelta(milliseconds=10))
-        await self._admit_execution("same", pipeline_id="free", models=())
-        await self._advance_time(timedelta(milliseconds=10))
-        other_id = await self._admit_execution("other", pipeline_id="also", models=())
-        await self._advance_time(timedelta(milliseconds=10))
-        model_id = await self._admit_execution("model", pipeline_id="free")
-
-        first = await self.repository.claim_due("worker", timedelta(seconds=30))
-        second = await self.repository.claim_due("worker", timedelta(seconds=30))
-        third = await self.repository.claim_due("worker", timedelta(seconds=30))
-
-        assert first is not None and first.execution_id == other_id, first
-        assert second is not None and second.execution_id == model_id, second
+        assert first is not None and second is not None
         assert third is None, third
+        await self._advance_time(timedelta(seconds=31))
+        assert await self.repository.claim_due("worker-1", timedelta(seconds=30))
+
+    async def test_a_freed_seat_goes_to_higher_priority_before_older_work(
+        self,
+    ) -> None:
+        running = [await self._admit_execution(k) for k in ("run-1", "run-2")]
+        claims = [
+            await self.repository.claim_due("worker", timedelta(seconds=30))
+            for _ in running
+        ]
+        await self._advance_time(timedelta(milliseconds=10))
+        await self._admit_execution("waiting")
+        await self._advance_time(timedelta(milliseconds=10))
+        urgent_id = await self._admit_execution("urgent", priority=Priority.HIGH)
+        assert claims[0] is not None
+        await self.repository.settle(
+            running[0], claims[0].fencing_token, ProcessingRejected(timedelta(hours=1))
+        )
+
+        selected = await self.repository.claim_due("worker", timedelta(seconds=30))
+
+        assert selected is not None and selected.execution_id == urgent_id, selected
 
     async def test_terminal_report_precedes_older_processing(self) -> None:
         await self._admit_execution("older")

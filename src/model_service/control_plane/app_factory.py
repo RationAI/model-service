@@ -39,7 +39,6 @@ from model_service.control_plane.scheduler.store.protected_context import (
     ProtectedContextCipher,
 )
 from model_service.control_plane.scheduler.store.repository import ExecutionRepository
-from model_service.control_plane.scheduler.targets import CapacityKind
 from model_service.control_plane.synchronous_runs import SynchronousPipelineService
 from model_service.http.auth import Access
 from model_service.http.errors import ApiErrorCode, http_error
@@ -57,10 +56,6 @@ if TYPE_CHECKING:
     from model_service.control_plane.catalog_mount import MountedCatalog
     from model_service.control_plane.scheduler.protocols import PipelineResolver
     from model_service.control_plane.scheduler.store.storage import ExecutionStorage
-    from model_service.control_plane.scheduler.targets import (
-        CapacityKey,
-        CapacityLimits,
-    )
     from model_service.http.contribution import (
         ControlPlaneContribution,
         RouteFactory,
@@ -91,39 +86,6 @@ def pipeline_resolver(catalog: Callable[[], Catalog]) -> PipelineResolver:
         return resolve_run(catalog(), pipeline_id, parameters)
 
     return resolve
-
-
-def capacity_limits(catalog: Callable[[], Catalog], default: int) -> CapacityLimits:
-    """Make the scheduler's slots per capacity key.
-
-    A model's `serving.max_concurrent_runs` sets its slots; a model
-    without it, one no longer deployed and a model-free pipeline get the
-    default.
-
-    Args:
-        catalog: Gives the catalog in use; it may reload between claims.
-        default: Slots where the catalog sets none (`PER_MODEL_LIMIT`).
-
-    Returns:
-        The limits.
-    """
-
-    def limit(key: CapacityKey) -> int:
-        """Slots of one capacity key in the current catalog.
-
-        Args:
-            key: A model or a model-free pipeline.
-
-        Returns:
-            How many attempts may hold a slot at once.
-        """
-        if key.kind is CapacityKind.MODEL:
-            model = catalog().models.get(key.id)
-            if model is not None and model.serving.max_concurrent_runs:
-                return model.serving.max_concurrent_runs
-        return default
-
-    return limit
 
 
 def create_app(
@@ -319,7 +281,7 @@ def build_control_plane(
     repository = ExecutionRepository(
         storage,
         cipher=cipher,
-        capacity_limits=capacity_limits(catalog, settings.per_model_limit),
+        seats=settings.runner_seats,
         processing_policy=RetryPolicy(
             max_attempts=settings.processing_attempts,
             initial_backoff=settings.initial_backoff,
@@ -345,7 +307,6 @@ def build_control_plane(
         maximum_timeout=settings.maximum_deadline,
         lease_duration=settings.lease_duration,
         poll_interval=settings.poll_interval,
-        max_concurrent=settings.max_concurrent_executions,
     )
 
     @asynccontextmanager

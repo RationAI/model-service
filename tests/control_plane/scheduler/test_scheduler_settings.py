@@ -29,8 +29,7 @@ class SchedulerSettingsTests(unittest.TestCase):
             CATALOG_RELOAD_SECONDS="2",
             SHARED_STORAGE_ROOTS=["/mnt/data", "/mnt/projects"],
             LEASE_SECONDS="12.5",
-            PER_MODEL_LIMIT="2",
-            MAX_CONCURRENT_EXECUTIONS="8",
+            RUNNER_SEATS="8",
         )
 
         self.assertEqual(settings.model_catalog_dir, Path("/etc/catalog"))
@@ -39,8 +38,7 @@ class SchedulerSettingsTests(unittest.TestCase):
             settings.shared_storage_roots, (Path("/mnt/data"), Path("/mnt/projects"))
         )
         self.assertEqual(settings.lease_duration, timedelta(seconds=12.5))
-        self.assertEqual(settings.per_model_limit, 2)
-        self.assertEqual(settings.max_concurrent_executions, 8)
+        self.assertEqual(settings.runner_seats, 8)
 
     def test_a_maximum_below_its_initial_value_is_rejected(self) -> None:
         for overrides in (

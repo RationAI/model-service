@@ -51,24 +51,24 @@ Requests sitting in the model host's [batching buffer](batching.md) count toward
 
 - **Warning**: If `max_ongoing_requests` is set too low (e.g., lower than `batching.max_size`), you might throttle your own batching mechanism because the replica will never accept enough requests to fill a batch.
 
-## 3. Scheduler Capacity (`controlPlane.perModelLimit`, `controlPlane.maxConcurrentExecutions`)
+## 3. Scheduler Capacity (the pipeline runner's seats)
 
-Scheduled runs wait in PostgreSQL, not in Ray.
+Scheduled runs wait in PostgreSQL, not in Ray, so they wait in priority order.
 
-- **Config**: `controlPlane.maxConcurrentExecutions` in the chart values; `serving.max_concurrent_runs` in a model file, or `controlPlane.perModelLimit` for a model file without that key.
+- **Config**: none of its own. The chart passes the control plane `RUNNER_SEATS`, the runner's `max_ongoing_requests` times its `autoscaling_config.max_replicas`.
 - **Behavior**:
-  - One control-plane replica runs up to `controlPlane.maxConcurrentExecutions` attempts at once, deliveries included.
-  - A processing attempt needs a free slot for every model its pipeline calls.
-  - Synchronous runs take no slot.
-  - The queue itself is unbounded: an execution stays `queued` until a slot is free or its deadline passes.
-
-Set `max_concurrent_runs` to the number of whole-slide runs a model's replicas should serve side by side. Runs that share a model share its batches.
+  - A processing attempt is claimed only while fewer than `RUNNER_SEATS` attempts hold a live lease, counted over every control-plane pod. A claimed run so finds a seat and never bounces off a full runner.
+  - The next free seat goes to the due attempt with the highest priority, then the earliest due, then the oldest. A `standalone` EMPAIA job is claimed before queued `preprocessing` jobs; one already running is not interrupted.
+  - Publication and reports hold no seat and are claimed first.
+  - Synchronous runs take a runner seat the scheduler does not count; a scheduled run claimed meanwhile waits in the runner's queue.
+  - Runs that share a model share its batches; how they share it is Ray Serve's.
+  - The queue itself is unbounded: an execution stays `queued` until a seat is free or its deadline passes.
 
 ## 4. Pipeline Runner Queue (`pipelineRunner.deployment`)
 
 - **Config**: `max_ongoing_requests`, `max_queued_requests`, `autoscaling_config` and `backpressure_config` under `pipelineRunner.deployment` in the chart values.
 - **Behavior**:
-  - One runner replica executes up to `max_ongoing_requests` runs at once, and `max_queued_requests` more wait.
+  - One runner replica executes up to `max_ongoing_requests` runs at once, and `max_queued_requests` more wait. The chart refuses a `max_queued_requests` below the seats, so runs claimed while the runner scales up wait for it.
   - A full queue refuses the run with `429` and `Retry-After` (`backpressure_config`). A refused run never started.
   - The runner scales to zero when idle.
 
@@ -109,7 +109,7 @@ A synchronous caller gets these refusals as a retryable `429` `pipeline_runner_b
 | **High Throughput / Batching** | Increase `serving.max_ongoing_requests` to ensure replicas can buffer enough work to form full batches.          |
 | **Latency Sensitive**          | Decrease `serving.max_queued_requests` to fail fast rather than returning stale responses after a long wait.     |
 | **Memory Constrained**         | Lower both values to prevent OOM errors by limiting the number of incomplete requests in system memory.          |
-| **Several slides at once**     | Raise `serving.max_concurrent_runs` and `serving.max_replicas` together.                                         |
-| **More scheduled runs**        | Raise `controlPlane.maxConcurrentExecutions`, and the runner's `max_ongoing_requests` or `max_replicas` to match. |
+| **Several slides at once**     | Raise `serving.max_replicas` of the model, and the runner's seats.                                               |
+| **More scheduled runs**        | Raise the runner's `max_ongoing_requests` or `max_replicas`, and its `max_queued_requests` to match.              |
 | **Fewer cold starts**          | Set `serving.min_replicas: 1` for the model, at the cost of a GPU held while idle.                               |
-| **`model_failed` under load**  | If the runner's log shows Serve refused the calls, raise `serving.max_queued_requests` or lower `max_concurrent_runs`. |
+| **`model_failed` under load**  | If the runner's log shows Serve refused the calls, raise `serving.max_queued_requests` or lower the runner's seats. |

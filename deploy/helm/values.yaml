@@ -32,10 +32,12 @@ pipelines: ["*"]
 # raises the latter to its largest model batch, so batches can fill).
 # A replica runs up to four runs at once, so it reads tiles for one run while
 # another waits on its model; the autoscaler adds a replica past two runs each.
+# Its seats, max_ongoing_requests x max_replicas, are how many scheduled runs
+# the control plane starts at once; the queue holds them all while it scales.
 pipelineRunner:
   deployment:
     max_ongoing_requests: 4
-    max_queued_requests: 4
+    max_queued_requests: 16
     backpressure_config:
       status_code: 429
       retry_after_s: 5
@@ -148,8 +150,6 @@ controlPlane:
   maximumBackoffSeconds: 300
   defaultDeadlineSeconds: 21600
   maximumDeadlineSeconds: 86400
-  perModelLimit: 2
-  maxConcurrentExecutions: 4
   resources:
     requests:
       cpu: 100m

@@ -156,6 +156,20 @@ The rayStartParams `resources` value of a CPU worker group: perWorker of the
 cpuWorkerResource.name Ray resource, quoted the way KubeRay and Ray's
 autoscaler expect ('"{\"cpu_worker\":100}"').
 */}}
+{{/*
+The pipeline runner's seats over the whole cluster: runs one replica takes at
+once times its most replicas. The control plane claims no more runs than this,
+so a claimed run never bounces off a full runner and loses its place in the
+queue's priority order. While the runner scales up, claimed runs wait in its
+queue, so the queue must hold them all.
+*/}}
+{{- define "model-service.runnerSeats" -}}
+{{- $deployment := .Values.pipelineRunner.deployment -}}
+{{- $seats := mul $deployment.max_ongoing_requests $deployment.autoscaling_config.max_replicas -}}
+{{- if lt (int $deployment.max_queued_requests) (int $seats) }}{{ fail (printf "pipelineRunner.deployment.max_queued_requests is %v, below the runner's %v seats (max_ongoing_requests x max_replicas): claimed runs would be refused while it scales up" $deployment.max_queued_requests $seats) }}{{ end -}}
+{{- $seats -}}
+{{- end -}}
+
 {{- define "model-service.cpuWorkerRayResources" -}}
 {{- $marker := required "cpuWorkerResource is required" .Values.cpuWorkerResource }}
 {{- dict $marker.name $marker.perWorker | toJson | replace "\"" "\\\"" | printf "\"%s\"" | squote }}

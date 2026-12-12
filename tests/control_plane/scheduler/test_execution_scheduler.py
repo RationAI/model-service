@@ -311,7 +311,7 @@ class ExecutionSchedulerTests(unittest.IsolatedAsyncioTestCase):
             while (await scheduler.get(execution_id)).status != status:
                 await asyncio.sleep(0.005)
 
-    async def test_worker_runs_claims_for_different_models_concurrently(self) -> None:
+    async def test_worker_runs_as_many_claims_as_the_runner_has_seats(self) -> None:
         both_started = asyncio.Event()
         started: list[str] = []
         release = asyncio.Event()
@@ -327,10 +327,9 @@ class ExecutionSchedulerTests(unittest.IsolatedAsyncioTestCase):
 
         fake = FakeDispatch({"a1": dispatch, "a2": dispatch})
         scheduler, worker = self._scheduler_and_worker(
-            InMemoryExecutionRepository(),
+            InMemoryExecutionRepository(seats=2),
             StubSharedStorageProvider(),
             fake,
-            max_concurrent=2,
         )
         first = await scheduler.schedule(self._request("a", pipeline_id="a1"))
         second = await scheduler.schedule(self._request("b", pipeline_id="a2"))
@@ -853,7 +852,6 @@ class ExecutionSchedulerTests(unittest.IsolatedAsyncioTestCase):
         *,
         clock: Callable[[], datetime] | None = None,
         lease_duration: timedelta = timedelta(minutes=1),
-        max_concurrent: int = 1,
     ) -> tuple[ExecutionScheduler, ExecutionWorker]:
         scheduler = ExecutionScheduler(
             repository=repository,
@@ -871,6 +869,5 @@ class ExecutionSchedulerTests(unittest.IsolatedAsyncioTestCase):
             dispatch=dispatch,
             owner="worker-1",
             lease_duration=lease_duration,
-            max_concurrent=max_concurrent,
         )
         return scheduler, worker

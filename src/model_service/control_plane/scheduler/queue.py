@@ -6,7 +6,6 @@ holds, so every storage behaves the same.
 
 from __future__ import annotations
 
-from collections import Counter
 from typing import TYPE_CHECKING
 
 from model_service.control_plane.scheduler.transitions.work import work_of
@@ -17,32 +16,28 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from model_service.control_plane.scheduler.internal_state import ExecutionRecord
-    from model_service.control_plane.scheduler.targets import (
-        CapacityKey,
-        CapacityLimits,
-    )
     from model_service.control_plane.scheduler.transitions.expiry import (
         ExpiryTransitions,
     )
 
 
-# Processing competes in groups: the models it calls, or a model-free pipeline's ID.
-type ProcessingGroup = tuple[tuple[str, ...], str | None]
-
-
 class WorkQueue:
     """The order work is claimed in and the fixes maintenance applies."""
 
-    def __init__(
-        self, capacity_limit: CapacityLimits, expiry: ExpiryTransitions
-    ) -> None:
-        """Keep the pool sizes and the expiry transitions.
+    def __init__(self, seats: int, expiry: ExpiryTransitions) -> None:
+        """Keep the runner's seats and the expiry transitions.
 
         Args:
-            capacity_limit: Slots of each capacity key.
+            seats: Processing attempts the pipeline runner takes at once, over
+                the whole cluster.
             expiry: The deadline and lease-recovery transitions.
+
+        Raises:
+            ValueError: If seats is not positive.
         """
-        self._capacity_limit = capacity_limit
+        if seats <= 0:
+            raise ValueError("seats must be positive")
+        self._seats = seats
         self._expiry = expiry
 
     @staticmethod
@@ -54,7 +49,7 @@ class WorkQueue:
             now: Current storage time.
 
         Returns:
-            True if a worker may claim it now, capacity permitting.
+            True if a worker may claim it now, a runner seat permitting.
         """
         return (
             execution.work_kind is not None
@@ -69,10 +64,10 @@ class WorkQueue:
     ) -> ExecutionRecord | None:
         """Choose the attempt to claim next.
 
-        Work that holds no capacity (publication and reports) comes first, by
-        priority and due time. Processing competes in groups of executions that call the same
-        models (a model-free pipeline by its ID): groups go by their top priority
-        and oldest execution, and a group is skipped while any pool it uses is full.
+        Work that holds no runner seat (publication and reports) comes first.
+        Processing is claimed only while a seat is free, so a claimed run never
+        waits on the runner and the queue keeps its order. Both go by priority,
+        then due time, then age.
 
         Args:
             executions: Every execution with work or a lease.
@@ -83,21 +78,12 @@ class WorkQueue:
         """
         executions = list(executions)
         due = [execution for execution in executions if self.is_due(execution, now)]
-        uncapped = [e for e in due if not work_of(e).capacity_keys(e)]
-        if uncapped:
-            return min(uncapped, key=_attempt_order)
-        groups: dict[ProcessingGroup, list[ExecutionRecord]] = {}
-        for execution in due:
-            groups.setdefault(_group(execution), []).append(execution)
-        active = _slots_in_use(executions, now)
-        for group in sorted(
-            groups.values(),
-            key=lambda g: (-max(e.priority for e in g), min(e.created_at for e in g)),
-        ):
-            keys = work_of(group[0]).capacity_keys(group[0])
-            if all(active[key] < self._capacity_limit(key) for key in keys):
-                return min(group, key=_attempt_order)
-        return None
+        seatless = [e for e in due if not work_of(e).holds_seat]
+        if seatless:
+            return min(seatless, key=_attempt_order)
+        if not due or _seats_in_use(executions, now) >= self._seats:
+            return None
+        return min(due, key=_attempt_order)
 
     def maintenance_change(
         self, execution: ExecutionRecord, now: datetime
@@ -123,27 +109,24 @@ class WorkQueue:
         return None if changed is execution else changed
 
 
-def _slots_in_use(
-    executions: Iterable[ExecutionRecord], now: datetime
-) -> Counter[CapacityKey]:
-    """Count the attempts holding a live lease, per capacity key their work takes.
+def _seats_in_use(executions: Iterable[ExecutionRecord], now: datetime) -> int:
+    """Count the attempts holding a live lease on work that takes a runner seat.
 
     Args:
         executions: Records to count over.
         now: Current storage time.
 
     Returns:
-        Slots in use per key.
+        Seats in use.
     """
-    counts: Counter[CapacityKey] = Counter()
-    for execution in executions:
-        if (
-            execution.work_kind is not None
-            and execution.fencing_token is not None
-            and _lease_live(execution, now)
-        ):
-            counts.update(work_of(execution).capacity_keys(execution))
-    return counts
+    return sum(
+        1
+        for execution in executions
+        if execution.work_kind is not None
+        and execution.fencing_token is not None
+        and _lease_live(execution, now)
+        and work_of(execution).holds_seat
+    )
 
 
 def _lease_live(execution: ExecutionRecord, now: datetime) -> bool:
@@ -154,9 +137,3 @@ def _lease_live(execution: ExecutionRecord, now: datetime) -> bool:
 def _attempt_order(execution: ExecutionRecord) -> tuple[object, ...]:
     """Higher priority first, then the earliest due, then the oldest."""
     return (-execution.priority, execution.next_attempt_at, execution.created_at)
-
-
-def _group(execution: ExecutionRecord) -> ProcessingGroup:
-    """The group an execution's processing competes in."""
-    target = execution.target
-    return (target.models, target.pipeline_id if not target.models else None)

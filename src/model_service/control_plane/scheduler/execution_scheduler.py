@@ -95,7 +95,6 @@ class ExecutionScheduler:
         clock: Callable[[], datetime] | None = None,
         lease_duration: timedelta = timedelta(seconds=300),
         poll_interval: float = 0.5,
-        max_concurrent: int = 1,
     ) -> None:
         """Validate timing settings and wire a worker with a private local cancellation registry.
 
@@ -112,7 +111,6 @@ class ExecutionScheduler:
             clock: Source of the current time; defaults to UTC now.
             lease_duration: How long a claim stays valid without renewal.
             poll_interval: Seconds between worker polls for due work.
-            max_concurrent: Maximum attempts this process runs at once.
 
         Raises:
             ValueError: lease_duration or poll_interval is not positive.
@@ -135,7 +133,6 @@ class ExecutionScheduler:
             owner=f"execution-scheduler-{uuid4()}",
             lease_duration=lease_duration,
             active_work=self._active_work,
-            max_concurrent=max_concurrent,
         )
         self._poll_interval = poll_interval
         self._running = False

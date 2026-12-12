@@ -162,7 +162,7 @@ class SubmissionIdentity:
 
 
 class Priority(IntEnum):
-    """Order in which due work is claimed; higher first, within each model's capacity.
+    """Order in which due work is claimed; higher first, as runner seats free up.
 
     Internal for now: providers set it, the public API does not take it.
     """

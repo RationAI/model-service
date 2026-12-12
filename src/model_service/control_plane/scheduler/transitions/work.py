@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
 from model_service.contracts.scheduling import (
     ExecutionError,
@@ -41,7 +41,6 @@ if TYPE_CHECKING:
         RetryPolicy,
         WorkClaim,
     )
-    from model_service.control_plane.scheduler.targets import CapacityKey
 
 
 _DEADLINE_EXCEEDED = ExecutionError(
@@ -94,9 +93,9 @@ class Work(ABC):
         """The time after which this work is no longer attempted: the execution deadline."""
         return execution.deadline_at
 
-    @abstractmethod
-    def capacity_keys(self, execution: ExecutionRecord) -> tuple[CapacityKey, ...]:
-        """The pools a leased attempt takes a slot in; work with none is claimed first."""
+    holds_seat: ClassVar[bool]
+    """Whether a leased attempt takes one of the pipeline runner's seats; work
+    taking none is claimed first."""
 
     def fail(
         self,
@@ -197,7 +196,9 @@ class Work(ABC):
 
 
 class Processing(Work):
-    """Running the pipeline: counted by processing attempts, holds model capacity."""
+    """Running the pipeline: counted by processing attempts, holds a runner seat."""
+
+    holds_seat = True
 
     report_pending = False
 
@@ -221,21 +222,19 @@ class Processing(Work):
         """Queued again while the retry waits."""
         return ExecutionStatus.QUEUED
 
-    def capacity_keys(self, execution: ExecutionRecord) -> tuple[CapacityKey, ...]:
-        """The pools of the models the pipeline calls."""
-        return execution.target.capacity_keys
-
     def exhausted(self, execution: ExecutionRecord, now: datetime) -> ExecutionRecord:
         """Fail the execution as out of processing attempts and tell the provider."""
         return self.fail(execution, _PROCESSING_EXHAUSTED, now, report=True)
 
 
 class ProviderWork(Work):
-    """Work the provider adapter runs: finish attempts, no model capacity, a mutation mark.
+    """Work the provider adapter runs: finish attempts, no runner seat, a mutation mark.
 
     Once the mark is set the provider may have been reached, so an attempt
     interrupted after it is never repeated.
     """
+
+    holds_seat = False
 
     @abstractmethod
     def outcome(self, claim: WorkClaim) -> ProviderFinishOutcome:
@@ -268,10 +267,6 @@ class ProviderWork(Work):
     def waiting_status(self, execution: ExecutionRecord) -> ExecutionStatus:
         """Unchanged."""
         return execution.status
-
-    def capacity_keys(self, execution: ExecutionRecord) -> tuple[CapacityKey, ...]:
-        """None."""
-        return ()
 
     def retry(
         self, execution: ExecutionRecord, now: datetime, backoff: timedelta

@@ -93,10 +93,7 @@ class SchedulerSettings(BaseSettings):
         gt=timedelta(0),
         validation_alias="MAXIMUM_DEADLINE_SECONDS",
     )
-    per_model_limit: int = Field(default=1, gt=0, validation_alias="PER_MODEL_LIMIT")
-    max_concurrent_executions: int = Field(
-        default=4, gt=0, validation_alias="MAX_CONCURRENT_EXECUTIONS"
-    )
+    runner_seats: int = Field(default=1, gt=0, validation_alias="RUNNER_SEATS")
 
     @model_validator(mode="after")
     def _validate_policy_bounds(self) -> Self:

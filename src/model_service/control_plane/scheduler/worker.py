@@ -69,9 +69,8 @@ class ExecutionWorker:
         owner: str,
         lease_duration: timedelta,
         active_work: ActiveWorkRegistry,
-        max_concurrent: int = 1,
     ) -> None:
-        """Store collaborators and the number of attempts to run at once.
+        """Store collaborators.
 
         Args:
             repository: Durable execution store.
@@ -80,20 +79,13 @@ class ExecutionWorker:
             owner: Lease owner ID of this worker.
             lease_duration: How long a claim stays valid without renewal.
             active_work: Registry of local tasks, used for prompt cancellation.
-            max_concurrent: Processing and provider attempts run at once.
-
-        Raises:
-            ValueError: max_concurrent is not positive.
         """
-        if max_concurrent <= 0:
-            raise ValueError("concurrency limits must be positive")
         self._repository = repository
         self._providers = dict(providers)
         self._dispatch = dispatch
         self._owner = owner
         self._lease_duration = lease_duration
         self._active_work = active_work
-        self._max_concurrent = max_concurrent
 
     async def run(self, stop: asyncio.Event, *, poll_interval: float) -> None:
         """Run maintenance and the claim loop until stop is set.
@@ -132,34 +124,35 @@ class ExecutionWorker:
                 await asyncio.wait_for(stop.wait(), timeout=poll_interval)
 
     async def _run_claims(self, stop: asyncio.Event, *, poll_interval: float) -> None:
-        """Claim work into free slots and start a task per claim until stop is set.
+        """Claim due work and start a task per claim until stop is set.
+
+        How much runs at once is the repository's to say: it hands out
+        processing only while a runner seat is free.
 
         Claim failures are logged and the loop continues. On exit all running
         attempts are cancelled and awaited.
 
         Args:
             stop: Event that ends the loop.
-            poll_interval: Seconds to wait when nothing was claimed and slots are free.
+            poll_interval: Seconds to wait when nothing was claimed.
         """
         running: set[asyncio.Task[None]] = set()
         stopping = asyncio.ensure_future(stop.wait())
         try:
             while not stop.is_set():
-                free = self._max_concurrent - len(running)
                 claim = None
-                if free > 0:
-                    try:
-                        claim = await self._repository.claim_due(
-                            self._owner, self._lease_duration
-                        )
-                    except Exception:
-                        logger.exception("execution claim failed")
+                try:
+                    claim = await self._repository.claim_due(
+                        self._owner, self._lease_duration
+                    )
+                except Exception:
+                    logger.exception("execution claim failed")
                 if claim is not None:
                     running.add(asyncio.create_task(self._process_logged(claim)))
                     continue
                 await asyncio.wait(
                     {stopping, *running},
-                    timeout=poll_interval if free > 0 else None,
+                    timeout=poll_interval,
                     return_when=asyncio.FIRST_COMPLETED,
                 )
                 running.difference_update({task for task in running if task.done()})

@@ -205,15 +205,15 @@ class InMemoryExecutionRepository(ExecutionRepository):
         clock: Callable[[], datetime] = utc_now,
         processing_policy: RetryPolicy | None = None,
         finish_policy: RetryPolicy | None = None,
+        seats: int = 1,
     ) -> None:
         """Build the repository over a new `MemoryStorage` with the test cipher.
-
-        Every capacity key has one slot.
 
         Args:
             clock: The storage's clock.
             processing_policy: Processing retry policy; 3 attempts by default.
             finish_policy: Provider finish retry policy; 3 attempts by default.
+            seats: The pipeline runner's seats; one by default.
         """
         default_policy = RetryPolicy(
             max_attempts=3,
@@ -224,7 +224,7 @@ class InMemoryExecutionRepository(ExecutionRepository):
         super().__init__(
             self.storage,
             cipher=TEST_CIPHER,
-            capacity_limits=lambda _key: 1,
+            seats=seats,
             processing_policy=processing_policy or default_policy,
             finish_policy=finish_policy or default_policy,
         )

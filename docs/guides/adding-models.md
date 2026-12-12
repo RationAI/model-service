@@ -121,7 +121,7 @@ A batch runs when it holds `max_size` items, or after waiting `wait_s` seconds f
 
 `resources` is what one replica reserves: `memory_gib` is required, `cpus` defaults to 1 and `gpus` to 0. `gpus: 0.5` shares one GPU.
 
-Leave `serving` out until you have a reason to set it. Its keys are `min_replicas`, `max_replicas`, `target_ongoing_requests`, `max_ongoing_requests`, `max_queued_requests`, `downscale_delay_s` and `max_concurrent_runs`. The defaults follow from `batching.max_size`. With `min_replicas` at its default of 0, an idle model frees its GPU. [Queues and Backpressure](../architecture/queues-and-backpressure.md) lists every default.
+Leave `serving` out until you have a reason to set it. Its keys are `min_replicas`, `max_replicas`, `target_ongoing_requests`, `max_ongoing_requests`, `max_queued_requests` and `downscale_delay_s`. The defaults follow from `batching.max_size`. With `min_replicas` at its default of 0, an idle model frees its GPU. [Queues and Backpressure](../architecture/queues-and-backpressure.md) lists every default.
 
 ### Digest
 

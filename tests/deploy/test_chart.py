@@ -235,9 +235,16 @@ def test_the_runner_takes_the_runs_the_control_plane_sends_it() -> None:
         env = {e["name"]: e.get("value") for e in container["env"]}
 
         assert autoscaling["target_ongoing_requests"] <= runner["max_ongoing_requests"]
-        assert int(env["PER_MODEL_LIMIT"]) <= (
-            runner["max_ongoing_requests"] * autoscaling["max_replicas"]
-        )
+        seats = runner["max_ongoing_requests"] * autoscaling["max_replicas"]
+        assert int(env["RUNNER_SEATS"]) == seats
+        assert runner["max_queued_requests"] >= seats
+
+
+def test_a_runner_queue_shorter_than_its_seats_fails_the_render() -> None:
+    with pytest.raises(subprocess.CalledProcessError) as failed:
+        render(TEST_VALUES, **{"pipelineRunner.deployment.max_queued_requests": 1})
+
+    assert "below the runner's 2 seats" in failed.value.stderr
 
 
 def test_sensitive_cluster_deploys_every_pipeline() -> None:

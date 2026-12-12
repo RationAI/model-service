@@ -11,9 +11,9 @@ modelSettings:
     MLFLOW_TRACKING_URI: https://mlflow.rationai.cloud.e-infra.cz
 
 pipelines: [prostate-heatmap, virchow2-embeddings, prov-gigapath-embeddings, episeg-heatmap]
-# One replica on the whole 4-CPU worker, running two runs at once, so both of a
-# model's scheduled runs (perModelLimit) fit; the scheduler claims no more
-# (maxConcurrentExecutions), so no run waits here. It scales to zero when idle.
+# One replica on the whole 4-CPU worker, running two runs at once: two seats,
+# so the control plane starts two scheduled runs at once. It scales to zero
+# when idle.
 # The models share one MIG slice, so more runs would only queue on it.
 pipelineRunner:
   deployment:
@@ -67,9 +67,6 @@ controlPlane:
   # Under half of the 300 s downscale delay of the runner and the embedding
   # models, so a replica that came up waits for its requeued job.
   maximumBackoffSeconds: 120
-  perModelLimit: 2
-  # The runner's two seats; a claimed run beyond them would time out on /ready.
-  maxConcurrentExecutions: 2
 
 empaia:
   # The test instance's App API, under the name its Workbench Daemon hands to JES.

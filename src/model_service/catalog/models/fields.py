@@ -49,7 +49,6 @@ class Serving(Block):
         max_ongoing_requests: Requests one replica takes at once.
         max_queued_requests: Requests queued before callers are refused.
         downscale_delay_s: Idle seconds before the autoscaler removes a replica.
-        max_concurrent_runs: Scheduled pipeline runs using the model at once.
     """
 
     min_replicas: int = Field(
@@ -81,15 +80,6 @@ class Serving(Block):
             "Seconds of low load before the autoscaler removes a replica; Ray "
             "Serve's default (600) when left out."
         ),
-    )
-    max_concurrent_runs: int | None = Field(
-        None,
-        gt=0,
-        description=(
-            "Scheduled pipeline runs using this model at once; the control plane's "
-            "PER_MODEL_LIMIT when left out."
-        ),
-        strict=True,
     )
 
     @model_validator(mode="after")

@@ -91,10 +91,8 @@ spec:
               value: {{ .Values.controlPlane.defaultDeadlineSeconds | quote }}
             - name: MAXIMUM_DEADLINE_SECONDS
               value: {{ .Values.controlPlane.maximumDeadlineSeconds | quote }}
-            - name: PER_MODEL_LIMIT
-              value: {{ .Values.controlPlane.perModelLimit | quote }}
-            - name: MAX_CONCURRENT_EXECUTIONS
-              value: {{ .Values.controlPlane.maxConcurrentExecutions | quote }}
+            - name: RUNNER_SEATS
+              value: {{ include "model-service.runnerSeats" . | quote }}
 {{- include "model-service.empaiaEnv" . | nindent 12 }}
             {{- with .Values.empaia.marketplace }}
             {{- if and $empaia .url }}
