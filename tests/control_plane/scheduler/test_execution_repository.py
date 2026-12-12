@@ -180,16 +180,21 @@ class ExecutionRepositoryTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_freed_seat_goes_to_higher_priority_before_older_work(
         self,
     ) -> None:
-        running = [await self._admit_execution(k) for k in ("run-1", "run-2")]
+        running = [
+            await self._admit_execution(k, f"model-{k}") for k in ("run-1", "run-2")
+        ]
         claims = [
             await self.repository.claim_due("worker", timedelta(seconds=30))
             for _ in running
         ]
         await self._advance_time(timedelta(milliseconds=10))
-        await self._admit_execution("waiting")
+        await self._admit_execution("waiting", "model-waiting")
         await self._advance_time(timedelta(milliseconds=10))
-        urgent_id = await self._admit_execution("urgent", priority=Priority.HIGH)
-        assert claims[0] is not None
+        urgent_id = await self._admit_execution(
+            "urgent", "model-urgent", priority=Priority.HIGH
+        )
+        assert claims[0] is not None and claims[1] is not None
+        assert await self.repository.claim_due("worker", timedelta(seconds=30)) is None
         await self.repository.settle(
             running[0], claims[0].fencing_token, ProcessingRejected(timedelta(hours=1))
         )
