@@ -72,3 +72,39 @@ connection` to `test-jobs-app-api`. It is the known SDK warning, seen on EMPAIA
 runs since 2026-10-29, not a change from this SDK.
 
 **Cleanup.** The GPU worker scaled to zero once the run was over.
+
+## Standalone jobs from the case browser
+
+**Two failed jobs, revision 65.** Standalone ProstHM jobs `236f384f` and
+`632088d3` failed with "EMPAIA rejected the application request". The App
+Service answered 404 to `GET inputs/region_of_interest` and to
+`POST outputs/heatmap`. Its input validation said "region_of_interest of type
+collection not available on MDS". Each job's input was a single `rectangle`
+annotation, though the registered EAD declares a collection of polygons. The
+examination's workbench scope, opened on 2026-11-25, held a copy of the EAD
+from that day, which declared a rectangle. The app ID came from the namespace
+alone, so the 2026-12-05 change to polygons kept the ID. The panel drew from
+the scope's old EAD, while the App Service checked jobs against the current
+one.
+
+Admission had also probed the region of interest with a GET and read the 404
+as "not given", so the first job ran over the whole slide before it failed.
+
+**Fixes.**
+
+- `aa58b49b`: a job takes the inputs its mode declares in the EAD. A failed
+  App Service call is logged, and its message names the call and status.
+- `db7b666b`: the app ID also hashes the EAD, so a changed EAD registers as a
+  new app under the same portal app.
+
+**Revision 66** (`unit-db7b666b`). The prostate app registered as app
+`2a23f53a` under portal app `8e76c21e`, with the polygon-collection EAD. A
+new examination offered polygon drawing. Standalone job `3556d526` with two
+drawn polygons became execution `23555193`:
+
+| Time (UTC) | Event |
+|---|---|
+| 14:32:44 | admitted at priority HIGH |
+| 14:34:33 | requeued once: no `prostate-classifier-1` replica yet |
+| 14:34:49 | heatmap written directly to HDF5 storage, 3 tiles on levels 6 to 8 |
+| 14:34:50 | succeeded; region of interest read (200), output posted (200), finalized |
