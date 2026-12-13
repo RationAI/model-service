@@ -95,9 +95,6 @@ class StrictGateway(EmpaiaGateway):
     async def get_mode(self) -> JobMode:
         raise AssertionError("unexpected get_mode")
 
-    async def has_input(self, name: str) -> bool:
-        raise AssertionError(f"unexpected has_input({name!r})")
-
     async def get_input_data(self, name: str) -> JsonValue:
         raise AssertionError(f"unexpected get_input_data({name!r})")
 

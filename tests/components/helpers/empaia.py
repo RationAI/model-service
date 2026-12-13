@@ -73,17 +73,6 @@ class FakeGateway(StrictGateway):
         self.input_types = dict(input_types or {})
         self.writes: list[tuple[str, str]] = []
 
-    async def has_input(self, name: str) -> bool:
-        """Every input is present.
-
-        Args:
-            name: The input key.
-
-        Returns:
-            True.
-        """
-        return True
-
     async def get_input_data(self, name: str) -> JsonValue:
         """Answer example data by the input's EAD type.
 

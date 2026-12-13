@@ -59,7 +59,9 @@ class ResolvedEmpaiaApp:
     outputs: Mapping[str, Publisher]
     viewer: ViewerConfig = field(default_factory=ViewerConfig)
 
-    def mode_inputs(self, mode: AppMode, required: Mapping[str, bool]) -> list[str]:
+    def mode_inputs(
+        self, mode: AppMode | None, required: Mapping[str, bool]
+    ) -> list[str]:
         """The inputs a mode takes: every one standalone, the required ones in preprocessing.
 
         Args:

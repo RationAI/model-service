@@ -161,18 +161,6 @@ class EmpaiaGateway(ABC):
         ...
 
     @abstractmethod
-    async def has_input(self, name: str) -> bool:
-        """Check whether the job has the named input; optional inputs depend on the app's mode.
-
-        Args:
-            name: The EMPAIA input key.
-
-        Returns:
-            True if the job has it.
-        """
-        ...
-
-    @abstractmethod
     async def get_input_data(self, name: str) -> JsonValue:
         """Fetch the job's named input as the App Service gives it.
 

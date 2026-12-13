@@ -307,6 +307,23 @@ class HttpEmpaiaGatewayTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(destination.read_bytes(), b"slide")
             await gateway.close()
 
+    async def test_a_rejected_output_names_its_call(self) -> None:
+        """A 4xx on an output is final, and its message says which call failed."""
+        gateway = HttpEmpaiaGateway(
+            await self.appservice(replying(lambda: web.Response(status=404))),
+            "job-1",
+            "credential",
+        )
+        try:
+            with self.assertRaises(EmpaiaGatewayError) as raised:
+                await gateway.post_output(
+                    "score", primitive_body("score", "job-1", PrimitiveType.FLOAT, 0.75)
+                )
+            self.assertFalse(raised.exception.retryable)
+            self.assertIn("404 on POST outputs/score", raised.exception.safe_message)
+        finally:
+            await gateway.close()
+
     async def test_inline_outputs_and_lifecycle_use_appservice_contract(self) -> None:
         """Verify inline outputs and lifecycle use AppService contract."""
         requests: list[tuple[str, str, object | None]] = []
@@ -358,30 +375,6 @@ class HttpEmpaiaGatewayTests(unittest.IsolatedAsyncioTestCase):
                 ("PUT", "/v3/job-1/failure", {"user_message": "failed safely"}),
             ],
         )
-
-    async def test_input_presence_comes_from_appservice_404(self) -> None:
-        """Verify a 404 means the job lacks the input, while other failures stay errors."""
-
-        async def handle(request: web.Request) -> web.Response:
-            if request.path.endswith("/inputs/slide"):
-                return web.json_response({"id": "slide-1"})
-            if request.path.endswith("/inputs/region_of_interest"):
-                return web.json_response({"detail": "No such input"}, status=404)
-            return web.Response(status=503)
-
-        gateway = HttpEmpaiaGateway(
-            await self.appservice(handle),
-            "job-1",
-            "credential",
-        )
-        try:
-            self.assertTrue(await gateway.has_input("slide"))
-            self.assertFalse(await gateway.has_input("region_of_interest"))
-            with self.assertRaises(EmpaiaGatewayError) as raised:
-                await gateway.has_input("other")
-            self.assertTrue(raised.exception.retryable)
-        finally:
-            await gateway.close()
 
     async def test_a_rectangle_becomes_a_region(self) -> None:
         """A rectangle is a region in level-0 pixels."""

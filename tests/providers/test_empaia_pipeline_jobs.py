@@ -116,9 +116,6 @@ class Gateway(StrictGateway):
     async def get_mode(self) -> JobMode:
         return self.service.mode
 
-    async def has_input(self, name: str) -> bool:
-        return name == "slide" or name in self.service.inputs
-
     async def get_input_data(self, name: str) -> JsonValue:
         self.service.reads.append(name)
         if name == "slide":

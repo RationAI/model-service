@@ -67,7 +67,6 @@ from model_service.providers.empaia.jobs.gateways import (
 from model_service.providers.empaia.jobs.inputs import job_workspace
 from model_service.providers.empaia.jobs.mapping import (
     configured_parameters,
-    job_inputs,
     raise_preparation_error,
 )
 from model_service.providers.empaia.jobs.payload import (
@@ -185,7 +184,7 @@ class EmpaiaProviderAdapter(ProviderAdapter):
         each input's EAD type, and separates public job state
         from protected credentials and publications. Configuration keys
         that are no settings are dropped and logged, except the viewer's.
-        Optional inputs are taken only if the job has them. Deadlines are
+        The job takes the inputs its mode declares in the EAD. Deadlines are
         capped at credential expiry.
 
         Args:
@@ -462,9 +461,7 @@ async def _admit_pipeline(
     if mode.app_mode() is AppMode.STANDALONE:
         for name in app.parameters:
             values[name] = await read_parameter(gateway, name)
-    names = await job_inputs(
-        {name: pipeline.inputs[name] for name in app.inputs}, gateway
-    )
+    names = app.mode_inputs(mode.app_mode(), pipeline.inputs)
     return _Admitted(
         parameters=values,
         inputs={name: _use(app.inputs[name]) for name in names},

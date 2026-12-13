@@ -7,6 +7,7 @@ mark outcomes that may have applied as unknown.
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -19,6 +20,9 @@ from model_service.providers.empaia.app_service.gateway import (
     EmpaiaJobContext,
     JobMode,
 )
+
+
+logger = logging.getLogger(__name__)
 
 
 if TYPE_CHECKING:
@@ -113,32 +117,6 @@ class HttpEmpaiaGateway(EmpaiaGateway):
         """
         mode = await self._call(self._client.get_mode())
         return JobMode(mode.value)
-
-    async def has_input(self, name: str) -> bool:
-        """Check whether the job has the named input.
-
-        AppService answers 404 for an input key the job does not have.
-
-        Args:
-            name: The EMPAIA input key.
-
-        Returns:
-            False on a 404, True if the input data was returned.
-
-        Raises:
-            EmpaiaGatewayError: For any failure other than a 404, as `_call` classifies a failed request.
-        """
-
-        async def present() -> bool:
-            try:
-                await self._client.get_input_data(name)
-            except ClientResponseError as error:
-                if error.status == 404:
-                    return False
-                raise
-            return True
-
-        return await self._call(present())
 
     async def get_input_data(self, name: str) -> JsonValue:
         """GET the job's named input as the App Service gives it.
@@ -310,43 +288,73 @@ class HttpEmpaiaGateway(EmpaiaGateway):
         """
         try:
             return await operation
-        except ContentTypeError as error:
-            # The App Service answered 2xx with something that is not JSON.
-            raise EmpaiaGatewayError(
-                "EMPAIA AppService returned an invalid response",
-                retryable=False,
-                outcome_unknown=mutation,
-            ) from error
-        except ClientResponseError as error:
-            if error.status == 429 or error.status >= 500:
-                raise EmpaiaGatewayError(
-                    "EMPAIA AppService is temporarily unavailable",
-                    retryable=True,
-                    # A 429 refused the request; a 5xx may have applied it.
-                    outcome_unknown=mutation and error.status != 429,
-                ) from error
-            if error.status in {401, 403}:
-                raise EmpaiaGatewayError.invalid(
-                    "EMPAIA rejected the job credential"
-                ) from error
-            raise EmpaiaGatewayError.invalid(
-                "EMPAIA rejected the application request"
-            ) from error
-        except (ClientError, TimeoutError) as error:
-            raise EmpaiaGatewayError(
-                "EMPAIA AppService is temporarily unavailable",
-                retryable=True,
-                outcome_unknown=mutation,
-            ) from error
-        except (ValueError, TypeError, AttributeError) as error:
-            # Not JSON, or not the shape the SDK's models require. The SDK reads
-            # the direct-access reply with `dict.get`, so a non-object reply
-            # raises AttributeError.
-            raise EmpaiaGatewayError(
-                "EMPAIA AppService returned an invalid response",
-                retryable=False,
-                outcome_unknown=mutation,
-            ) from error
+        except (
+            ClientError,
+            TimeoutError,
+            ValueError,
+            TypeError,
+            AttributeError,
+        ) as error:
+            failure = _failure(error, mutation=mutation)
+            logger.warning(
+                "EMPAIA job %s: %s; %s: %.500s",
+                self._job_id,
+                failure.safe_message,
+                type(error).__name__,
+                error,
+            )
+            raise failure from error
+
+
+def _failure(error: Exception, *, mutation: bool) -> EmpaiaGatewayError:
+    """Classify a failed SDK call; a rejected request names its call and status.
+
+    Args:
+        error: What the SDK call raised.
+        mutation: Whether the call writes.
+
+    Returns:
+        The gateway error, with a message safe to show the job's user.
+    """
+    if isinstance(error, ContentTypeError | ValueError | TypeError | AttributeError):
+        # Not JSON, or not the shape the SDK's models require. The SDK reads
+        # the direct-access reply with `dict.get`, so a non-object reply
+        # raises AttributeError.
+        return EmpaiaGatewayError(
+            "EMPAIA AppService returned an invalid response",
+            retryable=False,
+            outcome_unknown=mutation,
+        )
+    if not isinstance(error, ClientResponseError):
+        # A connection error or a timeout.
+        return EmpaiaGatewayError(
+            "EMPAIA AppService is temporarily unavailable",
+            retryable=True,
+            outcome_unknown=mutation,
+        )
+    call = f"{error.status} on {error.request_info.method} {_route(error.request_info.url.path)}"
+    if error.status == 429 or error.status >= 500:
+        return EmpaiaGatewayError(
+            f"EMPAIA AppService is temporarily unavailable ({call})",
+            retryable=True,
+            # A 429 refused the request; a 5xx may have applied it.
+            outcome_unknown=mutation and error.status != 429,
+        )
+    if error.status in {401, 403}:
+        return EmpaiaGatewayError.invalid(
+            f"EMPAIA rejected the job credential ({call})"
+        )
+    return EmpaiaGatewayError.invalid(
+        f"EMPAIA rejected the application request ({call})"
+    )
+
+
+def _route(path: str) -> str:
+    """The part of an App Service path after the job ID, e.g. `outputs/heatmap`."""
+    parts = path.strip("/").split("/")
+    # /v3/<job>/... and /v3/rationai/<job>/...
+    skip = 3 if len(parts) > 2 and parts[1] == "rationai" else 2
+    return "/".join(parts[skip:]) or path
 
 
 def http_gateway_factory(settings: EmpaiaSettings) -> EmpaiaGatewayFactory:

@@ -269,9 +269,6 @@ class FakeGateway(StrictGateway):
     async def get_mode(self) -> JobMode:
         return self._service.mode
 
-    async def has_input(self, name: str) -> bool:
-        return True
-
     @property
     def job_id(self) -> str:
         return self._job_id
