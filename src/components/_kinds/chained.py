@@ -12,7 +12,7 @@ a pipeline step, beside the catalog's model step.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, ClassVar, Self
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from components._kinds.component import Component
 from components._kinds.slot import Slot
@@ -126,14 +126,6 @@ class Chained(Component):
         """
         return {}
 
-    def components(self) -> tuple[Self]:
-        """The components a pipeline step runs in the runner's process.
-
-        Returns:
-            This component.
-        """
-        return (self,)
-
     def models(self) -> tuple[()]:
         """The models a pipeline step calls.
 
@@ -141,19 +133,6 @@ class Chained(Component):
             None: a component calls no model.
         """
         return ()
-
-    def facts(self) -> list[tuple[str, str]]:
-        """The reference rows of a chained component: what it takes and gives, and its inputs.
-
-        Returns:
-            Label and Markdown value, built from the example options.
-        """
-        rows = [
-            (name.capitalize(), f"`{getattr(self, name)}`") for name in self.declares
-        ]
-        if inputs := self.inputs():
-            rows.append(("Inputs (example options)", _inputs(inputs)))
-        return rows
 
 
 STEPS: Slot[Chained] = Slot(
@@ -171,18 +150,3 @@ def _items(count: Count) -> str:
         `one item` or `many items`.
     """
     return "one item" if count == "one" else "many items"
-
-
-def _inputs(inputs: dict[str, bool]) -> str:
-    """A component's inputs and whether each is required.
-
-    Args:
-        inputs: Input name to whether it is required.
-
-    Returns:
-        The inputs, comma-separated.
-    """
-    return ", ".join(
-        f"`{name}` ({'required' if required else 'optional'})"
-        for name, required in inputs.items()
-    )

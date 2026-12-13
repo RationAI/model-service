@@ -35,7 +35,7 @@ catalog/models/my-model.yaml:runtime.thread: unknown option `thread`. Options of
 After you change `catalog/`, `src/components/` or `src/components/value_types/`, regenerate the JSON Schemas in `catalog/.schemas/`, the schema line at the top of every catalog file, and `docs/reference/`, and commit the result with your change:
 
 ```bash
-PYTHONPATH=src uv run tools/generate.py
+uv run -m tools.generate
 ```
 
 `tests/test_generated.py` fails until you do. A new catalog file has no schema line yet, so `tests/catalog` fails on it with a `KeyError` until you run this. Never edit `docs/reference/` by hand.

@@ -46,23 +46,6 @@ class InputConverter(Component):
     folder: ClassVar[str] = "providers/empaia/converters"
     ead_type: ClassVar[str]
 
-    @classmethod
-    def example(cls) -> dict[str, Any]:
-        """The converter as `providers.empaia` names it, by its input's `type:`.
-
-        Returns:
-            The `inputs:` block of one input.
-        """
-        return {"inputs": {"<name>": {"type": cls.ead_type, **cls.example_options}}}
-
-    def facts(self) -> list[tuple[str, str]]:
-        """The EAD input type.
-
-        Returns:
-            Label and Markdown value.
-        """
-        return [("EAD input type", f"`{self.ead_type}`")]
-
     @abstractmethod
     def io_fragment(self, item: EmpaiaInput) -> dict[str, Any]:
         """The EAD `io` entry of the input.

@@ -50,8 +50,6 @@ nav:
   - Available Models: available-models.md
   - Reference:
       - Components: reference/components.md
-      - Models: reference/models.md
-      - Pipelines: reference/pipelines.md
       - Data Formats: reference/formats.md
       - Glossary: glossary.md
 

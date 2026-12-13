@@ -95,4 +95,4 @@ Pipelines run a model over a whole slide and write one file. They run through th
 | `virchow2-embeddings` | `virchow2` | `embeddings`, an [`embedding_table`](reference/formats.md#embedding_table) (`.h5`) |
 | `prov-gigapath-embeddings` | `prov-gigapath` | `embeddings`, an `embedding_table` |
 
-`prostate-heatmap` is also offered as an [EMPAIA app](architecture/empaia.md). [Models](reference/models.md) and [Pipelines](reference/pipelines.md) show every file in full.
+`prostate-heatmap` is also offered as an [EMPAIA app](architecture/empaia.md).

@@ -56,15 +56,6 @@ class ItemTransform(Chained):
         """
         return "item transform"
 
-    @classmethod
-    def kind_slots(cls) -> tuple[Slot[Any], ...]:
-        """Every slot a transform may be named in: a `Transform`'s.
-
-        Returns:
-            `pre:`, `post:` and `steps:`.
-        """
-        return Transform.slots
-
     @abstractmethod
     def transform(self, items: Items, run: RunContext) -> Items:
         """Transform the items of a pipeline.

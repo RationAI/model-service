@@ -102,9 +102,9 @@ Start with the [Deployment Guide](guides/deployment-guide.md):
 
 ### Reference
 
-Generated from the code by `tools/generate.py`.
+Generated from the code by `uv run -m tools.generate`.
 
-- [Components](reference/components.md), [Models](reference/models.md), [Pipelines](reference/pipelines.md) and [Data Formats](reference/formats.md).
+- [Components](reference/components.md) and [Data Formats](reference/formats.md).
 
 ## Important Notes
 

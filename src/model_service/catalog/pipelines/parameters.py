@@ -28,7 +28,6 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, Validation
 
 from components import NAME
 from model_service.catalog.errors import render_path
-from model_service.catalog.schema import ParameterRef
 from model_service.catalog.validation import problems
 
 
@@ -42,6 +41,14 @@ if TYPE_CHECKING:
 
 PATH: YamlPath = ("parameters",)
 ParameterName = Annotated[str, StringConstraints(pattern=f"^{NAME.pattern}$")]
+
+
+class ParameterRef(BaseModel):
+    """An option bound to a pipeline parameter: `{parameter: <name>}`."""
+
+    model_config = ConfigDict(extra="forbid", title="parameter binding")
+
+    parameter: str = Field(description="A parameter declared under `parameters:`.")
 
 
 class ParameterFields(BaseModel):

@@ -72,27 +72,6 @@ class Publisher(Component):
     emits: ClassVar[frozenset[str]]
     options: PublisherOptions
 
-    @classmethod
-    def example(cls) -> dict[str, Any]:
-        """The publisher as `providers.empaia` names it, under `outputs:`.
-
-        Returns:
-            The `outputs:` block of one output.
-        """
-        return {"outputs": {"<output>": cls.example_options}}
-
-    def facts(self) -> list[tuple[str, str]]:
-        """The value type it reads and the EAD types it can emit.
-
-        Returns:
-            Label and Markdown value.
-        """
-        emits = ", ".join(f"`{kind}`" for kind in sorted(self.emits))
-        return [
-            ("Reads", f"value type `{self.reads_type}`"),
-            ("EAD output types", emits),
-        ]
-
     @abstractmethod
     def io_fragment(self, item: EmpaiaOutput) -> dict[str, Any]:
         """The EAD `io` entry of the output.

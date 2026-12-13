@@ -20,7 +20,7 @@ from model_service.catalog.chain import Linkable
 
 
 if TYPE_CHECKING:
-    from components import Chained, Contract, Value
+    from components import Contract, Value
     from model_service.catalog.models import Model
 
 
@@ -40,14 +40,6 @@ class PipelineStep(Linkable, Protocol):
 
         Returns:
             Input name to whether it is required.
-        """
-        ...
-
-    def components(self) -> tuple[Chained, ...]:
-        """The components the step runs in the runner's process.
-
-        Returns:
-            The component itself for a component step, none for a model step.
         """
         ...
 
@@ -124,14 +116,6 @@ class ModelStep:
             Nothing.
         """
         return {}
-
-    def components(self) -> tuple[()]:
-        """A model step runs no component in the runner's process.
-
-        Returns:
-            Nothing.
-        """
-        return ()
 
     def models(self) -> tuple[Model]:
         """The model.

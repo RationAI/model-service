@@ -60,7 +60,7 @@ SHARED = TWO_TILINGS.replace("{parameter: second}", "{parameter: first}").replac
 
 
 def stride(resolved: Pipeline, step: int) -> Any:
-    return resolved.steps[step].components()[0].options.stride_fraction  # type: ignore[attr-defined]
+    return resolved.steps[step].options.stride_fraction  # type: ignore[attr-defined]
 
 
 @pytest.fixture
@@ -237,7 +237,7 @@ def test_a_value_that_makes_an_input_required_is_taken_and_the_run_needs_it(
 
 def test_an_enumeration_option_binds_and_its_default_is_checked(root: Path) -> None:
     loaded = pipeline(root, MODE)
-    assert loaded.steps[0].components()[0].options.mode == "a"  # type: ignore[attr-defined]
+    assert loaded.steps[0].options.mode == "a"  # type: ignore[attr-defined]
     assert errors(root, MODE.replace("{default: a}", "{default: maybe}"))[0].startswith(
         f"{FILE}:steps[0].mode: `maybe` is invalid"
     )

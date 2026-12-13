@@ -2,7 +2,7 @@
 
 Each provider that offers pipelines beyond the public API owns one key of
 `providers:`, e.g. `empaia`, and gives the catalog a `PipelineSection` for it:
-its schema, and how its value resolves once the pipeline has. The resolved
+how its value resolves once the pipeline has. The resolved
 value is the pipeline's offer, read with `pipeline.offer(section)`. The
 catalog knows no provider; the composition root (model_service/composition/)
 passes the sections to the loader, and a key no section owns is an error.
@@ -17,18 +17,13 @@ from pydantic import ConfigDict, Field, create_model
 
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
-
-    from pydantic import BaseModel
-
     from model_service.catalog.context import ResolveContext
     from model_service.catalog.pipelines.declaration import Pipeline
-    from model_service.registry import Registry
 
 
 PATH = ("providers",)
-_CONFIG = ConfigDict(frozen=True, extra="forbid")
-_DOC = "How the pipeline is offered beyond the public API."
+PROVIDERS_CONFIG = ConfigDict(frozen=True, extra="forbid")
+PROVIDERS_DOC = "How the pipeline is offered beyond the public API."
 
 
 class PipelineSection[T](ABC):
@@ -41,18 +36,6 @@ class PipelineSection[T](ABC):
 
     key: str
     description: str
-
-    @abstractmethod
-    def schema(self, registry: Registry) -> type[BaseModel]:
-        """The model of the key's value, for the file schema.
-
-        Args:
-            registry: The components files may name.
-
-        Returns:
-            The model.
-        """
-        ...
 
     @abstractmethod
     def resolve(self, ctx: ResolveContext, raw: object, pipeline: Pipeline) -> T | None:
@@ -68,29 +51,6 @@ class PipelineSection[T](ABC):
             The offer, or None after recording what's wrong.
         """
         ...
-
-
-def providers_schema(
-    registry: Registry, sections: Sequence[PipelineSection[Any]]
-) -> type[BaseModel]:
-    """`providers:` for the file schema: one key per section.
-
-    Args:
-        registry: The components files may name.
-        sections: The sections there are.
-
-    Returns:
-        The model of `providers:`.
-    """
-    return create_model(  # type: ignore[call-overload]
-        "Providers",
-        __config__=_CONFIG,
-        __doc__=_DOC,
-        **{
-            s.key: (s.schema(registry) | None, Field(None, description=s.description))
-            for s in sections
-        },
-    )
 
 
 def resolve_offers(
@@ -111,8 +71,8 @@ def resolve_offers(
         return {}
     keys = create_model(  # type: ignore[call-overload]
         "Providers",
-        __config__=_CONFIG,
-        __doc__=_DOC,
+        __config__=PROVIDERS_CONFIG,
+        __doc__=PROVIDERS_DOC,
         **{s.key: (Any, Field(None, description=s.description)) for s in ctx.sections},
     )
     fields = ctx.fields(keys, raw, PATH)

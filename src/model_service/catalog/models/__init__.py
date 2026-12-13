@@ -12,7 +12,6 @@ from model_service.catalog.models.declaration import Model, declared
 from model_service.catalog.models.document import (
     FOLDER,
     build_model,
-    model_schema,
     resolve_model,
 )
 from model_service.catalog.models.fields import Batching, Resources, Serving
@@ -40,6 +39,5 @@ __all__ = [
     "Serving",
     "build_model",
     "declared",
-    "model_schema",
     "resolve_model",
 ]

@@ -14,7 +14,6 @@ from model_service.catalog.pipelines.declaration import Pipeline
 from model_service.catalog.pipelines.document import (
     FOLDER,
     build_pipeline,
-    pipeline_schema,
 )
 from model_service.catalog.pipelines.output import PipelineOutput
 from model_service.catalog.pipelines.parameters import (
@@ -44,6 +43,5 @@ __all__ = [
     "ResolvedPipelineInvalid",
     "build_pipeline",
     "load_resolved",
-    "pipeline_schema",
     "resolve_run",
 ]

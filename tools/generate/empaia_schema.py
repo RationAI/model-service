@@ -8,10 +8,13 @@ from pydantic import BaseModel, ConfigDict, Field, create_model
 from pydantic.fields import FieldInfo
 
 from components import slots
+from model_service.providers.empaia.section import EMPAIA
 from model_service.providers.empaia.section.fields import EmpaiaFields
 
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from model_service.registry import Registry
 
 
@@ -73,3 +76,8 @@ def _described(name: str) -> FieldInfo:
         The field's info, description and default kept.
     """
     return FieldInfo.merge_field_infos(EmpaiaFields.model_fields[name])
+
+
+SECTION_SCHEMAS: dict[str, Callable[[Registry], type[BaseModel]]] = {
+    EMPAIA.key: empaia_schema
+}

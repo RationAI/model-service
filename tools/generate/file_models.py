@@ -1,10 +1,10 @@
 """JSON Schemas of catalog files, built from the component classes.
 
-`model_schema` and `pipeline_schema` give a pydantic model of their
-file in which every component slot is a union of the components usable there, each
-a `{use: <name>, …options}` object. Editors read the generated schemas for
-autocompletion and inline errors; the catalog loader stays the authority, so
-a file the schema accepts can still fail a load-time check.
+`model_schema` and `pipeline_schema` give a pydantic model of their file in
+which every component slot is a union of the components usable there, each a
+`{use: <name>, …options}` object. Editors read the generated schemas for
+autocompletion and inline errors; the catalog loader stays the authority, so a
+file the schema accepts can still fail a load-time check.
 """
 
 from __future__ import annotations
@@ -13,23 +13,30 @@ from typing import TYPE_CHECKING, Annotated, Any, Literal, Union, cast
 
 from pydantic import BaseModel, ConfigDict, Field, create_model
 
+from components import slots
+from model_service.catalog.models.fields import Fields as ModelFields
+from model_service.catalog.pipelines.document import Fields as PipelineFields
+from model_service.catalog.pipelines.parameters import ParameterRef
+from model_service.catalog.pipelines.references import ModelRef
+from model_service.catalog.pipelines.section import PROVIDERS_CONFIG, PROVIDERS_DOC
+from tools.generate.empaia_schema import SECTION_SCHEMAS
+
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
 
     from components import Component, Slot
+    from model_service.catalog.pipelines.section import PipelineSection
     from model_service.registry import Registry
 
 
 SCALARS = frozenset({"boolean", "integer", "number", "string"})
-
-
-class ParameterRef(BaseModel):
-    """An option bound to a pipeline parameter: `{parameter: <name>}`."""
-
-    model_config = ConfigDict(extra="forbid", title="parameter binding")
-
-    parameter: str = Field(description="A parameter declared under `parameters:`.")
+MODEL_SUMMARY = (
+    "Model files: a loader, a runtime, transforms, and what goes in and out."
+)
+PIPELINE_SUMMARY = (
+    "Pipeline files: steps (which may call models) and the output's name."
+)
 
 
 def with_use(component: type[Component]) -> type[BaseModel]:
@@ -215,3 +222,110 @@ def first_paragraph(doc: str | None) -> str:
         Its first paragraph with line breaks joined; empty for no docstring.
     """
     return " ".join((doc or "").strip().split("\n\n", 1)[0].split())
+
+
+def model_schema(registry: Registry) -> type[BaseModel]:
+    """A model file, with the loaders, runtimes and transforms there are.
+
+    Args:
+        registry: The components files may name.
+
+    Returns:
+        The file's model, for its JSON Schema.
+    """
+    pre = list[usable(registry, slots.PRE)]  # type: ignore[misc, valid-type]
+    post = list[usable(registry, slots.POST)]  # type: ignore[misc, valid-type]
+    return create_model(
+        "model",
+        __base__=ModelFields,
+        __doc__=MODEL_SUMMARY,
+        loader=(usable(registry, slots.LOADER), _model_field("loader")),
+        runtime=(usable(registry, slots.RUNTIME), _model_field("runtime")),
+        pre=(pre, _model_field("pre")),
+        post=(post, _model_field("post")),
+    )
+
+
+def _model_field(name: str) -> Any:
+    """A component field of the file schema, with `Fields`' description and default.
+
+    Args:
+        name: The field, e.g. `loader`.
+
+    Returns:
+        The pydantic field.
+    """
+    info = ModelFields.model_fields[name]
+    if info.is_required():
+        return Field(description=info.description)
+    return Field(info.default, description=info.description)
+
+
+def pipeline_schema(
+    registry: Registry, sections: Sequence[PipelineSection[Any]] = ()
+) -> type[BaseModel]:
+    """A pipeline file, with the steps and the `providers:` keys there are.
+
+    Args:
+        registry: The components files may name.
+        sections: The keys `providers:` may hold.
+
+    Returns:
+        The file's model, for its JSON Schema.
+    """
+    step = usable(registry, slots.STEPS, bindable) | ModelRef
+    info = PipelineFields.model_fields
+    return create_model(
+        "pipeline",
+        __base__=PipelineFields,
+        __doc__=PIPELINE_SUMMARY,
+        steps=(
+            list[step],  # type: ignore[valid-type]
+            Field(None, description=info["steps"].description),
+        ),
+        providers=(
+            providers_schema(registry, sections),
+            Field(None, description=info["providers"].description),
+        ),
+    )
+
+
+def bindable(component: type[Component]) -> type[BaseModel]:
+    """A component's schema model, its scalar options open to parameter bindings.
+
+    Args:
+        component: A component usable in a pipeline file.
+
+    Returns:
+        The model.
+    """
+    return with_bindings(with_use(component))
+
+
+def providers_schema(
+    registry: Registry, sections: Sequence[PipelineSection[Any]]
+) -> type[BaseModel]:
+    """`providers:` for the file schema: one key per section.
+
+    Args:
+        registry: The components files may name.
+        sections: The sections there are.
+
+    Returns:
+        The model of `providers:`.
+
+    Raises:
+        KeyError: If a section has no schema builder in `SECTION_SCHEMAS`.
+    """
+    return create_model(  # type: ignore[call-overload]
+        "Providers",
+        __config__=PROVIDERS_CONFIG,
+        __doc__=PROVIDERS_DOC,
+        **{
+            s.key: (
+                SECTION_SCHEMAS[s.key](registry) | None,
+                Field(None, description=s.description),
+            )
+            for s in sections
+        },
+    )

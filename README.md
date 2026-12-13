@@ -11,7 +11,7 @@ This repository contains:
 - `src/components/`: The classes catalog files name with `use:` and the data formats.
 - `src/model_service/`: Catalog loader, control plane, model host and pipeline runner.
 - `tests/`: The test suite. `tests/catalog` checks the catalog files.
-- `tools/generate.py`: Writes the JSON Schemas and `docs/reference/`.
+- `tools/generate/`: Run with `uv run -m tools.generate`; writes the JSON Schemas and `docs/reference/`.
 
 ## Documentation
 

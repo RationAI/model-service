@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 from components import Gather, slots
 from components.value_types import VALUE_TYPES
-from model_service.reference.markdown import GENERATED, code, docstring, facts
+from tools.generate.markdown import GENERATED, code, docstring, facts
 
 
 if TYPE_CHECKING:

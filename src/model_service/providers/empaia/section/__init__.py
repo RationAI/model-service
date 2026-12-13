@@ -26,8 +26,7 @@ and EMPAIA's limits on names.
 
 `EMPAIA` is the catalog's `PipelineSection` for the key; read a pipeline's
 app with `pipeline.offer(EMPAIA)`. The package splits by concern: `fields`
-holds the keys a file may write, `schema` narrows them to the EAD types the
-registry's components handle, `resolution` picks the converters and
+holds the keys a file may write, `resolution` picks the converters and
 publishers and runs the checks, and `lookup` picks a converter or publisher
 by its declared type, at load and again at job time.
 """
@@ -41,15 +40,11 @@ from model_service.providers.empaia.section.resolution import (
     ResolvedEmpaiaApp,
     resolve_empaia,
 )
-from model_service.providers.empaia.section.schema import empaia_schema
 
 
 if TYPE_CHECKING:
-    from pydantic import BaseModel
-
     from model_service.catalog.context import ResolveContext
     from model_service.catalog.pipelines.declaration import Pipeline
-    from model_service.registry import Registry
 
 
 class EmpaiaSection(PipelineSection[ResolvedEmpaiaApp]):
@@ -57,17 +52,6 @@ class EmpaiaSection(PipelineSection[ResolvedEmpaiaApp]):
 
     key = "empaia"
     description = "The EMPAIA app the pipeline becomes."
-
-    def schema(self, registry: Registry) -> type[BaseModel]:
-        """The model of `providers.empaia`, with the EAD types components handle.
-
-        Args:
-            registry: The components files may name.
-
-        Returns:
-            The model.
-        """
-        return empaia_schema(registry)
 
     def resolve(
         self, ctx: ResolveContext, raw: object, pipeline: Pipeline

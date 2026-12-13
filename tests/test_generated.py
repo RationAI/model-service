@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from model_service.reference import stale
+from tools.generate import stale
 
 
 REPO = Path(__file__).resolve().parents[1]
@@ -17,7 +17,6 @@ def test_generated_files_are_current() -> None:
     if paths:
         listed = "\n".join(f"  {p}" for p in paths)
         pytest.fail(
-            f"stale generated files:\n{listed}\n"
-            "Run: PYTHONPATH=src uv run tools/generate.py",
+            f"stale generated files:\n{listed}\nRun: uv run -m tools.generate",
             pytrace=False,
         )

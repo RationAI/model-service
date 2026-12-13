@@ -10,7 +10,7 @@ included; the EMPAIA converters and publishers reach the provider through
 
 The packages of `model_service` form one graph (arrows mean "imports"):
 components <- registry <- catalog <- contracts <- http <- control_plane |
-pipeline_runner | providers/* <- composition (+ reference). `LAYERS` lists
+pipeline_runner | providers/* <- composition. `LAYERS` lists
 what each package may not import, type-only imports included; only the
 composition roots name the providers.
 """

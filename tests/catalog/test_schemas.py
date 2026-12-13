@@ -14,8 +14,8 @@ import pytest
 import yaml
 from jsonschema import Draft202012Validator
 
-from model_service.reference.schemas import schema_files
 from model_service.registry import default_registry
+from tools.generate.schemas import schema_files
 
 
 CATALOG = Path(__file__).resolve().parents[2] / "catalog"
@@ -32,7 +32,7 @@ def schema_of(path: Path) -> str:
     if name not in SCHEMAS:
         pytest.fail(
             f"{path.relative_to(CATALOG)} names no schema on its first line. "
-            "Hint: run `PYTHONPATH=src uv run tools/generate.py`, which writes it"
+            "Hint: run `uv run -m tools.generate`, which writes it"
         )
     return name
 

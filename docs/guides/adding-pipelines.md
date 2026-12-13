@@ -25,8 +25,6 @@ Do not start from an empty file. Copy the closest pipeline file in `catalog/pipe
 - **Score map inside a given mask**: `prostate-heatmap-mask.yaml`.
 - **Table of embeddings**: `virchow2-embeddings.yaml` and `prov-gigapath-embeddings.yaml`.
 
-[Pipelines](../reference/pipelines.md) shows each of them in full.
-
 ## Pipeline File
 
 Create a new file in `catalog/pipelines/` (for example `catalog/pipelines/my-heatmap.yaml`). The file name is the pipeline ID: lowercase letters, digits and single hyphens. You write no Python.
@@ -121,10 +119,10 @@ You don't list inputs in the file. Every run gives a `slide`, and the steps decl
 
 ## Check the File
 
-A new file needs the `# yaml-language-server: $schema=…` first line that `tools/generate.py` writes, so run it first:
+A new file needs the `# yaml-language-server: $schema=…` first line that `uv run -m tools.generate` writes, so run it first:
 
 ```bash
-PYTHONPATH=src uv run tools/generate.py
+uv run -m tools.generate
 uv run pytest tests/catalog
 ```
 

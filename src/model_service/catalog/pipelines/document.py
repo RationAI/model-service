@@ -1,4 +1,4 @@
-"""Pipeline files: resolving one with every load-time check, and their schema.
+"""Pipeline files: resolving one with every load-time check.
 
 A pipeline file lists steps (which may call models) and the name of its
 output. One value flows through it: it starts as the run's slide, each step
@@ -24,29 +24,24 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import TYPE_CHECKING, Annotated, Any
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, create_model
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from components import NAME, slots
+from components import NAME
 from model_service.catalog import chain
 from model_service.catalog.errors import CatalogInvalid
 from model_service.catalog.pipelines import checks, output, parameters, references
 from model_service.catalog.pipelines.declaration import Pipeline
 from model_service.catalog.pipelines.parameters import ParameterFields, ParameterName
-from model_service.catalog.pipelines.section import providers_schema, resolve_offers
-from model_service.catalog.schema import usable, with_bindings, with_use
+from model_service.catalog.pipelines.section import resolve_offers
 
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Mapping
 
-    from components import Component
     from model_service.catalog.context import ResolveContext
-    from model_service.catalog.pipelines.section import PipelineSection
-    from model_service.registry import Registry
 
 
 FOLDER = "pipelines"
-SUMMARY = "Pipeline files: steps (which may call models) and the output's name."
 OutputName = Annotated[str, StringConstraints(pattern=f"^{NAME.pattern}$")]
 
 
@@ -156,45 +151,4 @@ def resolve_pipeline(
     return pipeline
 
 
-def pipeline_schema(
-    registry: Registry, sections: Sequence[PipelineSection[Any]] = ()
-) -> type[BaseModel]:
-    """A pipeline file, with the steps and the `providers:` keys there are.
-
-    Args:
-        registry: The components files may name.
-        sections: The keys `providers:` may hold.
-
-    Returns:
-        The file's model, for its JSON Schema.
-    """
-    step = usable(registry, slots.STEPS, bindable) | references.ModelRef
-    info = Fields.model_fields
-    return create_model(
-        "pipeline",
-        __base__=Fields,
-        __doc__=SUMMARY,
-        steps=(
-            list[step],  # type: ignore[valid-type]
-            Field(None, description=info["steps"].description),
-        ),
-        providers=(
-            providers_schema(registry, sections),
-            Field(None, description=info["providers"].description),
-        ),
-    )
-
-
-def bindable(component: type[Component]) -> type[BaseModel]:
-    """A component's schema model, its scalar options open to parameter bindings.
-
-    Args:
-        component: A component usable in a pipeline file.
-
-    Returns:
-        The model.
-    """
-    return with_bindings(with_use(component))
-
-
-__all__ = ["FOLDER", "Fields", "build_pipeline", "pipeline_schema", "resolve_pipeline"]
+__all__ = ["FOLDER", "Fields", "build_pipeline", "resolve_pipeline"]

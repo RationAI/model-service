@@ -1,4 +1,4 @@
-"""Model files: resolving one, alone or in a catalog, and their schema.
+"""Model files: resolving one, alone or in a catalog.
 
 A model file names a loader, a runtime and transforms, and says what goes
 in and out. It is a chain too: `input:` gives the value `pre:` takes, and
@@ -19,22 +19,17 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from pydantic import Field, create_model
-
 from components import Transform, slots
 from model_service.catalog import chain
 from model_service.catalog.context import ResolveContext
 from model_service.catalog.errors import CatalogInvalid
 from model_service.catalog.models.declaration import Model, declared
 from model_service.catalog.models.fields import Fields
-from model_service.catalog.schema import usable
 from model_service.registry import default_registry
 
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
-
-    from pydantic import BaseModel
 
     from components import Value
     from model_service.catalog.models.outputs import Output
@@ -42,7 +37,6 @@ if TYPE_CHECKING:
 
 
 FOLDER = "models"
-SUMMARY = "Model files: a loader, a runtime, transforms, and what goes in and out."
 
 
 def build_model(document: dict[str, Any], ctx: ResolveContext) -> Model | None:
@@ -136,43 +130,6 @@ def _chain(
         "fix `output:` or the `post:` transforms",
     )
     return None
-
-
-def model_schema(registry: Registry) -> type[BaseModel]:
-    """A model file, with the loaders, runtimes and transforms there are.
-
-    Args:
-        registry: The components files may name.
-
-    Returns:
-        The file's model, for its JSON Schema.
-    """
-    pre = list[usable(registry, slots.PRE)]  # type: ignore[misc, valid-type]
-    post = list[usable(registry, slots.POST)]  # type: ignore[misc, valid-type]
-    return create_model(
-        "model",
-        __base__=Fields,
-        __doc__=SUMMARY,
-        loader=(usable(registry, slots.LOADER), _field("loader")),
-        runtime=(usable(registry, slots.RUNTIME), _field("runtime")),
-        pre=(pre, _field("pre")),
-        post=(post, _field("post")),
-    )
-
-
-def _field(name: str) -> Any:
-    """A component field of the file schema, with `Fields`' description and default.
-
-    Args:
-        name: The field, e.g. `loader`.
-
-    Returns:
-        The pydantic field.
-    """
-    info = Fields.model_fields[name]
-    if info.is_required():
-        return Field(description=info.description)
-    return Field(info.default, description=info.description)
 
 
 def resolve_model(

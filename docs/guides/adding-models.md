@@ -59,7 +59,7 @@ Do not start from an empty file. Copy the closest model file in `catalog/models/
 - **Virchow2 embedding**: `virchow2.yaml`. Hugging Face, `timm`, two vectors per tile.
 - **Prov-GigaPath embedding**: `prov-gigapath.yaml`. Hugging Face, `timm`, one vector per tile.
 
-[Models](../reference/models.md) shows each of them in full. Which of their weights you can reach is in the [Deployment Guide](deployment-guide.md#step-2-create-or-update-the-environment).
+Which of their weights you can reach is in the [Deployment Guide](deployment-guide.md#step-2-create-or-update-the-environment).
 
 ## Model File
 
@@ -76,6 +76,18 @@ output: {type: scores, shape: [1, 1, 1], range: [0, 1]}
 batching: {max_size: 256, wait_s: 0.05}
 resources: {gpus: 1, cpus: 4, memory_gib: 12}
 ```
+
+| Key | Required | What it says |
+| --- | --- | --- |
+| `loader` | yes | A loader: `{use: mlflow, uri: …}`. |
+| `runtime` | yes | A runtime: `{use: onnx, …}`. |
+| `pre` | no | Transforms run on each tile before the runtime. |
+| `post` | no | Transforms run on each output after the runtime. |
+| `input` | yes | The value type, dtype, shape and resolution the model takes. |
+| `output` | yes | `scores` or `embedding`, with its shape. |
+| `batching` | yes | `{max_size: …, wait_s: …}`. |
+| `resources` | yes | `{gpus: …, cpus: …, memory_gib: …}`. |
+| `serving` | no | Scaling and queue limits. |
 
 `loader`, `runtime`, `pre` and `post` name components: `use` picks the component and the other keys are its options. [Components](../reference/components.md) lists every component with its options. If one is missing, write it first with [Writing Components](writing-components.md). An unknown key anywhere is an error.
 
@@ -110,6 +122,8 @@ output: {type: embedding, summaries: [global, local_mean], shape: [2, 1280]}
 
 - `scores` has shape `[channels, height, width]`. `[1, 1, 1]` is one score per tile and `[1, 1024, 1024]` is a score per pixel. `range` is optional; with `range: [0, 1]`, a model that returns logits fails on its first batch.
 - `embedding` has shape `[summaries, dim]` with one name per vector in `summaries`.
+
+The output's resolution follows from the input: its mpp is the input `mpp` times the input size over the output size.
 
 `post` must end in the value `output` declares. A classifier's graph returns `(classes,)` per tile, so the example has `post: [{use: class_scores}]`, which turns it into `(classes, 1, 1)`; a segmenter's `(height, width)` takes `score_map`, which gives `(1, height, width)`. A running replica checks every output: another shape, a value that is not finite or a score outside `range` fails the run with `invalid_model_output`.
 
@@ -191,7 +205,7 @@ Pipelines take patches the same way, at `deploy/helm/environments/<environment>/
 uv run pytest tests/catalog
 ```
 
-One run reports every mistake in every file and every environment's patches. It does not download weights or run the model. A new file lacks the schema line that `tools/generate.py` writes at its top, so `test_every_catalog_file_fits_the_schema_it_names` fails with a `KeyError` until you run it. When it passes, regenerate the schemas and `docs/reference/` and commit them with your file, as [Development Setup](development.md#check-your-change) describes.
+One run reports every mistake in every file and every environment's patches. It does not download weights or run the model. A new file lacks the schema line that `uv run -m tools.generate` writes at its top, so `test_every_catalog_file_fits_the_schema_it_names` fails with a `KeyError` until you run it. When it passes, regenerate the schemas and `docs/reference/` and commit them with your file, as [Development Setup](development.md#check-your-change) describes.
 
 ## Next Step
 

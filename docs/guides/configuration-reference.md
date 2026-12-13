@@ -15,7 +15,7 @@ Model Service uses catalog files in `catalog/` and the Helm chart in `deploy/hel
 - `deploy/helm/environments/<environment>/models/`, `pipelines/`: Optional patches over the catalog files of the same name.
 - `deploy/helm/templates/rayservice.yaml`: Template that renders RayService with combined `serveConfigV2`.
 
-The keys of model, pipeline and component files are in the generated [models](../reference/models.md), [pipelines](../reference/pipelines.md) and [components](../reference/components.md) references.
+The keys of model and pipeline files are in [Adding New Models](adding-models.md#model-file) and [Adding New Pipelines](adding-pipelines.md#pipeline-file), and the options of a component in the [components reference](../reference/components.md).
 
 These values pick what a release deploys:
 

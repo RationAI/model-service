@@ -138,16 +138,6 @@ class ScoresOutput(Block):
                 "otherwise fix `output.range`",
             )
 
-    def describe(self) -> str:
-        """The output in words, for the reference docs.
-
-        Returns:
-            Type, dtype, shape and range.
-        """
-        shape = ", ".join(map(str, self.shape))
-        limits = f", in [{self.range[0]:g}, {self.range[1]:g}]" if self.range else ""
-        return f"scores, float32 ({shape}) per tile{limits}"
-
 
 class EmbeddingOutput(Block):
     """One feature vector per summary for each tile.
@@ -224,14 +214,6 @@ class EmbeddingOutput(Block):
         Args:
             output: One tile's finite features.
         """
-
-    def describe(self) -> str:
-        """The output in words, for the reference docs.
-
-        Returns:
-            Type, dtype and summaries.
-        """
-        return f"embedding, float32: {', '.join(self.summaries)}"
 
 
 type Output = Annotated[ScoresOutput | EmbeddingOutput, Field(discriminator="type")]

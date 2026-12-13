@@ -39,8 +39,8 @@ class Component(ABC):
             refuses a component of another kind found there.
         name: The snake_case name catalog files use.
         Options: The pydantic model of the options a catalog file may give.
-        example_options: Valid options used by the conformance suite and as the
-            example in generated docs.
+        example_options: Valid options used by the conformance suite and by
+            `tools.generate` for the example in the components reference.
         declares: The `Value` attributes a concrete component of the kind
             must set, e.g. a transform's `takes` and `gives`; set by each kind base.
         options: The validated options of this instance.
@@ -117,39 +117,10 @@ class Component(ABC):
         """
         return cls.kind
 
-    @classmethod
-    def kind_slots(cls) -> tuple[Slot[Any], ...]:
-        """Every slot some component of this kind may be named in.
-
-        Returns:
-            The kind's `slots`; a kind with a subclass that takes more states
-            them all.
-        """
-        return cls.slots
-
     @property
     def label(self) -> str:
         """The name in backticks, how errors and docs refer to the component."""
         return f"`{self.name}`"
-
-    @classmethod
-    def example(cls) -> dict[str, Any]:
-        """How a catalog file names the component, with its example options.
-
-        Returns:
-            The YAML value a file would write; the generated components page
-            shows it.
-        """
-        return {"use": cls.name, **cls.example_options}
-
-    def facts(self) -> list[tuple[str, str]]:
-        """Reference rows of what is particular to this kind.
-
-        Returns:
-            Label and Markdown value, built from the example options; the
-            generated components page lists them.
-        """
-        return []
 
     def fresh(self) -> Self:
         """A new instance with the same options.
