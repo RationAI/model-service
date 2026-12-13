@@ -187,7 +187,7 @@ class _MemoryUnit(StorageUnit):
         self, execution: ExecutionRecord, *, sealed_context: bytes | None = None
     ) -> None:
         """Record the new state, without its context, for the storage to apply."""
-        self.executions[execution.id] = replace(execution, protected_context={})
+        self.executions[execution.id] = execution
         if sealed_context is not None:
             self.contexts[execution.id] = sealed_context
 

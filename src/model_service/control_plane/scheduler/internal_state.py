@@ -112,7 +112,6 @@ class ExecutionRecord:
     target: ExecutionTarget
     status: ExecutionStatus
     invocation: Invocation
-    protected_context: dict[str, JsonValue]
     deadline_at: datetime
     terminal_report_deadline_at: datetime | None
     work_kind: WorkKind | None

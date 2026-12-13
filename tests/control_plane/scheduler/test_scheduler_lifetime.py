@@ -51,7 +51,6 @@ class SchedulerLifetimeTests(unittest.IsolatedAsyncioTestCase):
             resolve_pipeline=resolve_test_pipeline,
             default_timeout=timedelta(hours=1),
             maximum_timeout=timedelta(hours=6),
-            clock=self.clock,
             poll_interval=0.001,
             **{"lease_duration": timedelta(seconds=300), **settings},
         )

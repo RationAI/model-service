@@ -10,7 +10,7 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
@@ -40,7 +40,7 @@ from model_service.control_plane.scheduler.worker import ExecutionWorker
 
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Callable, Iterator, Mapping
+    from collections.abc import AsyncIterator, Iterator, Mapping
 
     from model_service.contracts.invocation import Invocation
     from model_service.contracts.provider import ProviderAdapter
@@ -92,7 +92,6 @@ class ExecutionScheduler:
         resolve_pipeline: PipelineResolver,
         default_timeout: timedelta,
         maximum_timeout: timedelta,
-        clock: Callable[[], datetime] | None = None,
         lease_duration: timedelta,
         poll_interval: float,
     ) -> None:
@@ -108,7 +107,6 @@ class ExecutionScheduler:
                 settings.
             default_timeout: Execution timeout when the request gives none.
             maximum_timeout: Upper bound on a requested timeout.
-            clock: Source of the current time; defaults to UTC now.
             lease_duration: How long a claim stays valid without renewal.
             poll_interval: Seconds between worker polls for due work.
 
@@ -124,7 +122,6 @@ class ExecutionScheduler:
         self._resolve_pipeline = resolve_pipeline
         self._default_timeout = default_timeout
         self._maximum_timeout = maximum_timeout
-        self._clock = clock or (lambda: datetime.now(UTC))
         self._active_work = ActiveWorkRegistry()
         self._worker = ExecutionWorker(
             repository=repository,
@@ -238,13 +235,15 @@ class ExecutionScheduler:
             # The rest of the request's log lines name the execution.
             EXECUTION_ID.set(existing.id)
             return ScheduleResult(self._view(existing), created=False)
-        deadline_at = self._clock() + self._requested_timeout(
-            request.requested_timeout_seconds
-        )
+        with _unavailable_as_scheduling(SCHEDULING_UNAVAILABLE):
+            now = await self._repository.now()
+        deadline_at = now + self._requested_timeout(request.requested_timeout_seconds)
         prepared = await provider.prepare(request, deadline_at)
         if prepared.deadline_cap is not None and prepared.deadline_cap < deadline_at:
             deadline_at = prepared.deadline_cap
-        if deadline_at <= self._clock():
+        with _unavailable_as_scheduling(SCHEDULING_UNAVAILABLE):
+            expired = deadline_at <= await self._repository.now()
+        if expired:
             raise InvalidScheduleRequestError(
                 "effective execution deadline has expired"
             )

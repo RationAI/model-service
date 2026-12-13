@@ -22,6 +22,7 @@ from model_service.control_plane.scheduler.transitions.work import WORK, work_of
 if TYPE_CHECKING:
     from datetime import datetime, timedelta
 
+    from model_service.contracts.json_values import JsonValue
     from model_service.control_plane.scheduler.transitions.expiry import (
         ExpiryTransitions,
     )
@@ -42,6 +43,7 @@ class LeaseTransitions:
     def claim(
         execution: ExecutionRecord,
         *,
+        protected_context: dict[str, JsonValue],
         owner: str,
         fencing_token: str,
         lease_duration: timedelta,
@@ -54,6 +56,7 @@ class LeaseTransitions:
 
         Args:
             execution: Current execution record.
+            protected_context: The execution's decrypted provider context, for the claim only.
             owner: ID of the claiming worker.
             fencing_token: New token that identifies this attempt.
             lease_duration: How long the claim stays valid without renewal.
@@ -85,7 +88,7 @@ class LeaseTransitions:
                 provider=claimed.identity.provider,
                 kind=work_kind,
                 invocation=claimed.invocation,
-                protected_context=claimed.protected_context,
+                protected_context=protected_context,
                 attempt=work.attempts(claimed),
                 fencing_token=fencing_token,
                 result=claimed.result,

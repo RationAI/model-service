@@ -8,7 +8,6 @@ in plain text, and dropped once an execution has no work left.
 from __future__ import annotations
 
 import logging
-from dataclasses import replace
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
@@ -89,6 +88,18 @@ class ExecutionRepository:
         """
         await self._storage.check_ready()
 
+    async def now(self) -> datetime:
+        """Read the database clock, the one every deadline is measured on.
+
+        Returns:
+            The current database time.
+
+        Raises:
+            ExecutionRepositoryUnavailableError: Storage is unavailable.
+        """
+        async with self._storage.unit() as unit:
+            return await unit.now()
+
     async def maintain(self) -> None:
         """Expire passed deadlines and recover abandoned leases, one execution at a time.
 
@@ -152,9 +163,7 @@ class ExecutionRepository:
                 admission, str(uuid4()), await unit.now()
             )
             if await unit.insert(execution, sealed):
-                return AdmissionResult(
-                    replace(execution, protected_context={}), created=True
-                )
+                return AdmissionResult(execution, created=True)
             existing = await unit.find(admission.identity)
         if existing is None:
             raise RuntimeError("conflicting admission disappeared")
@@ -253,7 +262,8 @@ class ExecutionRepository:
                 await unit.save(self._transitions.outcomes.unreadable(execution, now))
                 return None
             claimed = self._transitions.leases.claim(
-                replace(execution, protected_context=context),
+                execution,
+                protected_context=context,
                 owner=owner,
                 fencing_token=str(uuid4()),
                 lease_duration=lease_duration,

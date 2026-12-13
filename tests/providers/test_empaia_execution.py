@@ -121,7 +121,6 @@ def adapter(service: ControlledEmpaiaService, *urls: str) -> EmpaiaProviderAdapt
 def scheduler_for(
     repository: InMemoryExecutionRepository,
     provider: EmpaiaProviderAdapter,
-    now: datetime,
 ) -> ExecutionScheduler:
     return ExecutionScheduler(
         repository=repository,
@@ -130,7 +129,6 @@ def scheduler_for(
         resolve_pipeline=lambda i, s: resolve_run(catalog(), i, s),
         default_timeout=timedelta(hours=1),
         maximum_timeout=timedelta(hours=6),
-        clock=lambda: now,
         lease_duration=timedelta(seconds=300),
         poll_interval=0.5,
     )
@@ -340,7 +338,7 @@ class EmpaiaExecutionTests(unittest.IsolatedAsyncioTestCase):
         service.configuration = {}
         repository = InMemoryExecutionRepository(clock=lambda: now)
         provider = adapter(service)
-        scheduler = scheduler_for(repository, provider, now)
+        scheduler = scheduler_for(repository, provider)
 
         scheduled = await scheduler.schedule(self._request(now, "credential"))
         execution = await repository.get(scheduled.execution.id)
@@ -360,7 +358,7 @@ class EmpaiaExecutionTests(unittest.IsolatedAsyncioTestCase):
         service.configuration["viewer_colormap"] = "viridis"
         repository = InMemoryExecutionRepository(clock=lambda: now)
         provider = adapter(service)
-        scheduler = scheduler_for(repository, provider, now)
+        scheduler = scheduler_for(repository, provider)
 
         with self.assertLogs("model_service.providers.empaia", "WARNING") as logs:
             scheduled = await scheduler.schedule(self._request(now, "credential"))
@@ -388,7 +386,7 @@ class EmpaiaExecutionTests(unittest.IsolatedAsyncioTestCase):
             catalog=catalog,
         )
         scheduler = scheduler_for(
-            InMemoryExecutionRepository(clock=lambda: now), provider, now
+            InMemoryExecutionRepository(clock=lambda: now), provider
         )
 
         with self.assertRaises(SchedulingUnavailableError):
@@ -400,7 +398,7 @@ class EmpaiaExecutionTests(unittest.IsolatedAsyncioTestCase):
         service = ControlledEmpaiaService()
         provider = adapter(service)
         repository = InMemoryExecutionRepository(clock=lambda: now)
-        scheduler = scheduler_for(repository, provider, now)
+        scheduler = scheduler_for(repository, provider)
         with TemporaryDirectory() as directory:
             worker = worker_for(repository, provider, Runs(replica(service, directory)))
             request = self._request(now, "original")
@@ -442,7 +440,7 @@ class EmpaiaExecutionTests(unittest.IsolatedAsyncioTestCase):
         service = ControlledEmpaiaService()
         provider = adapter(service, API_URL, other)
         scheduler = scheduler_for(
-            InMemoryExecutionRepository(clock=lambda: now), provider, now
+            InMemoryExecutionRepository(clock=lambda: now), provider
         )
         request = self._request(now, "credential")
         await scheduler.schedule(request)
@@ -462,7 +460,7 @@ class EmpaiaExecutionTests(unittest.IsolatedAsyncioTestCase):
         )
         repository = InMemoryExecutionRepository(clock=lambda: now)
         provider = adapter(service)
-        scheduler = scheduler_for(repository, provider, now)
+        scheduler = scheduler_for(repository, provider)
 
         with self.assertRaises(InvalidScheduleRequestError):
             await scheduler.schedule(self._request(now, "credential"))
@@ -478,7 +476,7 @@ class EmpaiaExecutionTests(unittest.IsolatedAsyncioTestCase):
         service = ControlledEmpaiaService()
         repository = InMemoryExecutionRepository(clock=lambda: now)
         provider = adapter(service)
-        scheduler = scheduler_for(repository, provider, now)
+        scheduler = scheduler_for(repository, provider)
         with TemporaryDirectory() as directory:
             worker = worker_for(repository, provider, Runs(replica(service, directory)))
             admitted = await scheduler.schedule(self._request(now, "credential"))
@@ -496,7 +494,7 @@ class EmpaiaExecutionTests(unittest.IsolatedAsyncioTestCase):
         service = ControlledEmpaiaService()
         provider = adapter(service)
         repository = InMemoryExecutionRepository(clock=lambda: now)
-        scheduler = scheduler_for(repository, provider, now)
+        scheduler = scheduler_for(repository, provider)
 
         admitted = await scheduler.schedule(
             self._request(now, "credential", expiry=expiry)
@@ -522,7 +520,7 @@ class EmpaiaExecutionTests(unittest.IsolatedAsyncioTestCase):
         service.configuration["stride_fraction"] = 0
         repository = InMemoryExecutionRepository(clock=lambda: now)
         provider = adapter(service)
-        scheduler = scheduler_for(repository, provider, now)
+        scheduler = scheduler_for(repository, provider)
 
         with self.assertRaises(InvalidScheduleRequestError) as raised:
             await scheduler.schedule(self._request(now, "credential"))
@@ -542,7 +540,7 @@ class EmpaiaExecutionTests(unittest.IsolatedAsyncioTestCase):
         service = ControlledEmpaiaService()
         repository = InMemoryExecutionRepository(clock=lambda: now)
         provider = adapter(service)
-        scheduler = scheduler_for(repository, provider, now)
+        scheduler = scheduler_for(repository, provider)
         worker = worker_for(
             repository,
             provider,
@@ -588,7 +586,7 @@ class EmpaiaExecutionTests(unittest.IsolatedAsyncioTestCase):
         service.reject_progress = reject_progress
         provider = adapter(service)
         repository = InMemoryExecutionRepository(clock=lambda: now)
-        scheduler = scheduler_for(repository, provider, now)
+        scheduler = scheduler_for(repository, provider)
         with TemporaryDirectory() as directory:
             worker = worker_for(
                 repository, provider, over_http(replica(service, directory))
@@ -617,7 +615,7 @@ class EmpaiaExecutionTests(unittest.IsolatedAsyncioTestCase):
             clock=lambda: now,
             finish_policy=RetryPolicy(3, timedelta(0), timedelta(0)),
         )
-        scheduler = scheduler_for(repository, provider, now)
+        scheduler = scheduler_for(repository, provider)
         with TemporaryDirectory() as directory:
             runs = Runs(replica(service, directory))
             worker = worker_for(repository, provider, runs)
@@ -651,7 +649,7 @@ class EmpaiaExecutionTests(unittest.IsolatedAsyncioTestCase):
             clock=lambda: now,
             finish_policy=RetryPolicy(3, timedelta(0), timedelta(0)),
         )
-        scheduler = scheduler_for(repository, provider, now)
+        scheduler = scheduler_for(repository, provider)
         with TemporaryDirectory() as directory:
             worker = worker_for(repository, provider, Runs(replica(service, directory)))
             admitted = await scheduler.schedule(self._request(now, "credential"))

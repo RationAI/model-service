@@ -422,7 +422,6 @@ def _record(row: ExecutionRow) -> ExecutionRecord:
         ),
         status=row.status,
         invocation=INVOCATION.validate_python(row.invocation),
-        protected_context={},
         deadline_at=row.deadline_at,
         terminal_report_deadline_at=row.terminal_report_deadline_at,
         work_kind=row.work_kind,

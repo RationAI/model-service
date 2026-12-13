@@ -42,7 +42,6 @@ class AdmissionTransitions:
             target=admission.target,
             status=ExecutionStatus.QUEUED,
             invocation=admission.invocation,
-            protected_context=admission.protected_context,
             deadline_at=admission.deadline_at,
             terminal_report_deadline_at=admission.terminal_report_deadline_at,
             work_kind=WorkKind.PROCESSING,
