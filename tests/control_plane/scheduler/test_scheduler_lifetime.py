@@ -99,7 +99,7 @@ class SchedulerLifetimeTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(asyncio.all_tasks(), tasks_before)
 
-    async def test_shutdown_joins_dispatch_renewal_and_maintenance_without_cancelling_execution(
+    async def test_shutdown_joins_dispatch_renewal_and_maintenance_and_requeues_the_execution(
         self,
     ) -> None:
         tasks_before = asyncio.all_tasks()
@@ -138,14 +138,14 @@ class SchedulerLifetimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(stopped.is_set())
         self.assertEqual(asyncio.all_tasks(), tasks_before)
         durable = await self.repository.get(admitted.execution.id)
-        self.assertEqual(durable.status, ExecutionStatus.RUNNING)
-        self.assertIsNotNone(durable.fencing_token)
-        self.clock.advance(timedelta(seconds=1))
+        self.assertEqual(durable.status, ExecutionStatus.QUEUED)
+        self.assertEqual(durable.processing_attempts, 0)
+        self.assertIsNone(durable.fencing_token)
         replacement = self.scheduler()
         async with replacement.running():
             await self.wait_succeeded(replacement, admitted.execution.id)
         recovered = await self.repository.get(admitted.execution.id)
-        self.assertEqual(recovered.processing_attempts, 2)
+        self.assertEqual(recovered.processing_attempts, 1)
 
     async def test_duplicate_start_is_rejected_and_scheduler_can_restart(self) -> None:
         scheduler = self.scheduler()
@@ -196,7 +196,7 @@ class SchedulerLifetimeTests(unittest.IsolatedAsyncioTestCase):
             assert expired.error is not None
             self.assertEqual(expired.error.code, "execution_deadline_exceeded")
 
-    async def test_cancelling_owner_scope_joins_tasks_and_preserves_durable_work(
+    async def test_cancelling_owner_scope_joins_tasks_and_requeues_the_execution(
         self,
     ) -> None:
         tasks_before = asyncio.all_tasks()
@@ -231,5 +231,5 @@ class SchedulerLifetimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(asyncio.all_tasks(), tasks_before)
         self.assertEqual(
             (await scheduler.get(admitted.execution.id)).status,
-            ExecutionStatus.RUNNING,
+            ExecutionStatus.QUEUED,
         )

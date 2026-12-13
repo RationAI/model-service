@@ -98,6 +98,8 @@ Before each attempt the control plane asks the pipeline runner whether it is rea
 
 This repeats until a replica answers or the deadline passes. Each round is logged as `execution requeued` with the reason.
 
+A control plane that shuts down gracefully puts its processing runs back in the queue the same way, within five seconds, so a rolling update does not wait out `controlPlane.leaseSeconds`; the attempt is not counted. A pod that dies, and any provider finish it held, waits for the lease to expire.
+
 Keep `controlPlane.maximumBackoffSeconds` at most half of every deployment's `downscale_delay_s`, or a replica that came up for the run can be removed as idle before the run returns.
 
 A synchronous caller gets these refusals as a retryable `429` `pipeline_runner_backpressure`, often on the first call after an idle period. Retry after a pause or schedule the run.

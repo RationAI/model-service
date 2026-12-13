@@ -42,6 +42,8 @@ from model_service.control_plane.scheduler.transitions.work import provider_work
 
 logger = logging.getLogger(__name__)
 
+RELEASE_TIMEOUT_SECONDS = 5
+
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -200,6 +202,8 @@ class ExecutionWorker:
         """Run one claim while renewing its lease; settle only a completed outcome.
 
         Nothing is settled when renewal stops the attempt or the execution was cancelled.
+        When the worker is cancelled, a processing claim is released at once; a
+        provider finish stays on its lease, since its mutation may have started.
 
         Args:
             claim: Leased attempt.
@@ -222,6 +226,8 @@ class ExecutionWorker:
         except asyncio.CancelledError:
             current = asyncio.current_task()
             if current is not None and current.cancelling():
+                if provider_work(claim.kind) is None:
+                    await self._release(claim)
                 raise
             # The claim's own task was cancelled (execution cancellation): the
             # cancel transition already replaced its work, so there is nothing to settle.
@@ -233,6 +239,27 @@ class ExecutionWorker:
             await asyncio.gather(task, renewal_task, return_exceptions=True)
             self._active_work.unregister(claim.execution_id, claim.fencing_token)
         await self._settle(claim, settlement)
+
+    async def _release(self, claim: WorkClaim) -> None:
+        """Put a processing claim back in the queue on shutdown, in one bounded attempt.
+
+        The queue keeps the attempt and applies its backoff, as for a runner
+        that was not ready. A failure leaves the claim to expire with its lease.
+
+        Args:
+            claim: Leased processing attempt.
+        """
+        try:
+            async with asyncio.timeout(RELEASE_TIMEOUT_SECONDS):
+                await self._repository.settle(
+                    claim.execution_id, claim.fencing_token, ProcessingRejected(None)
+                )
+        except Exception:
+            logger.warning(
+                "releasing the claim failed, it expires with its lease: id=%s",
+                claim.execution_id,
+                exc_info=True,
+            )
 
     async def _settle(self, claim: WorkClaim, settlement: Settlement) -> None:
         """Record the outcome, retrying a failed write for up to one lease.
