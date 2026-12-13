@@ -12,10 +12,10 @@ files in `catalog/` built from **components** in `src/components/`.
   [docs/guides/adding-pipelines.md](docs/guides/adding-pipelines.md).
 - Writing or changing a component or a data format: follow
   [docs/guides/writing-components.md](docs/guides/writing-components.md).
-- Looking up a component's options, a model, a pipeline or a format:
-  read `docs/reference/`. It is generated; after changing components,
+- Looking up a component's options or a format: read `docs/reference/`.
+  It is generated; after changing components,
   `src/components/value_types/` or `catalog/`, run
-  `PYTHONPATH=src uv run tools/generate.py` and commit what it writes
+  `uv run -m tools.generate` and commit what it writes
   (`tests/test_generated.py` fails until you do).
 - Checking catalog files: `uv run pytest tests/catalog`. Before deploying a
   component or catalog change, run the whole suite: `uv run pytest`.
@@ -43,6 +43,8 @@ reason in a guard or a one-line comment.
   callers need, so callers never ask which variant they hold. `isinstance`
   belongs at untyped boundaries (raw YAML, JSON, HTTP), on primitive unions,
   and in the one place that narrows to a variant's own fields.
+  Only runtime callers count: docs, editor and test needs stay in the tool
+  or test that has them.
 - Lookups keep their types (`Slot[K]` gives a `K`). A `cast`, `getattr` by
   name, `hasattr` or `type: ignore` after a lookup means the type was lost
   upstream; fix it there.
