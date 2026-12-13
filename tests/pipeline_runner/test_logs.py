@@ -12,7 +12,6 @@ from tempfile import TemporaryDirectory
 import numpy as np
 
 from model_service.catalog.pipelines import resolve_run
-from model_service.composition.catalog import load_catalog
 from model_service.contracts.invocation import (
     ExecutionContext,
     InputAccessContext,
@@ -25,6 +24,7 @@ from model_service.pipeline_runner.replica import PipelineReplica
 from model_service.pipeline_runner.settings import ReplicaSettings
 from model_service.providers.shared_storage.runner import input_access
 from tests.components.helpers import FakeHandle, brightness, fake_slide
+from tests.support.catalogs import load_catalog
 from tests.support.log_capture import capture_logs
 from tests.support.pipeline_catalog import REGISTRY, model_file, write
 

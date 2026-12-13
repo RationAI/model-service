@@ -18,7 +18,6 @@ import pytest
 from pydantic import ValidationError as SettingsError
 
 from model_service.catalog import Catalog
-from model_service.composition.catalog import load_catalog
 from model_service.providers.empaia.credentials import (
     ClientCredentials,
     NoCredentials,
@@ -37,6 +36,7 @@ from model_service.providers.empaia.registration import (
 )
 from model_service.providers.empaia.settings import EmpaiaSettings
 from model_service.providers.empaia.triggers import PreprocessingTriggers
+from tests.support.catalogs import load_catalog
 from tests.support.paths import RATIONAI_TEST
 from tests.support.pipeline_catalog import REGISTRY, model_file, write
 

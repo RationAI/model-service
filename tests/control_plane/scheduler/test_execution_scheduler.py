@@ -690,6 +690,8 @@ class ExecutionSchedulerTests(unittest.IsolatedAsyncioTestCase):
             default_timeout=timedelta(hours=1),
             maximum_timeout=timedelta(hours=6),
             clock=clock,
+            lease_duration=timedelta(seconds=300),
+            poll_interval=0.5,
         )
 
         admitted = await scheduler.schedule(
@@ -864,6 +866,8 @@ class ExecutionSchedulerTests(unittest.IsolatedAsyncioTestCase):
             default_timeout=timedelta(hours=1),
             maximum_timeout=timedelta(hours=6),
             clock=clock,
+            lease_duration=timedelta(seconds=300),
+            poll_interval=0.5,
         )
         worker = ExecutionWorker(
             repository=repository,

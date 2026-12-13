@@ -17,12 +17,12 @@ from httpx import ASGITransport, AsyncClient
 import model_service.control_plane
 from model_service.catalog import Catalog
 from model_service.contracts.result import RunResult, SharedArtifact
-from model_service.control_plane.app_factory import create_app
 from model_service.control_plane.scheduler.execution_scheduler import ExecutionScheduler
 from model_service.control_plane.scheduler.running_work import ActiveWorkRegistry
 from model_service.control_plane.scheduler.worker import ExecutionWorker
 from model_service.providers.shared_storage.access import SharedStorageAccessFactory
 from model_service.providers.shared_storage.adapter import SharedStorageProviderAdapter
+from tests.support.app import create_app
 from tests.support.log_capture import capture_logs
 from tests.support.memory_repository import (
     FakeDispatch,
@@ -60,6 +60,8 @@ class RequestIdTests(unittest.IsolatedAsyncioTestCase):
             resolve_pipeline=resolve_test_pipeline,
             default_timeout=timedelta(minutes=1),
             maximum_timeout=timedelta(hours=1),
+            lease_duration=timedelta(seconds=300),
+            poll_interval=0.5,
         )
         self.client = AsyncClient(
             transport=ASGITransport(app=create_app(scheduler, catalog=lambda: catalog)),
@@ -133,6 +135,8 @@ class ExecutionIdTests(unittest.IsolatedAsyncioTestCase):
                 resolve_pipeline=resolve_test_pipeline,
                 default_timeout=timedelta(minutes=1),
                 maximum_timeout=timedelta(hours=1),
+                lease_duration=timedelta(seconds=300),
+                poll_interval=0.5,
             )
             worker = ExecutionWorker(
                 repository=repository,

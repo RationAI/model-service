@@ -16,7 +16,6 @@ from model_service.contracts.scheduling import (
     ScheduleResult,
     UnknownExecutionError,
 )
-from model_service.control_plane.app_factory import create_app
 from model_service.http.auth import (
     Access,
     AuthenticationError,
@@ -24,6 +23,7 @@ from model_service.http.auth import (
     Principal,
 )
 from model_service.providers.empaia.jobs.routes import create_router
+from tests.support.app import create_app
 
 
 SUBMIT = "/v1/empaia/pipelines/prostate-heatmap"

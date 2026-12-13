@@ -10,15 +10,16 @@ from httpx import ASGITransport, AsyncClient
 
 from components.value_types import scores as score_grid
 from model_service.catalog.pipelines import resolve_run
-from model_service.composition.catalog import load_catalog
 from model_service.contracts.failures import FailureCode, RunFailure
 from model_service.contracts.result import ModelRun, RunResult, SharedArtifact
-from model_service.control_plane.app_factory import create_app, pipeline_resolver
+from model_service.control_plane.app_factory import pipeline_resolver
 from model_service.control_plane.scheduler.protocols import (
     ConfirmedRejectionError,
     UnknownOutcomeError,
 )
 from model_service.control_plane.synchronous_runs import SynchronousPipelineService
+from tests.support.app import create_app
+from tests.support.catalogs import load_catalog
 from tests.support.paths import CATALOG as CATALOG_DIR
 from tests.support.paths import RATIONAI_TEST
 from tests.support.pipeline_catalog import step_option
@@ -64,20 +65,18 @@ class NoScheduler:
     alive = True
 
 
-def app(runner: FakeRunner | None) -> FastAPI:
+def app(runner: FakeRunner) -> FastAPI:
     return create_app(
-        NoScheduler(),  # type: ignore[arg-type]
+        NoScheduler(),
         catalog=lambda: CATALOG,
-        pipeline_runner=(
-            None
-            if runner is None
-            else SynchronousPipelineService(pipeline_resolver(lambda: CATALOG), runner)
+        pipeline_runner=SynchronousPipelineService(
+            pipeline_resolver(lambda: CATALOG), runner
         ),
     )
 
 
 async def post(
-    runner: FakeRunner | None, path: str = RUN, **changes: object
+    runner: FakeRunner, path: str = RUN, **changes: object
 ) -> tuple[int, dict[str, object]]:
     body: dict[str, object] = {
         "inputs": {"slide": {"kind": "shared_path", "path": "slides/a.mrxs"}},
@@ -283,12 +282,6 @@ async def test_the_runners_failures_reach_the_caller_safely(
         status,
         {"code": code, "message": body["detail"]["message"], "retryable": retryable},  # type: ignore[index]
     )
-
-
-async def test_runs_are_unavailable_without_a_runner() -> None:
-    status, body = await post(None)
-
-    assert (status, body["detail"]["code"]) == (503, "pipeline_runner_unavailable")  # type: ignore[index]
 
 
 async def test_models_list_models_with_declarations_and_pipelines() -> None:

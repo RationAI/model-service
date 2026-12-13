@@ -16,7 +16,6 @@ from fastapi import FastAPI
 
 from components import EmpaiaGatewayError, InvalidInvocation
 from model_service.catalog.pipelines import resolve_run
-from model_service.composition.catalog import load_catalog
 from model_service.contracts.failures import FailureCode, RunFailure
 from model_service.contracts.invocation import (
     INVOCATION,
@@ -32,6 +31,7 @@ from model_service.pipeline_runner.replica import PipelineReplica
 from model_service.pipeline_runner.settings import ReplicaSettings
 from model_service.providers.empaia.jobs.inputs import EmpaiaInputAccessFactory
 from tests.components.helpers import FakeHandle, brightness, fake_slide
+from tests.support.catalogs import load_catalog
 from tests.support.empaia_fixtures import StrictGateway
 from tests.support.pipeline_catalog import REGISTRY, model_file, write
 

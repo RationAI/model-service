@@ -302,6 +302,7 @@ class HttpEmpaiaGateway(EmpaiaGateway):
                 failure.safe_message,
                 type(error).__name__,
                 error,
+                exc_info=True,
             )
             raise failure from error
 

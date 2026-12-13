@@ -92,11 +92,11 @@ def create_app(
     scheduler: Scheduler,
     *,
     catalog: Callable[[], Catalog],
-    pipeline_runner: SynchronousPipelineService | None = None,
+    pipeline_runner: SynchronousPipelineService,
+    deployment_health: DeploymentHealth,
+    catalog_status: Callable[[], CatalogStatus],
+    catalog_watcher_stopped: Callable[[], bool],
     lifespan: Lifespan[FastAPI] | None = None,
-    deployment_health: DeploymentHealth | None = None,
-    catalog_status: Callable[[], CatalogStatus] | None = None,
-    catalog_watcher_stopped: Callable[[], bool] | None = None,
     access: Access | None = None,
     provider_routes: Sequence[RouteFactory] = (),
 ) -> FastAPI:
@@ -106,14 +106,12 @@ def create_app(
         scheduler: Admits, reads and cancels durable executions.
         catalog: Gives the catalog in use: models under `/v1/models`,
             pipelines under `/v1/pipelines`.
-        pipeline_runner: Runs pipelines synchronously; None makes
-            `/v1/pipelines/{id}/run` answer 503.
-        lifespan: Startup and shutdown context for the app.
-        deployment_health: Checks Ray Serve routes; None reports `not_configured`.
-        catalog_status: Whether the mounted catalog is the one in use; None
-            for a catalog that never reloads, always `loaded`.
+        pipeline_runner: Runs pipelines synchronously.
+        deployment_health: Checks Ray Serve routes.
+        catalog_status: Whether the mounted catalog is the one in use.
         catalog_watcher_stopped: Whether the catalog watcher has stopped; liveness
-            fails once it stopped. None for a catalog that never reloads.
+            fails once it stopped.
+        lifespan: Startup and shutdown context for the app.
         access: Guards the public API; the default lets everyone in. Providers
             guard their own routes.
         provider_routes: Router factories contributed by providers.
@@ -164,7 +162,7 @@ def create_app(
         if not scheduler.alive:
             return JSONResponse({"status": "worker stopped"}, status_code=503)
         # One whose watcher stopped would never pick up a catalog change.
-        if catalog_watcher_stopped is not None and catalog_watcher_stopped():
+        if catalog_watcher_stopped():
             return JSONResponse({"status": "catalog watcher stopped"}, status_code=503)
         return JSONResponse({"status": "ok"})
 
@@ -201,8 +199,6 @@ def create_app(
         Returns:
             The deployment state and any missing routes.
         """
-        if deployment_health is None:
-            return DeploymentStatus(DeploymentState.NOT_CONFIGURED)
         result = await deployment_health.check()
         if result.status is not DeploymentState.READY:
             response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
@@ -218,9 +214,7 @@ def create_app(
         Returns:
             The catalog's state and the reload error, if any.
         """
-        result = (
-            catalog_status() if catalog_status else CatalogStatus(CatalogState.LOADED)
-        )
+        result = catalog_status()
         if result.status is not CatalogState.LOADED:
             response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
         return result

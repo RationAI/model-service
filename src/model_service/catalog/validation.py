@@ -162,6 +162,7 @@ def _unalias(annotation: object) -> object:
     Returns:
         The aliased type, or the annotation itself.
     """
+    # A PEP 695 `type X = ...` alias keeps its target in `__value__`.
     return getattr(annotation, "__value__", annotation)
 
 

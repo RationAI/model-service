@@ -20,7 +20,6 @@ from httpx import (
 )
 
 from model_service.catalog.pipelines import resolve_run
-from model_service.composition.catalog import load_catalog
 from model_service.contracts.result import RunResult, SharedArtifact
 from model_service.contracts.scheduling import (
     ExecutionStatus,
@@ -29,7 +28,7 @@ from model_service.contracts.scheduling import (
     ScheduleResult,
     SchedulingUnavailableError,
 )
-from model_service.control_plane.app_factory import create_app, pipeline_resolver
+from model_service.control_plane.app_factory import pipeline_resolver
 from model_service.control_plane.health import DeploymentHealth
 from model_service.control_plane.scheduler.execution_scheduler import ExecutionScheduler
 from model_service.control_plane.scheduler.store.storage import (
@@ -38,6 +37,8 @@ from model_service.control_plane.scheduler.store.storage import (
 from model_service.control_plane.synchronous_runs import SynchronousPipelineService
 from model_service.providers.shared_storage.access import SharedStorageAccessFactory
 from model_service.providers.shared_storage.adapter import SharedStorageProviderAdapter
+from tests.support.app import create_app
+from tests.support.catalogs import load_catalog
 from tests.support.memory_repository import InMemoryExecutionRepository
 from tests.support.paths import CATALOG as CATALOG_DIR
 from tests.support.paths import RATIONAI_TEST
@@ -147,6 +148,7 @@ class ApiTestCase(unittest.IsolatedAsyncioTestCase):
             default_timeout=timedelta(hours=1),
             maximum_timeout=timedelta(hours=6),
             poll_interval=0.01,
+            lease_duration=timedelta(seconds=300),
         )
 
     def client(self, app: FastAPI, *, raise_app_exceptions: bool = True) -> AsyncClient:
@@ -429,12 +431,9 @@ class HealthAndAvailabilityTests(ApiTestCase):
             self.client(self.app(deployment_health=self.health(ray))) as client,
         ):
             deployments = await client.get("/healthz/deployments")
-        async with self.client(self.app()) as client:
-            unconfigured = await client.get("/healthz/deployments")
 
         self.assertEqual(deployments.status_code, 200)
         self.assertEqual(deployments.json()["status"], "ready")
-        self.assertEqual(unconfigured.json()["status"], "not_configured")
 
     async def test_ray_outage_keeps_the_durable_control_plane_usable(self) -> None:
         def unavailable(request: Request) -> Response:

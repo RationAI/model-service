@@ -14,7 +14,6 @@ from model_service.contracts.scheduling import (
     PipelineScheduleRequest,
     ScheduleResult,
 )
-from model_service.control_plane.app_factory import create_app
 from model_service.http.auth import (
     Access,
     Action,
@@ -24,6 +23,7 @@ from model_service.http.auth import (
     Authorizer,
     Principal,
 )
+from tests.support.app import create_app
 
 
 CATALOG = Catalog()

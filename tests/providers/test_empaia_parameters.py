@@ -9,11 +9,11 @@ import pytest
 
 from components import EmpaiaGatewayError
 from model_service.catalog import CatalogInvalid
-from model_service.composition.catalog import load_catalog
 from model_service.providers.empaia.parameters import (
     parameter_fragment,
     read_parameter,
 )
+from tests.support.catalogs import load_catalog
 from tests.support.empaia_fixtures import StrictGateway
 from tests.support.pipeline_catalog import REGISTRY, model_file, write
 

@@ -22,23 +22,9 @@ from model_service.http.errors import ApiErrorCode, http_error
 if TYPE_CHECKING:
     from collections.abc import Awaitable
 
-    from fastapi import HTTPException, Request
+    from fastapi import Request
 
     from model_service.contracts.result import RunResult
-
-
-def runs_unavailable(what: str) -> HTTPException:
-    """The 503 answered when the control plane has no runner for synchronous runs.
-
-    Args:
-        what: What isn't available, e.g. `synchronous pipeline runs`.
-
-    Returns:
-        The HTTP error to raise.
-    """
-    return http_error(
-        503, ApiErrorCode.RUNNER_UNAVAILABLE, f"{what} are unavailable", retryable=True
-    )
 
 
 async def run_synchronously(

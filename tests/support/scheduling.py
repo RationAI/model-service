@@ -8,7 +8,6 @@ from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
 
 from model_service.catalog.pipelines import resolve_run
-from model_service.composition.catalog import load_catalog
 from model_service.contracts.invocation import (
     InputAccessContext,
     Invocation,
@@ -20,6 +19,7 @@ from model_service.contracts.scheduling import (
     SubmissionIdentity,
 )
 from model_service.control_plane.scheduler.targets import ExecutionTarget
+from tests.support.catalogs import load_catalog
 from tests.support.pipeline_catalog import REGISTRY, model_file, write
 
 

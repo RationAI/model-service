@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from model_service.composition.catalog import load_catalog
 from model_service.model_host.deployment import DEFAULT_CACHE_ROOT, host_config
+from tests.support.catalogs import load_catalog
 
 
 REPO = Path(__file__).resolve().parents[2]

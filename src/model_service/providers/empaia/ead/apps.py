@@ -44,6 +44,8 @@ EAD_SCHEMA_URL = "https://gitlab.com/empaia/integration/definitions/-/raw/main/e
 _EAD_SCHEMA = Draft7Validator(
     json.loads(Path(__file__).with_name("ead-v3.schema.json").read_text())
 )
+EAD_VERSION = "v3.0"
+
 NAMESPACE_PREFIX = "org.empaia.rationai."
 
 logger = logging.getLogger(__name__)
@@ -111,7 +113,6 @@ class PipelineApp:
             The portal app body: listed, approved, with the EAD and image.
         """
         namespace = self.ead["namespace"]
-        version = namespace[namespace.rfind(".") - 2 :]
         now = int(time.time())
         common = {
             "portal_app_id": self.portal_app_id,
@@ -130,7 +131,7 @@ class PipelineApp:
                     **common,
                     "organization_id": organization_id,
                     "id": stable_id("empaia-app-view", namespace),
-                    "version": version,
+                    "version": EAD_VERSION,
                     "api_version": "v3",
                     "status": "APPROVED",
                     "non_functional": False,
@@ -159,7 +160,7 @@ class PipelineApp:
                         "ead": self.ead,
                         "registry_image_url": self.image(target),
                         "app_ui_url": None,
-                        "version": version,
+                        "version": EAD_VERSION,
                         "status": "APPROVED",
                         "has_frontend": False,
                         "updated_at": now,
@@ -299,7 +300,7 @@ def generate_ead(pipeline: Pipeline) -> dict[str, Any]:
         "$schema": EAD_SCHEMA_URL,
         "name": empaia.name,
         "name_short": empaia.name_short,
-        "namespace": f"{NAMESPACE_PREFIX}{_identifier(pipeline.id)}.v3.0",
+        "namespace": f"{NAMESPACE_PREFIX}{_identifier(pipeline.id)}.{EAD_VERSION}",
         "description": " ".join(
             [empaia.description, *(m.description for m in empaia.modes)]
         ),

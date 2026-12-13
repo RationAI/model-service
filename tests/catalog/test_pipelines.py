@@ -10,7 +10,7 @@ import pytest
 from components import Value
 from model_service import catalog
 from model_service.catalog import CatalogInvalid
-from model_service.composition.catalog import load_catalog
+from tests.support.catalogs import load_catalog
 from tests.support.pipeline_catalog import REGISTRY, model_file, write
 
 

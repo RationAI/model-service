@@ -14,8 +14,8 @@ from model_service.catalog import (
     CatalogInvalid,
     environments,
 )
-from model_service.composition.catalog import load_catalog
 from model_service.registry import Registry
+from tests.support.catalogs import load_catalog
 from tests.support.pipeline_catalog import write
 
 

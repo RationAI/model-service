@@ -79,8 +79,8 @@ def load_catalog(
         environment: The folder of the environment whose patches to apply;
             None for the base files alone.
         registry: The components documents may name; this repo's by default.
-        sections: The keys a pipeline's `providers:` may hold; the composition
-            root's `load_catalog` passes every provider's.
+        sections: The keys a pipeline's `providers:` may hold; `composition.catalog.SECTIONS`
+            holds every provider's.
 
     Returns:
         The resolved catalog.

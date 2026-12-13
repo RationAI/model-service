@@ -18,7 +18,6 @@ from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 
 from model_service.catalog.pipelines import resolve_run
-from model_service.composition.catalog import load_catalog
 from model_service.contracts.scheduling import Priority
 from model_service.control_plane.http.handlers import install_error_handlers
 from model_service.control_plane.scheduler.execution_scheduler import ExecutionScheduler
@@ -35,6 +34,7 @@ from model_service.providers.empaia.jobs.adapter import EmpaiaProviderAdapter
 from model_service.providers.empaia.jobs.inputs import EmpaiaInputAccessFactory
 from model_service.providers.empaia.jobs.routes import create_router
 from tests.components.helpers import FakeHandle, fake_slide
+from tests.support.catalogs import load_catalog
 from tests.support.empaia_fixtures import SLIDE_ID, StrictGateway, slide_info
 from tests.support.memory_repository import InMemoryExecutionRepository
 from tests.support.pipeline_catalog import REGISTRY, model_file, step_option, write
@@ -193,6 +193,8 @@ class Deployment:
             resolve_pipeline=lambda i, s: resolve_run(catalog, i, s),
             default_timeout=timedelta(hours=1),
             maximum_timeout=timedelta(hours=6),
+            lease_duration=timedelta(seconds=300),
+            poll_interval=0.5,
         )
         self.worker = ExecutionWorker(
             repository=self.repository,

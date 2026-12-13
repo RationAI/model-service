@@ -31,7 +31,6 @@ from model_service.contracts.scheduling import (
 )
 from model_service.control_plane.http.synchronous import (
     run_synchronously,
-    runs_unavailable,
 )
 from model_service.http.auth import Access, Action
 from model_service.http.errors import ERRORS, RUN_ERRORS
@@ -162,7 +161,7 @@ def pipeline_view(pipeline: Pipeline) -> PipelineView:
 
 def create_router(
     catalog: Callable[[], Catalog],
-    runner: SynchronousPipelineService | None,
+    runner: SynchronousPipelineService,
     scheduler: Scheduler,
     access: Access,
     provider: ProviderName,
@@ -171,7 +170,7 @@ def create_router(
 
     Args:
         catalog: Gives the catalog in use.
-        runner: Runs pipelines synchronously; None makes `/run` answer 503.
+        runner: Runs pipelines synchronously.
         scheduler: Admits durable executions.
         access: Guards the routes.
         provider: The provider whose files scheduled executions read and write.
@@ -211,13 +210,11 @@ def create_router(
             Each output's file and media type.
 
         Raises:
-            HTTPException: Synchronous runs are unavailable, the pipeline is
+            HTTPException: The pipeline is
                 unknown, the request invalid, or the run failed (e.g.
                 `model_contract_mismatch` when a model runs another
                 declaration than the one resolved here).
         """
-        if runner is None:
-            raise runs_unavailable("synchronous pipeline runs")
         return await run_synchronously(request, runner.run(pipeline_id, body))
 
     @router.post(

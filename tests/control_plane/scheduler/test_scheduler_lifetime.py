@@ -53,7 +53,7 @@ class SchedulerLifetimeTests(unittest.IsolatedAsyncioTestCase):
             maximum_timeout=timedelta(hours=6),
             clock=self.clock,
             poll_interval=0.001,
-            **settings,
+            **{"lease_duration": timedelta(seconds=300), **settings},
         )
 
     @staticmethod

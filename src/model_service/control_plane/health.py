@@ -24,7 +24,6 @@ class DeploymentState(StrEnum):
     READY = "ready"
     UNREACHABLE = "unreachable"
     MISSING_APPLICATIONS = "missing_applications"
-    NOT_CONFIGURED = "not_configured"
 
 
 @dataclass(frozen=True, slots=True)

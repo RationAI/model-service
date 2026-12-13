@@ -93,8 +93,8 @@ class ExecutionScheduler:
         default_timeout: timedelta,
         maximum_timeout: timedelta,
         clock: Callable[[], datetime] | None = None,
-        lease_duration: timedelta = timedelta(seconds=300),
-        poll_interval: float = 0.5,
+        lease_duration: timedelta,
+        poll_interval: float,
     ) -> None:
         """Validate timing settings and wire a worker with a private local cancellation registry.
 

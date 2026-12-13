@@ -6,9 +6,8 @@ then every pipeline, or raises `CatalogInvalid` listing every mistake as
 `<file>:<yaml path>: <what's wrong>. <what would fit>. Hint: <how to fix>`.
 It knows no provider: a pipeline's `providers:` keys are the
 `PipelineSection`s it is given (catalog/pipelines/section.py), and the control
-plane, the reference, tools and tests load through
-`model_service.composition.catalog.load_catalog`, which passes every
-provider's. It imports no Ray, ONNX Runtime, torch or OpenSlide.
+plane and the reference pass it `model_service.composition.catalog.SECTIONS`,
+every provider's. It imports no Ray, ONNX Runtime, torch or OpenSlide.
 """
 
 from model_service.catalog.catalog import Catalog

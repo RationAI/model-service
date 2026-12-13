@@ -12,7 +12,7 @@ from model_service.catalog.pipelines import (
     load_resolved,
     resolve_run,
 )
-from model_service.composition.catalog import load_catalog
+from tests.support.catalogs import load_catalog
 from tests.support.pipeline_catalog import REGISTRY, model_file, write
 
 

@@ -10,9 +10,10 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from model_service.composition.catalog import SECTIONS, load_catalog
+from model_service.composition.catalog import SECTIONS
 from model_service.control_plane.catalog_files import CatalogError, read_catalog
 from model_service.control_plane.catalog_mount import MountedCatalog
+from tests.support.catalogs import load_catalog
 from tests.support.model_documents import model_document
 from tests.support.paths import RATIONAI_TEST
 

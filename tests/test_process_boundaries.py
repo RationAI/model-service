@@ -193,11 +193,12 @@ class ProcessBoundaryTests(unittest.TestCase):
     ) -> None:
         """The control plane validates catalogs, so loading them needs only its own libraries."""
         modules = loaded_modules(
-            "model_service.composition.catalog, model_service.registry",
+            "model_service.catalog, model_service.composition.catalog, model_service.registry",
             then=(
                 "model_service.registry.default_registry(); "
-                "model_service.composition.catalog.load_catalog("
-                f"__import__('pathlib').Path({str(CATALOG)!r}))"
+                "model_service.catalog.load_catalog("
+                f"__import__('pathlib').Path({str(CATALOG)!r}), "
+                "sections=model_service.composition.catalog.SECTIONS)"
             ),
         )
 

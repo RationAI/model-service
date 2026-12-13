@@ -13,14 +13,15 @@ from httpx import ASGITransport, AsyncClient
 from components.value_types import scores as score_grid
 from model_service.catalog import Catalog
 from model_service.catalog.pipelines import resolve_run
-from model_service.composition.catalog import load_catalog
 from model_service.contracts.failures import FailureCode, RunFailure
 from model_service.contracts.result import ModelRun, RunResult, SharedArtifact
-from model_service.control_plane.app_factory import create_app, pipeline_resolver
+from model_service.control_plane.app_factory import pipeline_resolver
 from model_service.control_plane.scheduler.execution_scheduler import ExecutionScheduler
 from model_service.control_plane.scheduler.internal_state import RetryPolicy
 from model_service.providers.shared_storage.access import SharedStorageAccessFactory
 from model_service.providers.shared_storage.adapter import SharedStorageProviderAdapter
+from tests.support.app import create_app
+from tests.support.catalogs import load_catalog
 from tests.support.memory_repository import InMemoryExecutionRepository
 from tests.support.paths import CATALOG as CATALOG_DIR
 from tests.support.paths import RATIONAI_TEST
@@ -92,6 +93,7 @@ class Deployment:
             default_timeout=timedelta(hours=1),
             maximum_timeout=timedelta(hours=6),
             poll_interval=0.01,
+            lease_duration=timedelta(seconds=300),
         )
 
     def replace_catalog(self, catalog: Catalog) -> None:

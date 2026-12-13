@@ -24,7 +24,6 @@ from fastapi import FastAPI
 
 from components import EmpaiaGatewayError
 from model_service.catalog.pipelines import resolve_run
-from model_service.composition.catalog import load_catalog
 from model_service.contracts.failures import FailureCode, RunFailure
 from model_service.contracts.pipeline_http import PipelineRunRequest
 from model_service.contracts.scheduling import (
@@ -48,6 +47,7 @@ from model_service.providers.empaia.app_service.gateway import (
 from model_service.providers.empaia.jobs.adapter import EmpaiaProviderAdapter
 from model_service.providers.empaia.jobs.inputs import EmpaiaInputAccessFactory
 from tests.components.helpers import FakeHandle, fake_slide
+from tests.support.catalogs import load_catalog
 from tests.support.empaia_fixtures import StrictGateway, slide_info
 from tests.support.memory_repository import InMemoryExecutionRepository
 from tests.support.pipeline_catalog import REGISTRY, model_file, write
@@ -131,6 +131,8 @@ def scheduler_for(
         default_timeout=timedelta(hours=1),
         maximum_timeout=timedelta(hours=6),
         clock=lambda: now,
+        lease_duration=timedelta(seconds=300),
+        poll_interval=0.5,
     )
 
 

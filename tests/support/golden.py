@@ -31,7 +31,6 @@ from components.value_types import regions
 from components.value_types import scores as score_grid
 from components.value_types import table as embedding_table
 from model_service.catalog.pipelines import resolve_run
-from model_service.composition.catalog import load_catalog
 from model_service.contracts.invocation import (
     InputAccessContext,
     Invocation,
@@ -43,6 +42,7 @@ from model_service.pipeline_runner.replica import PipelineReplica
 from model_service.pipeline_runner.settings import ReplicaSettings
 from model_service.providers.shared_storage.runner import input_access
 from tests.components.helpers import handles_for, mask_file, positional_slide
+from tests.support.catalogs import load_catalog
 from tests.support.paths import CATALOG, REPO
 
 

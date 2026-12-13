@@ -12,9 +12,10 @@ from typing import Any
 import pytest
 import yaml
 
-from model_service.composition.catalog import SECTIONS, load_catalog
+from model_service.composition.catalog import SECTIONS
 from model_service.control_plane.catalog_mount import MountedCatalog
 from model_service.providers.empaia.section import EMPAIA
+from tests.support.catalogs import load_catalog
 from tests.support.paths import RATIONAI_TEST
 
 
