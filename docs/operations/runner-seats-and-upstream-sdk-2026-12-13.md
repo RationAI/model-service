@@ -29,8 +29,25 @@ as expected:
 No job ran, though. No GPU on the cluster was free for the whole night ("0/51
 nodes are available ... cannot allocate all claims"), so every claim was
 requeued from the readiness check, about 20 times per job. The five jobs were
-cancelled. Whether a HIGH job takes the next freed seat during real runs is
-still to be shown on a cluster with a free GPU.
+cancelled.
+
+**Seat round, revision 65: passed.** The same script ran again once a GPU was
+free (12:26 to 12:30 UTC). A warm-up job brought `prostate-classifier-1` up,
+then five jobs were scheduled at once:
+
+| Time (UTC) | Claimed | Priority | Leases held |
+|---|---|---|---|
+| 12:28:37 | job2, job1 | NORMAL | 2 |
+| 12:29:22 | job5 | HIGH | 2 |
+| 12:29:25 | job3 | NORMAL | 2 |
+| 12:30:09 | job4 | NORMAL | 1 |
+
+- job5, raised to HIGH after the others, took the first seat that freed up,
+  ahead of the older job3 and job4.
+- There were never more than 2 processing leases, the runner's seat count.
+- Both control-plane pods held leases.
+- All five succeeded on their first attempt with no requeue: the claims that
+  found no seat stayed queued instead of bouncing off the runner.
 
 **Deploy, revision 65.** No execution was queued or running beforehand. The
 RayService moved to cluster `model-service-xlzc9`. The control plane and the
