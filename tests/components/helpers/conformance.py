@@ -324,12 +324,6 @@ def _loader(loader: Loader, work_dir: Path) -> list[str]:
     revision = local.revision()
     if not _text(revision):
         failures.append("revision() must return a non-empty string after fetch")
-    expected = local.expected_revision()
-    if expected is not None and expected != revision:
-        failures.append(
-            f"expected_revision() is {expected!r}, but revision() after fetch "
-            f"is {revision!r}"
-        )
     return failures
 
 

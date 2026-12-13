@@ -149,7 +149,7 @@ A **loader** implements:
 
 - `fetch(cache_dir) -> Path`: make the weights available locally and return the file or directory. `cache_dir` is a fresh temporary directory, removed once the runtime has loaded the weights.
 - `revision() -> str`: name the exact weights, for the model's `describe()` reply.
-- `expected_revision() -> str | None` (optional): the revision the options pin. The pipeline runner refuses weights that changed under the same options. Return `None` when the options do not pin the content.
+- `fetch` must refuse weights that don't match their pin, such as an MLflow `sha256` or a Hugging Face commit.
 
 A **runtime** implements `load(path, context) -> BatchFunction`: load the weights at `path` and return a function from a batch array to a batch array of the same length. `context` is a `RuntimeContext`:
 

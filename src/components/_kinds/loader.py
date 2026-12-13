@@ -44,17 +44,6 @@ class Loader(Component):
             A pinned reference: an artifact URI, a repo revision, a path.
         """
 
-    def expected_revision(self) -> str | None:
-        """The revision `revision()` must give after `fetch`, if the options pin it.
-
-        The pipeline runner compares it with the model's `describe()`,
-        so weights that changed under the same options are refused.
-
-        Returns:
-            The pinned revision, or None when the options don't pin the content.
-        """
-        return None
-
 
 LOADER: Slot[Loader] = Slot("model", "loader", Loader)
 Loader.slots = (LOADER,)

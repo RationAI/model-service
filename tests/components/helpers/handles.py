@@ -261,8 +261,6 @@ def handles_for(resolved: ResolvedPipeline) -> dict[str, FakeHandle]:
         model_id: FakeHandle(
             CATALOG_MODELS[model_id],
             digest,
-            resolved.pipeline.models[model_id].loader.expected_revision()
-            or FAKE_WEIGHTS,
         )
         for model_id, digest in resolved.model_digests.items()
     }

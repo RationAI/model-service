@@ -82,11 +82,3 @@ class Huggingface(Loader):
             `<repo>@<commit>`.
         """
         return f"{self.options.repo}@{self.options.revision}"
-
-    def expected_revision(self) -> str:
-        """The commit is pinned, so the revision is known before fetching.
-
-        Returns:
-            `<repo>@<commit>`.
-        """
-        return self.revision()

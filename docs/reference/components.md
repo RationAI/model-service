@@ -74,7 +74,7 @@ that run; `sha256:` pins them.
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `uri` | string | required | The artifact's URI, e.g. `mlflow-artifacts:/<experiment>/<run>/artifacts/<path>`; it names one run's file. |
-| `sha256` | string | not set | The artifact's SHA-256 (`sha256sum` of the file). A run's artifact can be overwritten under the same URI; with this set, a download with other bytes is refused and the pipeline runner checks it. |
+| `sha256` | string | not set | The artifact's SHA-256 (`sha256sum` of the file). A run's artifact can be overwritten under the same URI; with this set, a download with other bytes is refused. |
 
 ## Runtimes
 

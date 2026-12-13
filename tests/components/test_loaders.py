@@ -33,15 +33,14 @@ def test_the_revision_after_fetch_names_the_content(uri: str, tmp_path: Path) ->
 
     assert fetched.read_bytes() == WEIGHTS
     assert loader.revision() == f"{uri}@sha256:{SHA256}"
-    assert loader.expected_revision() is None
 
 
-def test_a_pinned_checksum_is_expected_and_checked(uri: str, tmp_path: Path) -> None:
+def test_a_pinned_checksum_is_checked(uri: str, tmp_path: Path) -> None:
     pinned = Mlflow.from_options({"uri": uri, "sha256": SHA256})
     other = Mlflow.from_options({"uri": uri, "sha256": "0" * 64})
 
     pinned.fetch(tmp_path / "pinned")
 
-    assert pinned.revision() == pinned.expected_revision() == f"{uri}@sha256:{SHA256}"
+    assert pinned.revision() == f"{uri}@sha256:{SHA256}"
     with pytest.raises(ValueError, match="sha256"):
         other.fetch(tmp_path / "other")

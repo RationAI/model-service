@@ -32,7 +32,7 @@ class MlflowOptions(Options):
         description=(
             "The artifact's SHA-256 (`sha256sum` of the file). A run's artifact "
             "can be overwritten under the same URI; with this set, a download "
-            "with other bytes is refused and the pipeline runner checks it."
+            "with other bytes is refused."
         ),
     )
 
@@ -95,16 +95,6 @@ class Mlflow(Loader):
             if digest is None
             else f"{self.options.uri}@sha256:{digest}"
         )
-
-    def expected_revision(self) -> str | None:
-        """The revision a pinned `sha256` promises.
-
-        Returns:
-            `<uri>@sha256:<pinned hex>`, or None when not pinned.
-        """
-        if self.options.sha256 is None:
-            return None
-        return f"{self.options.uri}@sha256:{self.options.sha256}"
 
 
 def _sha256(path: Path) -> str:

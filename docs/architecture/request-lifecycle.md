@@ -162,7 +162,7 @@ A run past its deadline fails with `execution_deadline_exceeded`.
 
 **Component**: `pipeline-runner` Serve application.
 
-1.  **Ask each model what it runs**: The runner calls `describe()` on every model and waits up to `model_wait_seconds` for an answer. No answer in time sends the run back as `429` `model_not_ready`. A digest or weights revision other than the document's is the retryable `model_contract_mismatch`.
+1.  **Ask each model what it runs**: The runner calls `describe()` on every model and waits up to `model_wait_seconds` for an answer. No answer in time sends the run back as `429` `model_not_ready`. A digest other than the document's is the retryable `model_contract_mismatch`; pinned weights are part of the digest.
 2.  **Open the inputs**: The provider turns each input into a local file.
 3.  **Run the stages**: A split cuts one item into tiles, the tiles flow through the stage's transforms and model, and a gather collects the results for the next stage. A bounded number of tiles is in flight ([Tiles in Flight per Run](queues-and-backpressure.md#5-tiles-in-flight-per-run-max_concurrent_tasks)).
 

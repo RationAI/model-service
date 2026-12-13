@@ -6,10 +6,10 @@ Per request, in order, before the deadline:
 2. each model it names is asked for `describe()`; one that doesn't answer
    within `model_wait_seconds` (no replica yet, e.g. no GPU free) is
    `ModelNotReady`, so the job goes back to the queue before any work; a
-   digest that
-   differs from the document's, or weights other than the ones its file pins
-   (a Hugging Face commit, an MLflow `sha256`), is `model_contract_mismatch`,
-   retryable since Ray may not have caught up with a catalog change yet;
+   digest that differs from the document's is `model_contract_mismatch`,
+   retryable since Ray may not have caught up with a catalog change yet
+   (pinned weights are part of the digest, and the loader refuses other
+   bytes when it fetches);
 3. the provider's input access opens the inputs and says where the output
    goes: below the request's shared-storage root, which must lie within the
    replica's allowed roots, or in an EMPAIA job's workspace, with each input
@@ -162,9 +162,7 @@ class PipelineReplica:
         invocation = request.invocation
         _check_inputs(pipeline, invocation.inputs)
         verified = {
-            model_id: await self._verified(
-                model_id, digest, pipeline.models[model_id].loader.expected_revision()
-            )
+            model_id: await self._verified(model_id, digest)
             for model_id, digest in resolved.model_digests.items()
         }
         models = {model_id: handle for model_id, (handle, _) in verified.items()}
@@ -197,14 +195,13 @@ class PipelineReplica:
         )
 
     async def _verified(
-        self, model_id: str, digest: str, weights: str | None
+        self, model_id: str, digest: str
     ) -> tuple[DescribedModel, ModelRun]:
         """A model's handle, after its `describe()` matched the document.
 
         Args:
             model_id: The model.
             digest: Its digest in the resolved document.
-            weights: The weights revision its file pins, or None if it pins none.
 
         Returns:
             The handle, and what it runs for the run's result.
@@ -213,8 +210,7 @@ class PipelineReplica:
             ModelNotReady: `describe()` didn't answer in `model_wait_seconds`.
             RunFailure: `model_failed` (retryable) if `describe()` fails;
                 `model_contract_mismatch` (retryable: Ray may still be rolling out
-                the catalog the pipeline was admitted with) if the digest or pinned
-                weights differ.
+                the catalog the pipeline was admitted with) if the digest differs.
         """
         wait = asyncio.timeout(self._model_wait_seconds)
         try:
@@ -244,14 +240,6 @@ class PipelineReplica:
                 safe_message=(
                     f"model {model_id!r} is running a declaration that differs "
                     "from the one the pipeline was admitted with"
-                ),
-                retryable=True,
-            )
-        if weights is not None and running.get("weights_revision") != weights:
-            raise RunFailure(
-                code=FailureCode.MODEL_CONTRACT_MISMATCH,
-                safe_message=(
-                    f"model {model_id!r} is running other weights than its file pins"
                 ),
                 retryable=True,
             )

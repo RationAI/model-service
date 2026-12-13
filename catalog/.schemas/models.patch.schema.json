@@ -442,7 +442,7 @@
             }
           ],
           "default": null,
-          "description": "The artifact's SHA-256 (`sha256sum` of the file). A run's artifact can be overwritten under the same URI; with this set, a download with other bytes is refused and the pipeline runner checks it.",
+          "description": "The artifact's SHA-256 (`sha256sum` of the file). A run's artifact can be overwritten under the same URI; with this set, a download with other bytes is refused.",
           "title": "Sha256"
         },
         "use": {

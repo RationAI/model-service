@@ -200,38 +200,6 @@ def test_a_model_that_does_not_say_what_it_runs_is_a_contract_mismatch(
     assert silent.calls == 0
 
 
-URI = "file:///weights/model.onnx"
-SHA256 = "a" * 64
-
-
-@pytest.mark.parametrize(
-    ("running", "refused"),
-    [(f"{URI}@sha256:{SHA256}", False), (f"{URI}@sha256:{'b' * 64}", True)],
-)
-def test_a_model_must_run_the_weights_its_file_pins(
-    tmp_path: Path, storage: Path, running: str, refused: bool
-) -> None:
-    pinned = model_file().replace(
-        "{use: local, path: /weights/model.onnx}",
-        f'{{use: mlflow, uri: "{URI}", sha256: "{SHA256}"}}',
-    )
-    resolved = resolve(tmp_path / "catalog", HEATMAP, "heatmap", {"m1": pinned})
-    model = FakeHandle(digest=resolved.model_digests["m1"], weights_revision=running)
-
-    if not refused:
-        run(request(resolved, storage), model, storage)
-        assert model.calls > 0
-        return
-    with pytest.raises(RunFailure) as raised:
-        run(request(resolved, storage), model, storage)
-    assert (raised.value.code, raised.value.retryable) == (
-        "model_contract_mismatch",
-        True,
-    )
-    assert "weights" in raised.value.safe_message
-    assert model.calls == 0
-
-
 @pytest.mark.parametrize(
     ("inputs", "message"),
     [
