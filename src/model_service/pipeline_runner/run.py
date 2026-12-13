@@ -14,7 +14,6 @@ from typing import TYPE_CHECKING
 from components import InvalidInvocation
 from model_service.contracts.failures import FailureCode, RunFailure
 from model_service.pipeline_runner.engine import Concurrency, ignore_progress, run_plan
-from model_service.pipeline_runner.models import ModelNotReady
 from model_service.pipeline_runner.plan import compile_plan
 
 
@@ -63,7 +62,6 @@ async def run_pipeline(
             `run_internal_error` for anything else that went wrong: retryable
             for a file that could not be read or written, as storage errors
             are everywhere, else not.
-        ModelNotReady: A model's queue was full; the job goes back to the queue.
         ValueError: If a model step has no handle.
     """
     plan = compile_plan(pipeline, models)
@@ -75,7 +73,7 @@ async def run_pipeline(
             concurrency=concurrency,
             report_progress=report_progress,
         )
-    except (InvalidInvocation, RunFailure, ModelNotReady):
+    except (InvalidInvocation, RunFailure):
         raise
     except OSError as error:
         logger.exception("pipeline %s failed reading or writing a file", pipeline.id)

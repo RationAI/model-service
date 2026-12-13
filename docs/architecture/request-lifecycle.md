@@ -170,7 +170,7 @@ A run past its deadline fails with `execution_deadline_exceeded`.
 
 **Component**: Model replicas, through the runner's `DeploymentHandle`.
 
-Each tile is one `infer()` call and follows the model-call path above, from [step 2](#2-queueing-backpressure-deployment-handle) on. The runner's handle is the caller-side queue.
+Each tile is one `infer()` call and follows the model-call path above, from [step 2](#2-queueing-backpressure-deployment-handle) on. The runner's handle is the caller-side queue. A model whose queue is full is called again after 0.5 s, doubling up to 5 s, without using one of the three attempts; the run's deadline ends the wait.
 
 - Every call carries the model's digest from the document. A replica that runs another declaration refuses the tile: Ray reconfigures a replica in place when its model file changes, and calls can reach another replica than `describe()` did. The run then fails with the retryable `model_contract_mismatch` instead of mixing two versions of the model.
 

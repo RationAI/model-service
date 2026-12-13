@@ -94,7 +94,7 @@ Scheduled runs wait in PostgreSQL, not in Ray, so they wait in priority order.
 
 With `min_replicas: 0` the runner and every model start from nothing, and a GPU worker may need minutes. A scheduled run waits for that in the scheduler queue.
 
-Before each attempt the control plane asks the pipeline runner whether it is ready, and the runner asks each model `describe()` (waiting up to `model_wait_seconds`). When no replica answers in time, the runner's queue is full, or a model's queue is full during the run, the execution goes back to `queued` without counting the attempt and frees its slot. The next try comes after a backoff that doubles from `controlPlane.initialBackoffSeconds` up to `controlPlane.maximumBackoffSeconds`, or after the refusal's `Retry-After` if longer.
+Before each attempt the control plane asks the pipeline runner whether it is ready, and the runner asks each model `describe()` (waiting up to `model_wait_seconds`). When no replica answers in time or the runner's queue is full, the execution goes back to `queued` without counting the attempt and frees its slot. The next try comes after a backoff that doubles from `controlPlane.initialBackoffSeconds` up to `controlPlane.maximumBackoffSeconds`, or after the refusal's `Retry-After` if longer.
 
 This repeats until a replica answers or the deadline passes. Each round is logged as `execution requeued` with the reason.
 

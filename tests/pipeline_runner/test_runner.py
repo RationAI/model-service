@@ -26,7 +26,11 @@ from model_service.model_host.guards import (
     ModelVersionError,
 )
 from model_service.pipeline_runner import Concurrency, run_pipeline
-from model_service.pipeline_runner.models import ModelNotReady
+from model_service.pipeline_runner.models import (
+    BUSY_FIRST_WAIT_SECONDS,
+    ModelNotReady,
+    model_call,
+)
 from tests.components.helpers import (
     FakeHandle,
     corner,
@@ -376,21 +380,28 @@ def test_a_model_call_that_fails_once_is_retried_and_the_run_succeeds(
     assert model.calls == KEYS + 1
 
 
-def test_a_model_at_capacity_hands_the_run_back_without_retrying(
-    tmp_path: Path, slide: Path, out: Path
+def test_a_busy_model_is_called_again_after_a_growing_wait(
+    tmp_path: Path,
 ) -> None:
-    class Full(FakeHandle):
+    class Busy(FakeHandle):
         async def infer(self, value: np.ndarray) -> np.ndarray:
-            self.calls += 1
-            raise ModelNotReady("m1", "is at capacity")
+            if self.calls < 2:
+                self.calls += 1
+                raise ModelNotReady("m1", "is at capacity")
+            return await super().infer(value)
 
-    model = Full()
+    waits: list[float] = []
 
-    with pytest.raises(ModelNotReady):
-        run(heatmap(tmp_path), {"slide": slide}, out / "heatmap.npz", {"m1": model})
+    async def wait(seconds: float) -> None:
+        waits.append(seconds)
 
-    assert model.calls < KEYS
-    assert list(out.iterdir()) == []
+    model = Busy()
+    call = model_call(heatmap(tmp_path).pipeline.models["m1"], model, wait)
+
+    output = asyncio.run(call(np.zeros((1, 3, 64, 64), dtype=np.uint8)))
+
+    assert output.shape[0] == 1
+    assert waits == [BUSY_FIRST_WAIT_SECONDS, 2 * BUSY_FIRST_WAIT_SECONDS]
 
 
 @pytest.mark.parametrize(

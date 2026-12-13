@@ -6,6 +6,7 @@ application, called through `infer` and `describe`.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Protocol, cast
@@ -31,12 +32,17 @@ logger = logging.getLogger(__name__)
 ATTEMPTS = 3
 """Calls per tile before a failing model fails the run."""
 
+BUSY_FIRST_WAIT_SECONDS = 0.5
+BUSY_MAX_WAIT_SECONDS = 5.0
+"""A busy model's wait before the next call doubles from the first up to this."""
+
 
 class ModelNotReady(RuntimeError):
     """A model can't take the run now; the job goes back to the queue at no cost.
 
-    Before any work, no replica answered in time; during the run, the model's
-    queue was full (Ray Serve's backpressure).
+    No replica answered `describe()` in time, or the model's queue was full
+    (Ray Serve's backpressure). During a run, `model_call` waits and retries a
+    full queue instead.
     """
 
     def __init__(self, model_id: str, reason: str = "has no replica ready yet") -> None:
@@ -138,18 +144,23 @@ class RayModel:
 
 
 def model_call(
-    model: Model, handle: ModelHandle
+    model: Model,
+    handle: ModelHandle,
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
 ) -> Callable[[np.ndarray], Awaitable[np.ndarray]]:
     """Turn a model and its handle into a function of values.
 
     Each tile is its own call, so the model batches tiles across runs. A
-    failed call is retried, up to `ATTEMPTS` calls in all. The host checks
+    failed call is retried, up to `ATTEMPTS` calls in all. A call the model
+    refuses as busy waits and tries again, without using an attempt; the run's
+    deadline ends the wait. The host checks
     every output against the declaration, and every call against the digest
     the handle carries, so no run mixes two versions of a model.
 
     Args:
         model: The model a step calls.
         handle: The model's handle.
+        sleep: Waits the given seconds before a busy model is called again.
 
     Returns:
         A function from a batch of one value the model takes to the value it
@@ -162,7 +173,6 @@ def model_call(
             retryable, `invalid_model_output` when an output breaks the model's
             `output:` declaration and `run_internal_error` when the model
             refuses the value.
-        ModelNotReady: From the returned function, when the model's queue is full.
     """
 
     def invalid() -> RunFailure:
@@ -178,7 +188,7 @@ def model_call(
         )
 
     async def request(value: np.ndarray) -> np.ndarray:
-        """Call the handle, retrying a failed call.
+        """Call the handle, retrying a failed call and waiting out a busy model.
 
         Args:
             value: What the model takes.
@@ -190,20 +200,21 @@ def model_call(
             ModelInputError: At once, since a retry would break it again.
             ModelOutputError: At once, likewise.
             ModelVersionError: At once; the replica runs another declaration.
-            ModelNotReady: At once; the job goes back to the queue.
             Exception: The last attempt's failure.
         """
-        for attempt in range(1, ATTEMPTS):
+        busy_wait = BUSY_FIRST_WAIT_SECONDS
+        attempt = 1
+        while True:
             try:
                 return await handle.infer(value)
-            except (
-                ModelInputError,
-                ModelOutputError,
-                ModelVersionError,
-                ModelNotReady,
-            ):
+            except ModelNotReady:
+                await sleep(busy_wait)
+                busy_wait = min(busy_wait * 2, BUSY_MAX_WAIT_SECONDS)
+            except (ModelInputError, ModelOutputError, ModelVersionError):
                 raise
             except Exception:
+                if attempt == ATTEMPTS:
+                    raise
                 logger.warning(
                     "model %s call failed, retrying (attempt %d of %d)",
                     model.id,
@@ -211,7 +222,7 @@ def model_call(
                     ATTEMPTS,
                     exc_info=True,
                 )
-        return await handle.infer(value)
+                attempt += 1
 
     async def infer(value: np.ndarray) -> np.ndarray:
         """Infer one tile's value.
@@ -248,8 +259,6 @@ def model_call(
                 safe_message=f"model {model.id!r} refused the value it was given",
                 retryable=False,
             ) from error
-        except ModelNotReady:
-            raise
         except Exception as error:
             raise RunFailure(
                 code=FailureCode.MODEL_FAILED,
