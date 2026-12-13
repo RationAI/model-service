@@ -226,7 +226,7 @@ class EmpaiaInputAccessTests(unittest.IsolatedAsyncioTestCase):
             handle = FakeHandle(digest=resolved.model_digests["m1"])
             core = PipelineReplica(
                 ReplicaSettings(),
-                models=lambda _id: handle,
+                models=lambda _id, _digest: handle,
                 access={
                     "empaia": EmpaiaInputAccessFactory(
                         gateway_factory, Path(directory) / "workspace", REGISTRY
@@ -305,7 +305,7 @@ class EmpaiaInputAccessTests(unittest.IsolatedAsyncioTestCase):
             handle = FakeHandle(recording, resolved.model_digests["m1"])
             core = PipelineReplica(
                 ReplicaSettings(),
-                models=lambda _id: handle,
+                models=lambda _id, _digest: handle,
                 access={
                     "empaia": EmpaiaInputAccessFactory(
                         lambda _c: Gateway(), root, REGISTRY

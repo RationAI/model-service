@@ -26,6 +26,14 @@ class ModelOutputError(ValueError):
     """An output that breaks the model's `output:` declaration."""
 
 
+class ModelVersionError(RuntimeError):
+    """A call that expects another declaration than the replica runs.
+
+    Ray reconfigures a live replica in place when its `user_config` changes,
+    so a run's later tiles could reach the new model.
+    """
+
+
 def check_input(model: Model, value: object) -> None:
     """Refuse a value that is not what the model takes.
 

@@ -56,7 +56,7 @@ class ReplicaLogTests(unittest.IsolatedAsyncioTestCase):
             replica = PipelineReplica(
                 ReplicaSettings(shared_storage_roots=(root,)),
                 access=input_access((root,)),
-                models=lambda _: handle,
+                models=lambda _id, _digest: handle,
             )
             await replica.run(
                 PipelineRunRequest(

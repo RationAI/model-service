@@ -154,7 +154,7 @@ def replica(service: ControlledEmpaiaService, directory: str) -> PipelineReplica
     digest = resolve_run(catalog(), "a1").model_digests["m1"]
     return PipelineReplica(
         ReplicaSettings(),
-        models=lambda _id: FakeHandle(digest=digest),
+        models=lambda _id, _digest: FakeHandle(digest=digest),
         access={
             "empaia": EmpaiaInputAccessFactory(
                 service.gateway, Path(directory), REGISTRY

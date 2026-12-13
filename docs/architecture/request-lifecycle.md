@@ -172,6 +172,8 @@ A run past its deadline fails with `execution_deadline_exceeded`.
 
 Each tile is one `infer()` call and follows the model-call path above, from [step 2](#2-queueing-backpressure-deployment-handle) on. The runner's handle is the caller-side queue.
 
+- Every call carries the model's digest from the document. A replica that runs another declaration refuses the tile: Ray reconfigures a replica in place when its model file changes, and calls can reach another replica than `describe()` did. The run then fails with the retryable `model_contract_mismatch` instead of mixing two versions of the model.
+
 - A failed call is tried three times. Then the run fails with the retryable `model_failed`.
 - An output that breaks the model's declared shape, type or range fails the run with `invalid_model_output`, without a retry.
 

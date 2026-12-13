@@ -28,6 +28,7 @@ import numpy as np
 from components import RuntimeContext
 from model_service.model_host.batching import Batcher
 from model_service.model_host.guards import (
+    ModelVersionError,
     check_input,
     check_output,
     check_rows,
@@ -90,21 +91,32 @@ class ModelHost:
             described["execution_providers"] or "not reported",
         )
 
-    async def infer(self, value: np.ndarray) -> np.ndarray:
+    async def infer(self, value: np.ndarray, digest: str | None = None) -> np.ndarray:
         """Infer one tile's value, batched with concurrent calls.
+
+        Checked here, not in the Serve wrapper, so a call that passes the
+        check finishes on this host even if Ray replaces it meanwhile.
 
         Args:
             value: What the model takes, e.g. uint8 RGB `(3, 512, 512)`.
+            digest: The declaration the caller expects; None (the raw route)
+                checks none.
 
         Returns:
             Scores in the declared shape, or the embedding `(len(summaries),
             dim)`.
 
         Raises:
+            ModelVersionError: The host runs another declaration than `digest`.
             ModelInputError: For a value that is not what the model takes.
             ModelOutputError: For an output of the weights the first `post:`
                 transform does not take, or one that breaks `output:`.
         """
+        if digest is not None and digest != self.model.digest:
+            raise ModelVersionError(
+                f"{self.model.id} runs declaration {self.model.digest[:12]}, "
+                f"the caller expects {digest[:12]}"
+            )
         check_input(self.model, value)
         output = await self._batcher.submit(_apply(self.model.pre, value))
         check_weights_output(self.model, output)

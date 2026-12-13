@@ -18,6 +18,11 @@ Per request, in order, before the deadline:
 5. the result names the output's file and its format's media type, and
    what each model ran (digest, weights, execution providers).
 
+Each model's handle carries the digest, and the model refuses a tile once
+it runs another declaration (Ray reconfigures a replica in place, and calls
+may reach another replica than `describe()` did), so a run never mixes two
+versions of a model.
+
 No Ray here: the Serve wrapper (`serve.py`) gives it Ray handles, tests give
 it fakes.
 """
@@ -73,7 +78,7 @@ class PipelineReplica:
         settings: ReplicaSettings,
         *,
         access: Mapping[InputAccessKind, InputAccessFactory],
-        models: Callable[[str], DescribedModel] = RayModel,
+        models: Callable[[str, str], DescribedModel] = RayModel,
         progress_interval_seconds: float = 10,
         cleanup_timeout_seconds: float = 10,
     ) -> None:
@@ -82,7 +87,8 @@ class PipelineReplica:
         Args:
             settings: Threads and tiles in flight per run.
             access: The providers' input access, by the kind each serves.
-            models: Gives a model's handle by ID.
+            models: Gives a model's handle by ID, bound to the digest the
+                run expects, so the model refuses tiles once it runs another.
             progress_interval_seconds: Time between two progress sends.
             cleanup_timeout_seconds: Time allowed for closing the access.
         """
@@ -212,7 +218,7 @@ class PipelineReplica:
         """
         wait = asyncio.timeout(self._model_wait_seconds)
         try:
-            handle = self._models(model_id)
+            handle = self._models(model_id, digest)
             async with wait:
                 running = await handle.describe()
         except TimeoutError as error:

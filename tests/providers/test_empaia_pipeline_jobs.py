@@ -179,7 +179,7 @@ class Deployment:
         runner = Runner(
             PipelineReplica(
                 ReplicaSettings(),
-                models=lambda _id: FakeHandle(digest=digest),
+                models=lambda _id, _digest: FakeHandle(digest=digest),
                 access={
                     "empaia": EmpaiaInputAccessFactory(gateway, workspace, REGISTRY)
                 },

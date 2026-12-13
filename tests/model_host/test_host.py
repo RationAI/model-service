@@ -16,7 +16,11 @@ import pytest
 
 from components import Loader, Runtime, Transform, Value
 from model_service.catalog.models import resolve_model
-from model_service.model_host.guards import ModelInputError, ModelOutputError
+from model_service.model_host.guards import (
+    ModelInputError,
+    ModelOutputError,
+    ModelVersionError,
+)
 from model_service.model_host.host import ModelHost
 from model_service.model_host.replies import RawRequestError
 from model_service.registry import Registry, default_registry
@@ -230,6 +234,26 @@ def test_a_runtime_without_tensorrt_builds_without_a_warning(
         host(declaration(graph), tmp_path / "cache")
 
     assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
+
+
+def test_a_call_expecting_another_declaration_is_refused(tmp_path: Path) -> None:
+    # Ray replaces a replica's host when its declaration changes; a run's
+    # later tiles still carry the digest the run was resolved with.
+    before = host(declaration(onnx_graphs.scores(tmp_path / "a.onnx")), tmp_path)
+    after = host(
+        declaration(
+            onnx_graphs.scores(tmp_path / "b.onnx"),
+            batching={"max_size": 2, "wait_s": 0.01},
+        ),
+        tmp_path,
+    )
+    tile = tiles(1)[0]
+
+    run(before, lambda s: s.infer(tile, before.model.digest))
+    with pytest.raises(ModelVersionError):
+        run(after, lambda s: s.infer(tile, before.model.digest))
+    # The raw route carries no digest, so it isn't checked.
+    run(after, lambda s: s.infer(tile))
 
 
 def raw(served: ModelHost, body: bytes, headers: dict[str, str]) -> Any:

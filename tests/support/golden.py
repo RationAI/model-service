@@ -176,7 +176,7 @@ def run_case(case: Case, work_dir: Path) -> dict[str, dict[str, np.ndarray]]:
     replica = PipelineReplica(
         ReplicaSettings(shared_storage_roots=(work_dir,)),
         access=input_access((work_dir,)),
-        models=lambda model_id: handles[model_id],
+        models=lambda model_id, _digest: handles[model_id],
     )
     request = PipelineRunRequest(
         invocation=Invocation(

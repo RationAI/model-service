@@ -16,6 +16,7 @@ from model_service.contracts.failures import FailureCode, RunFailure
 from model_service.model_host.guards import (
     ModelInputError,
     ModelOutputError,
+    ModelVersionError,
 )
 
 
@@ -78,17 +79,20 @@ class DescribedModel(ModelHandle, Protocol):
 
 
 class RayModel:
-    """A model's Ray Serve application handle, as the runner calls it."""
+    """A model's Ray Serve application handle, bound to the declaration a run expects."""
 
-    def __init__(self, model_id: str) -> None:
+    def __init__(self, model_id: str, digest: str) -> None:
         """Look up the application named after the model.
 
         Args:
             model_id: The model ID, also its application's name.
+            digest: The declaration the run was resolved with; every `infer`
+                sends it, and the replica refuses a call it doesn't run.
         """
         from ray import serve
 
         self._model_id = model_id
+        self._digest = digest
         self._handle = serve.get_app_handle(model_id)
 
     async def infer(self, value: np.ndarray) -> np.ndarray:
@@ -102,9 +106,12 @@ class RayModel:
 
         Raises:
             ModelNotReady: The model's queue is full.
+            ModelVersionError: The replica runs another declaration.
         """
         with self._busy_is_not_ready():
-            return cast("np.ndarray", await self._handle.infer.remote(value))
+            return cast(
+                "np.ndarray", await self._handle.infer.remote(value, self._digest)
+            )
 
     async def describe(self) -> dict[str, Any]:
         """Ask the model what it runs.
@@ -136,8 +143,8 @@ def model_call(
 
     Each tile is its own call, so the model batches tiles across runs. A
     failed call is retried, up to `ATTEMPTS` calls in all. The host checks
-    every output against the declaration, and the run checked that it runs
-    the declaration it was admitted with, so what collects them fits.
+    every output against the declaration, and every call against the digest
+    the handle carries, so no run mixes two versions of a model.
 
     Args:
         model: The model a step calls.
@@ -149,9 +156,11 @@ def model_call(
 
     Raises:
         RunFailure: From the returned function: `model_failed` (retryable)
-            when every attempt at a call fails; not retryable, `invalid_model_output`
-            when an output breaks the model's `output:` declaration and
-            `run_internal_error` when the model refuses the value.
+            when every attempt at a call fails, `model_contract_mismatch`
+            (retryable) when the replica runs another declaration; not
+            retryable, `invalid_model_output` when an output breaks the model's
+            `output:` declaration and `run_internal_error` when the model
+            refuses the value.
         ModelNotReady: From the returned function, when the model's queue is full.
     """
 
@@ -179,13 +188,19 @@ def model_call(
         Raises:
             ModelInputError: At once, since a retry would break it again.
             ModelOutputError: At once, likewise.
+            ModelVersionError: At once; the replica runs another declaration.
             ModelNotReady: At once; the job goes back to the queue.
             Exception: The last attempt's failure.
         """
         for attempt in range(1, ATTEMPTS):
             try:
                 return await handle.infer(value)
-            except (ModelInputError, ModelOutputError, ModelNotReady):
+            except (
+                ModelInputError,
+                ModelOutputError,
+                ModelVersionError,
+                ModelNotReady,
+            ):
                 raise
             except Exception:
                 logger.warning(
@@ -208,13 +223,23 @@ def model_call(
 
         Raises:
             RunFailure: `model_failed` (retryable) when every attempt fails,
-                `invalid_model_output` when the output breaks the declaration,
-                `run_internal_error` when the model refuses the value.
+                `model_contract_mismatch` (retryable) when the replica runs
+                another declaration, `invalid_model_output` when the output
+                breaks the declaration, `run_internal_error` when the model
+                refuses the value.
         """
         try:
             output = await request(value)
         except ModelOutputError as error:
             raise invalid() from error
+        except ModelVersionError as error:
+            raise RunFailure(
+                code=FailureCode.MODEL_CONTRACT_MISMATCH,
+                safe_message=(
+                    f"model {model.id!r} changed to another declaration during the run"
+                ),
+                retryable=True,
+            ) from error
         except ModelInputError as error:
             # The catalog checked the chain, so the runner built a wrong value.
             raise RunFailure(

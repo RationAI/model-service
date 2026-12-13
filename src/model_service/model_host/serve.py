@@ -7,7 +7,7 @@ wrapper only adapts Serve to `ModelHost`:
 
 - `reconfigure(user_config)` builds a new host, on start and on every
   `user_config` change;
-- handle methods: `infer(value)` and `describe()`;
+- handle methods: `infer(value, digest)` and `describe()`;
 - `GET /describe`: the same `describe()` reply, for people and scripts;
 - `POST /`: the raw-inference route (`replies.py` holds its contract).
 """
@@ -48,16 +48,17 @@ class ModelDeployment:
         model, cache_root = host_config(user_config)
         self.host = ModelHost(model, cache_root=cache_root)
 
-    async def infer(self, value: np.ndarray) -> np.ndarray:
+    async def infer(self, value: np.ndarray, digest: str) -> np.ndarray:
         """Infer one tile's value; see `ModelHost.infer`.
 
         Args:
             value: What the model takes, e.g. a uint8 RGB tile.
+            digest: The declaration the caller expects.
 
         Returns:
             The tile's output in its declared shape.
         """
-        return await self.host.infer(value)
+        return await self.host.infer(value, digest)
 
     @fastapi.get("/describe")
     def describe(self) -> dict[str, Any]:

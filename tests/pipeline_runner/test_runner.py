@@ -20,14 +20,25 @@ from components import InvalidInvocation
 from components.value_types import scores as score_grid
 from components.value_types import table as embedding_table
 from model_service.contracts.failures import RunFailure
-from model_service.model_host.guards import ModelInputError, ModelOutputError
+from model_service.model_host.guards import (
+    ModelInputError,
+    ModelOutputError,
+    ModelVersionError,
+)
 from model_service.pipeline_runner import Concurrency, run_pipeline
 from model_service.pipeline_runner.models import ModelNotReady
-from tests.components.helpers import FakeHandle, corner, fake_slide, positional_slide
+from tests.components.helpers import (
+    FakeHandle,
+    corner,
+    fake_slide,
+    positional_slide,
+)
+from tests.components.helpers.handles import brightness
 from tests.support.pipeline_catalog import model_file, resolve, run
 
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
     from model_service.catalog.pipelines import ResolvedPipeline
@@ -313,14 +324,29 @@ def refuse(_: np.ndarray) -> np.ndarray:
     raise ModelInputError("m1 takes another value")
 
 
+def swapped_after(calls: int) -> Callable[[np.ndarray], np.ndarray]:
+    """A model host that Ray reconfigured to another declaration mid-run."""
+    seen = 0
+
+    def compute(tile: np.ndarray) -> np.ndarray:
+        nonlocal seen
+        seen += 1
+        if seen > calls:
+            raise ModelVersionError("m1 runs another declaration")
+        return brightness(tile)
+
+    return compute
+
+
 @pytest.mark.parametrize(
     ("model", "code", "retryable"),
     [
         (FakeHandle(fail_at=5), "model_failed", True),
         (FakeHandle(break_declaration), "invalid_model_output", False),
         (FakeHandle(refuse), "run_internal_error", False),
+        (FakeHandle(swapped_after(5)), "model_contract_mismatch", True),
     ],
-    ids=["call fails", "output refused", "input refused"],
+    ids=["call fails", "output refused", "input refused", "model changed mid-run"],
 )
 def test_a_failing_model_fails_the_run_with_its_code_and_writes_nothing(
     tmp_path: Path,

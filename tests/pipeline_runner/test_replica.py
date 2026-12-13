@@ -105,7 +105,7 @@ def run(
     replica = PipelineReplica(
         ReplicaSettings(shared_storage_roots=(allowed,)),
         access=input_access((allowed,)),
-        models=lambda model_id: handle,
+        models=lambda model_id, _digest: handle,
     )
     return asyncio.run(replica.run(run_request))
 
@@ -171,7 +171,7 @@ def test_a_model_without_a_replica_hands_the_run_back_before_any_work(
     replica = PipelineReplica(
         ReplicaSettings(shared_storage_roots=(storage,), model_wait_seconds=0.01),
         access=input_access((storage,)),
-        models=lambda model_id: model,
+        models=lambda model_id, _digest: model,
     )
 
     with pytest.raises(ModelNotReady):
@@ -361,7 +361,11 @@ def test_a_failed_cleanup_keeps_the_runs_outcome(
     resolved: ResolvedPipeline, storage: Path
 ) -> None:
     models = {"m1": handle(resolved)}
-    core = replica(storage, Access(storage, failing_close), models=models.__getitem__)
+    core = replica(
+        storage,
+        Access(storage, failing_close),
+        models=lambda model_id, _digest: models[model_id],
+    )
 
     result = asyncio.run(core.run(request(resolved, storage)))
     with pytest.raises(RunFailure) as raised:
@@ -391,7 +395,9 @@ def test_the_deadline_covers_opening_the_inputs(
     with pytest.raises(RunFailure) as raised:
         asyncio.run(
             asyncio.wait_for(
-                replica(storage, Blocking(), models=lambda _: model).run(run_request),
+                replica(storage, Blocking(), models=lambda _id, _digest: model).run(
+                    run_request
+                ),
                 timeout=1,
             )
         )
@@ -417,7 +423,7 @@ def test_cleanup_is_bounded(resolved: ResolvedPipeline, storage: Path) -> None:
         core = replica(
             storage,
             Access(storage, hanging_close),
-            models=lambda _: model,
+            models=lambda _id, _digest: model,
             cleanup_timeout_seconds=0.02,
         )
         result = await asyncio.wait_for(core.run(request(resolved, storage)), 5)
@@ -441,7 +447,9 @@ def test_a_cancelled_run_waits_for_cleanup_however_often_cancelled(
             closed.set()
 
         stuck = handle(resolved, held_from=1)
-        core = replica(storage, Access(storage, slow_close), models=lambda _: stuck)
+        core = replica(
+            storage, Access(storage, slow_close), models=lambda _id, _digest: stuck
+        )
         task = asyncio.create_task(core.run(request(resolved, storage)))
         await asyncio.wait_for(stuck.held.wait(), 5)
         task.cancel()
@@ -508,7 +516,7 @@ def test_a_model_failing_in_the_second_stage_keeps_the_file_it_would_have_replac
     core = PipelineReplica(
         ReplicaSettings(shared_storage_roots=(storage,)),
         access=input_access((storage,)),
-        models=models.__getitem__,
+        models=lambda model_id, _digest: models[model_id],
     )
 
     with pytest.raises(RunFailure) as raised:
@@ -527,7 +535,7 @@ def test_cancelling_a_run_in_its_second_stage_leaves_nothing_behind(
     core = PipelineReplica(
         ReplicaSettings(shared_storage_roots=(storage,)),
         access=input_access((storage,)),
-        models=models.__getitem__,
+        models=lambda model_id, _digest: models[model_id],
     )
 
     async def cancelled() -> None:
@@ -576,7 +584,7 @@ def test_progress_across_both_stages_reaches_the_provider_in_order_and_ends_at_o
     core = replica(
         storage,
         Access(storage, progress=heard),
-        models=models.__getitem__,
+        models=lambda model_id, _digest: models[model_id],
         progress_interval_seconds=0.001,
     )
 
