@@ -140,13 +140,19 @@ class ContinuousPixelmapTests(unittest.IsolatedAsyncioTestCase):
     async def test_grids_it_cannot_publish_are_invalid_before_any_write(self) -> None:
         nothing_scored = grid(np.full((1, 4, 6), np.nan, np.float32))
         two_channels = grid(np.zeros((2, 4, 6), np.float32))
+        logits = grid(np.full((1, 4, 6), 3.0, np.float32))
         with TemporaryDirectory() as directory:
             root = Path(directory)
             score_grid.write(root / "nothing.npz", nothing_scored)
             score_grid.write(root / "two.npz", two_channels)
+            score_grid.write(root / "logits.npz", logits)
             (root / "unreadable.npz").write_bytes(b"not an npz")
             cases = {
                 "nothing scored": (root / "nothing.npz", score_grid.FORMAT.media_type),
+                "scores outside [0, 1]": (
+                    root / "logits.npz",
+                    score_grid.FORMAT.media_type,
+                ),
                 "two channels": (root / "two.npz", score_grid.FORMAT.media_type),
                 "unreadable": (root / "unreadable.npz", score_grid.FORMAT.media_type),
                 "a version it doesn't know": (

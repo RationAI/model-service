@@ -106,8 +106,8 @@ class ContinuousPixelmap(Publisher):
 
         Raises:
             EmpaiaGatewayError: Not retryable if the file is not a readable
-                score grid, has more than one channel, or scores no part of the
-                slide; as the gateway raises it if reading slide info fails.
+                score grid, has more than one channel, scores no part of the
+                slide, or scores outside [0, 1]; as the gateway raises it if reading slide info fails.
         """
         try:
             grid = await asyncio.to_thread(score_grid.read, artifact, media_type)
@@ -122,6 +122,12 @@ class ContinuousPixelmap(Publisher):
         if not grid.scored.any():
             raise EmpaiaGatewayError.invalid(
                 "the model scored no part of the slide, so there is no heatmap"
+            )
+        scored = grid.values[0][grid.scored]
+        if not ((scored >= 0) & (scored <= 1)).all():
+            raise EmpaiaGatewayError.invalid(
+                "the scores leave [0, 1], which a continuous pixelmap holds; "
+                "the model must output probabilities"
             )
         from rationai.empaia.utils.scalar_output import ScalarImageOutput
 

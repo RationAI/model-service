@@ -263,7 +263,7 @@ placed over that level at scale 1.
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `mpp` | number > 0 | required | Microns per pixel to read the slide at: the closest slide level is read whole, so choose a coarse one for a whole-slide model. |
+| `mpp` | number > 0 | required | Microns per pixel to read the slide at: the closest slide level is read whole, so choose a coarse one for a whole-slide model. A slide with no level within 1.5x of it is refused. |
 
 ### `resize` (transform)
 
@@ -420,7 +420,7 @@ smaller than a tile.
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `tile_size` | integer > 0 | required | Tile edge in pixels. |
-| `mpp` | number > 0 | required | Microns per pixel to read at (the closest slide level). |
+| `mpp` | number > 0 | required | Microns per pixel to read at (the closest slide level; a slide with no level within 1.5x of it is refused). |
 | `stride_fraction` | number ≥ 0.0625, ≤ 1 | `0.5` | How far apart tiles are, as a share of the tile size: a multiple of 1/16 (0.0625) from 0.0625 up to 1. 1 places tiles side by side; 0.5 overlaps them by half, for a finer result that takes about four times as long. |
 | `min_valid_fraction` | number ≥ 0, < 1 | `0.0` | How much of a tile each mask before `tiles` must say is valid for the tile to be analysed: from 0 up to but not including 1. 0 analyses every tile with any valid pixel; 0.5 needs more than half. Drawn regions only need to share some area with the tile. |
 

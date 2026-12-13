@@ -95,6 +95,15 @@ def test_a_mask_input_reads_the_level_closest_in_size_to_the_tissue_level(
     assert kept == YES_CORNERS
 
 
+def test_a_mask_of_another_shape_than_the_slide_is_refused(
+    tmp_path: Path, positional: Path
+) -> None:
+    mask = mask_file(tmp_path / "mask.tiff", np.ones((95, 95), bool))
+
+    with pytest.raises(InvalidInvocation, match="different shape"):
+        corners([MaskInput.from_options({})], positional, tmp_path, tissue_mask=mask)
+
+
 def test_a_mask_input_of_another_resolution_lines_up_with_the_slide(
     tmp_path: Path, positional: Path
 ) -> None:

@@ -22,6 +22,9 @@ if TYPE_CHECKING:
     from numpy.typing import NDArray
     from ratiopath.openslide import OpenSlide
 
+MAX_SHAPE_DIFFERENCE = 0.02
+"""How far the mask level's width/height ratio may differ from the slide level's."""
+
 
 def read_mask(path: Path, name: str, slide: OpenSlide) -> tuple[int, NDArray[np.bool_]]:
     """Read the level of a mask file that is closest in size to the slide's tissue level.
@@ -36,17 +39,28 @@ def read_mask(path: Path, name: str, slide: OpenSlide) -> tuple[int, NDArray[np.
         the mask's pixels, True where non-zero. Transparent pixels are zero.
 
     Raises:
-        InvalidInvocation: The file is not a readable image, or the level
-            closest to the slide's tissue level has more than `MAX_PIXELS`.
+        InvalidInvocation: The file is not a readable image, the level
+            closest to the slide's tissue level has another shape (width over
+            height) by more than `MAX_SHAPE_DIFFERENCE`, or has more than
+            `MAX_PIXELS`.
     """
     level = slide.closest_level(TISSUE_MPP)
-    target = slide.level_dimensions[level][0]
+    slide_width, slide_height = slide.level_dimensions[level]
     with open_slide(path, name) as mask:
         widths = [width for width, _ in mask.level_dimensions]
         closest = min(
-            range(len(widths)), key=lambda i: abs(math.log(widths[i] / target))
+            range(len(widths)), key=lambda i: abs(math.log(widths[i] / slide_width))
         )
         width, height = mask.level_dimensions[closest]
+        if (
+            abs((width / height) / (slide_width / slide_height) - 1)
+            > MAX_SHAPE_DIFFERENCE
+        ):
+            raise InvalidInvocation(
+                f"input {name!r} has a {width}x{height} px level, a different shape "
+                f"from the slide's tissue level ({slide_width}x{slide_height} px); "
+                "give a mask of the whole slide"
+            )
         if width * height > MAX_PIXELS:
             raise InvalidInvocation(
                 f"input {name!r} has no level near the slide's tissue level "

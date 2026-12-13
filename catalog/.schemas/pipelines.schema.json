@@ -598,7 +598,7 @@
               "$ref": "#/$defs/ParameterRef"
             }
           ],
-          "description": "Microns per pixel to read at (the closest slide level).",
+          "description": "Microns per pixel to read at (the closest slide level; a slide with no level within 1.5x of it is refused).",
           "title": "Mpp"
         },
         "stride_fraction": {
@@ -832,7 +832,7 @@
               "$ref": "#/$defs/ParameterRef"
             }
           ],
-          "description": "Microns per pixel to read the slide at: the closest slide level is read whole, so choose a coarse one for a whole-slide model.",
+          "description": "Microns per pixel to read the slide at: the closest slide level is read whole, so choose a coarse one for a whole-slide model. A slide with no level within 1.5x of it is refused.",
           "title": "Mpp"
         },
         "use": {

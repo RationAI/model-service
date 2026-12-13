@@ -79,7 +79,10 @@ class TilesOptions(Options):
     mpp: float = Field(
         gt=0,
         allow_inf_nan=False,
-        description="Microns per pixel to read at (the closest slide level).",
+        description=(
+            "Microns per pixel to read at (the closest slide level; "
+            "a slide with no level within 1.5x of it is refused)."
+        ),
     )
     # validate_default: the default stride must be whole too, e.g. for an odd tile_size.
     stride_fraction: StrideFraction = Field(0.5, validate_default=True)
@@ -189,7 +192,7 @@ class Tiles(Split):
             The open cut.
 
         Raises:
-            InvalidInvocation: The slide is unreadable.
+            InvalidInvocation: The slide is unreadable or has no level near `mpp`.
         """
         from components.slides.tile_reader import TileReader
 

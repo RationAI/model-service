@@ -31,7 +31,8 @@ class ReadLevelOptions(Options):
             allow_inf_nan=False,
             description=(
                 "Microns per pixel to read the slide at: the closest slide level "
-                "is read whole, so choose a coarse one for a whole-slide model."
+                "is read whole, so choose a coarse one for a whole-slide model. "
+                "A slide with no level within 1.5x of it is refused."
             ),
         ),
     ]
@@ -80,7 +81,8 @@ class ReadLevel(ItemTransform):
             placement on the level read.
 
         Raises:
-            InvalidInvocation: The level is too large to read whole.
+            InvalidInvocation: No level is near `mpp`, or the level is too
+                large to read whole.
         """
         (slide,), (key,) = items.values, items.keys
         level, image = self._read(slide)
@@ -98,12 +100,13 @@ class ReadLevel(ItemTransform):
             The level and its pixels, channels first.
 
         Raises:
-            InvalidInvocation: If the level has more pixels than tissue
-                detection reads.
+            InvalidInvocation: If no level is near `mpp`, or the level has more
+                pixels than tissue detection reads.
         """
+        from components.slides.tile_reader import level_for_mpp
         from components.slides.tissue import MAX_PIXELS
 
-        level = slide.closest_level(self.options.mpp)
+        level = level_for_mpp(slide, self.options.mpp)
         width, height = slide.level_dimensions[level]
         if width * height > MAX_PIXELS:
             raise InvalidInvocation(

@@ -15,7 +15,7 @@ from components import (
     Value,
 )
 from components.transforms.read_level import ReadLevel
-from tests.components.helpers import positional_pixels
+from tests.components.helpers import positional_pixels, positional_slide
 
 
 if TYPE_CHECKING:
@@ -84,6 +84,9 @@ class HugeSlide:
     def closest_level(self, mpp: float) -> int:
         return 0
 
+    def slide_resolution(self, level: int) -> tuple[float, float]:
+        return (0.25, 0.25)
+
     def read_tile(self, *args: object) -> np.ndarray:
         raise AssertionError("the level is too large to be read")
 
@@ -97,3 +100,15 @@ def test_a_level_too_large_to_hold_in_memory_is_refused(tmp_path: Path) -> None:
         pytest.raises(InvalidInvocation, match=r"80000x60000.*coarser `mpp`"),
     ):
         a_read_level(0.25).transform(huge, run)
+
+
+def test_a_slide_with_no_level_near_the_resolution_is_refused(tmp_path: Path) -> None:
+    slide = positional_slide(tmp_path / "far.tiff", downsamples=(1, 4, 16))
+
+    with (
+        RunContext({"slide": slide}) as run,
+        pytest.raises(
+            InvalidInvocation, match=r"0\.25 µm/px.*0\.5 µm/px|0\.5 µm/px.*0\.25"
+        ),
+    ):
+        a_read_level(0.5).transform(run.slide_item(), run)

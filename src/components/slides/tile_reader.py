@@ -83,6 +83,38 @@ def open_scan(path: Path, name: str) -> Iterator[OpenSlide]:
         yield slide
 
 
+# What `closest_level` gives at worst on a pyramid that halves each level.
+MAX_LEVEL_MISMATCH = 1.5
+
+
+def level_for_mpp(slide: OpenSlide, mpp: float) -> int:
+    """Pick the slide level closest to `mpp`, refusing one that is not close.
+
+    A level is never resized, so a slide without a level near the resolution
+    asked for would be read at a resolution the model was not made for.
+
+    Args:
+        slide: Open slide with an mpp.
+        mpp: The microns per pixel asked for.
+
+    Returns:
+        The level.
+
+    Raises:
+        InvalidInvocation: The level's resolution differs from `mpp` by more
+            than a factor of `MAX_LEVEL_MISMATCH`.
+    """
+    level = slide.closest_level(mpp)
+    actual = slide.slide_resolution(level)[0]
+    if max(actual / mpp, mpp / actual) > MAX_LEVEL_MISMATCH:
+        raise InvalidInvocation(
+            f"the slide's level nearest to {mpp:g} µm/px is {actual:g} µm/px, "
+            f"more than {MAX_LEVEL_MISMATCH:g}x away; the slide needs a level "
+            "closer to the resolution asked for"
+        )
+    return level
+
+
 class TileReader:
     """Reads model-sized tiles from one slide level."""
 
@@ -92,9 +124,12 @@ class TileReader:
         Args:
             slide: Open slide to read tiles from.
             mpp: Model resolution; the closest slide level is read.
+
+        Raises:
+            InvalidInvocation: No slide level is near `mpp`.
         """
         self.slide = slide
-        self.level = slide.closest_level(mpp)
+        self.level = level_for_mpp(slide, mpp)
 
     def read(self, x: int, y: int, tile_size: int) -> NDArray[np.uint8]:
         """Read one tile.
