@@ -34,8 +34,6 @@ import logging
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from pydantic import TypeAdapter, ValidationError
-
 from components import InvalidInvocation
 from model_service.catalog.pipelines import ResolvedPipelineInvalid, load_resolved
 from model_service.contracts.failures import FailureCode, RunFailure
@@ -64,10 +62,6 @@ if TYPE_CHECKING:
 
 
 logger = logging.getLogger(__name__)
-
-_MODEL_RUN: TypeAdapter[ModelRun] = TypeAdapter(ModelRun)
-# The `describe()` keys a run's result records, beside `id`.
-_DESCRIBED = ("digest", "weights_revision", "execution_providers")
 
 
 class PipelineReplica:
@@ -234,7 +228,7 @@ class PipelineReplica:
                 safe_message=f"model {model_id!r} could not be reached",
                 retryable=True,
             ) from error
-        if not isinstance(running, dict) or running.get("digest") != digest:
+        if running.digest != digest:
             raise RunFailure(
                 code=FailureCode.MODEL_CONTRACT_MISMATCH,
                 safe_message=(
@@ -243,17 +237,7 @@ class PipelineReplica:
                 ),
                 retryable=True,
             )
-        try:
-            ran = _MODEL_RUN.validate_python(
-                {key: running.get(key) for key in _DESCRIBED}
-            )
-        except ValidationError as error:
-            raise RunFailure(
-                code=FailureCode.MODEL_CONTRACT_MISMATCH,
-                safe_message=f"model {model_id!r} does not report what it runs",
-                retryable=True,
-            ) from error
-        return handle, ran
+        return handle, running
 
     async def _close(self, access: InputAccess) -> None:
         """Close the access, logging a failure rather than hiding the run's outcome.

@@ -16,6 +16,7 @@ import pytest
 
 from components import Loader, Runtime, Transform, Value
 from model_service.catalog.models import resolve_model
+from model_service.contracts.result import ModelRun
 from model_service.model_host.guards import (
     ModelInputError,
     ModelOutputError,
@@ -197,13 +198,12 @@ def test_describe_names_the_digest_weights_and_active_providers(
     described = host(document, tmp_path / "cache").describe()
 
     digest = resolve_model("m1", document).digest
-    assert described == {
-        "id": "m1",
-        "digest": digest,
-        "weights_revision": str(graph),
+    assert described == ModelRun(
+        digest=digest,
+        weights_revision=str(graph),
         # TensorRT and CUDA were asked for; this machine falls back to the CPU.
-        "execution_providers": ["CPUExecutionProvider"],
-    }
+        execution_providers=["CPUExecutionProvider"],
+    )
     assert (tmp_path / "cache" / "m1" / digest[:12]).is_dir()
 
 

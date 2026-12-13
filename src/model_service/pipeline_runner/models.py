@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 from contextlib import contextmanager
-from typing import TYPE_CHECKING, Any, Protocol, cast
+from typing import TYPE_CHECKING, Protocol, cast
 
 import numpy as np
 
@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Iterator
 
     from model_service.catalog.models import Model
+    from model_service.contracts.result import ModelRun
 
 logger = logging.getLogger(__name__)
 
@@ -68,11 +69,11 @@ class ModelHandle(Protocol):
 class DescribedModel(ModelHandle, Protocol):
     """A model's handle that also says what it runs: the host's `describe()`."""
 
-    async def describe(self) -> dict[str, Any]:
+    async def describe(self) -> ModelRun:
         """Report what the replica runs.
 
         Returns:
-            At least `digest` (the declaration digest), `weights_revision` and
+            The `digest` (the declaration digest), `weights_revision` and
             `execution_providers`, which the run's result records.
         """
         ...
@@ -113,7 +114,7 @@ class RayModel:
                 "np.ndarray", await self._handle.infer.remote(value, self._digest)
             )
 
-    async def describe(self) -> dict[str, Any]:
+    async def describe(self) -> ModelRun:
         """Ask the model what it runs.
 
         Returns:
@@ -123,7 +124,7 @@ class RayModel:
             ModelNotReady: The model's queue is full.
         """
         with self._busy_is_not_ready():
-            return cast("dict[str, Any]", await self._handle.describe.remote())
+            return cast("ModelRun", await self._handle.describe.remote())
 
     @contextmanager
     def _busy_is_not_ready(self) -> Iterator[None]:

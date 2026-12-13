@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Any
 from fastapi import FastAPI, Request, Response
 from ray import serve
 
+from model_service.contracts.result import ModelRun
 from model_service.http.errors import ApiErrorCode, http_error
 from model_service.model_host.deployment import DEPLOYMENT_NAME, host_config
 from model_service.model_host.host import ModelHost
@@ -61,14 +62,14 @@ class ModelDeployment:
         return await self.host.infer(value, digest)
 
     @fastapi.get("/describe")
-    def describe(self) -> dict[str, Any]:
+    def describe(self) -> ModelRun:
         """What is running; see `ModelHost.describe`.
 
         It is a handle method for the pipeline runner and `GET /describe` on
         the model's route, so the execution providers are visible without Ray.
 
         Returns:
-            `id`, `digest`, `weights_revision` and `execution_providers`.
+            The `digest`, `weights_revision` and `execution_providers`.
         """
         return self.host.describe()
 

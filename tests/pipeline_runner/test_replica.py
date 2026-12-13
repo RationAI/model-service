@@ -163,7 +163,7 @@ def test_a_model_without_a_replica_hands_the_run_back_before_any_work(
     resolved: ResolvedPipeline, storage: Path
 ) -> None:
     class Unplaced(FakeHandle):
-        async def describe(self) -> dict[str, Any]:
+        async def describe(self) -> ModelRun:
             await asyncio.Event().wait()
             raise AssertionError
 
@@ -179,25 +179,6 @@ def test_a_model_without_a_replica_hands_the_run_back_before_any_work(
 
     assert model.calls == 0
     assert not (storage / "out").exists()
-
-
-def test_a_model_that_does_not_say_what_it_runs_is_a_contract_mismatch(
-    resolved: ResolvedPipeline, storage: Path
-) -> None:
-    class Silent(FakeHandle):
-        async def describe(self) -> dict[str, Any]:
-            return {"id": "m1", "digest": resolved.model_digests["m1"]}
-
-    silent = Silent()
-
-    with pytest.raises(RunFailure) as raised:
-        run(request(resolved, storage), silent, storage)
-
-    assert (raised.value.code, raised.value.retryable) == (
-        "model_contract_mismatch",
-        True,
-    )
-    assert silent.calls == 0
 
 
 @pytest.mark.parametrize(

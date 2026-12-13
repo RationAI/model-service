@@ -12,9 +12,11 @@ from __future__ import annotations
 
 import asyncio
 import zlib
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import numpy as np
+
+from model_service.contracts.result import ModelRun
 
 
 if TYPE_CHECKING:
@@ -188,18 +190,17 @@ class FakeHandle:
         self.peak = 0
         self.held = asyncio.Event()
 
-    async def describe(self) -> dict[str, Any]:
+    async def describe(self) -> ModelRun:
         """Say what this handle runs.
 
         Returns:
             The digest, weights and execution providers.
         """
-        return {
-            "id": "fake",
-            "digest": self._digest,
-            "weights_revision": self._weights_revision,
-            "execution_providers": ["CPUExecutionProvider"],
-        }
+        return ModelRun(
+            digest=self._digest,
+            weights_revision=self._weights_revision,
+            execution_providers=["CPUExecutionProvider"],
+        )
 
     async def infer(self, tile: np.ndarray) -> np.ndarray:
         """Infer one tile.

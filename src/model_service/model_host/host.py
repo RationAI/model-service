@@ -21,11 +21,12 @@ from __future__ import annotations
 import logging
 import tempfile
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import numpy as np
 
 from components import RuntimeContext
+from model_service.contracts.result import ModelRun
 from model_service.model_host.batching import Batcher
 from model_service.model_host.guards import (
     ModelVersionError,
@@ -86,9 +87,9 @@ class ModelHost:
         logger.info(
             "model %s built: digest %s, weights %s, execution providers %s",
             model.id,
-            described["digest"],
-            described["weights_revision"],
-            described["execution_providers"] or "not reported",
+            described.digest,
+            described.weights_revision,
+            described.execution_providers or "not reported",
         )
 
     async def infer(self, value: np.ndarray, digest: str | None = None) -> np.ndarray:
@@ -139,20 +140,19 @@ class ModelHost:
         """
         return await raw_reply(self.model, body, headers, self.infer)
 
-    def describe(self) -> dict[str, Any]:
+    def describe(self) -> ModelRun:
         """What is running, for comparison with the catalog.
 
         Returns:
-            `id`, `digest` (the catalog computes the same one),
-            `weights_revision` and `execution_providers` (the ones actually
-            in use, so a fallback from TensorRT is visible).
+            The `digest` (the catalog computes the same one), the
+            `weights_revision` and the `execution_providers` actually in use,
+            so a fallback from TensorRT is visible.
         """
-        return {
-            "id": self.model.id,
-            "digest": self.model.digest,
-            "weights_revision": self.model.loader.revision(),
-            "execution_providers": self.model.runtime.active_providers(),
-        }
+        return ModelRun(
+            digest=self.model.digest,
+            weights_revision=self.model.loader.revision(),
+            execution_providers=self.model.runtime.active_providers(),
+        )
 
     def _run_batch(self, tiles: list[np.ndarray]) -> list[np.ndarray]:
         """Run the runtime on one batch and split it back into tiles.

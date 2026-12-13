@@ -49,7 +49,7 @@ od -A n -t f4 score.raw                    # the score as a float
 
 A model scaled to zero starts a replica on the first request, which can take minutes: give the first call a long timeout. The routes have no authentication.
 
-`GET /<model-id>/describe` returns the model's `id`, `digest`, `weights_revision` and `execution_providers`, so you can see what a replica runs. It also starts a replica if none is running.
+`GET /<model-id>/describe` returns the model's `digest`, `weights_revision` and `execution_providers`, so you can see what a replica runs. It also starts a replica if none is running.
 
 ---
 
