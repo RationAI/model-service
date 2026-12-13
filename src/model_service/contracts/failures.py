@@ -13,8 +13,9 @@ from pydantic import Field, StrictBool
 
 
 class FailureCode(StrEnum):
-    """Why a run failed."""
+    """Why a run failed: the one code set the runner answers and the scheduler stores."""
 
+    INVALID_REQUEST = "invalid_request"
     DEADLINE_EXCEEDED = "run_deadline_exceeded"
     INTERNAL_ERROR = "run_internal_error"
     INPUT_UNAVAILABLE = "input_unavailable"
@@ -23,25 +24,24 @@ class FailureCode(StrEnum):
     INVALID_MODEL_OUTPUT = "invalid_model_output"
 
 
-_FINAL_STATUS: dict[str, int] = {
+_FINAL_STATUS: dict[FailureCode, int] = {
+    FailureCode.INVALID_REQUEST: 422,
     FailureCode.DEADLINE_EXCEEDED: 504,
     FailureCode.INVALID_MODEL_OUTPUT: 502,
 }
 
 
-def failure_status(code: str, retryable: bool) -> int:
+def failure_status(code: FailureCode, retryable: bool) -> int:
     """The HTTP status a caller-safe run failure is answered with.
-
-    A run failure is the service's, never the request's: a request the run
-    can't take is `InvalidInvocation`, answered 422 on its own.
 
     Args:
         code: The failure's code.
         retryable: Whether a retry may succeed.
 
     Returns:
-        503 for a retryable failure, 504 for the deadline, 502 for a model's
-        invalid output, 500 for any other failure that will fail again.
+        503 for a retryable failure, 422 for a request the run can't take,
+        504 for the deadline, 502 for a model's invalid output, 500 for any
+        other failure that will fail again.
     """
     if retryable:
         return 503
@@ -57,13 +57,19 @@ class UnknownPipelineError(KeyError):
 
 
 class RunFailure(RuntimeError):
-    """A caller-safe failure with a stable code and a retry decision."""
+    """A caller-safe failure with a stable code and a retry decision.
 
-    def __init__(self, *, code: str, safe_message: str, retryable: bool) -> None:
+    The runner raises it, and the dispatch raises it again from the runner's
+    error envelope, so both sides of the wire handle the same exception.
+    """
+
+    def __init__(
+        self, *, code: FailureCode, safe_message: str, retryable: bool
+    ) -> None:
         """Record a caller-safe failure.
 
         Args:
-            code: Stable failure code, usually a `FailureCode`.
+            code: Why the run failed.
             safe_message: Message safe to show callers.
             retryable: Whether a retry may succeed.
         """

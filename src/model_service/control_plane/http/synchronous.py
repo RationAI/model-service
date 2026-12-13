@@ -11,11 +11,9 @@ import asyncio
 from typing import TYPE_CHECKING
 
 from components import InvalidInvocation
-from model_service.contracts.failures import failure_status
-from model_service.contracts.pipeline_http import ErrorCode
+from model_service.contracts.failures import RunFailure, failure_status
 from model_service.control_plane.scheduler.protocols import (
     ConfirmedRejectionError,
-    RemoteFailureError,
     UnknownOutcomeError,
 )
 from model_service.http.errors import ApiErrorCode, http_error
@@ -78,12 +76,7 @@ async def run_synchronously(
             retryable=True,
             headers=headers,
         ) from error
-    except RemoteFailureError as error:
-        # The runner's refusal of the request is the API's own invalid_request.
-        if error.code == ErrorCode.INVALID_INVOCATION:
-            raise http_error(
-                422, ApiErrorCode.INVALID_REQUEST, error.safe_message
-            ) from error
+    except RunFailure as error:
         raise http_error(
             failure_status(error.code, error.retryable),
             error.code,

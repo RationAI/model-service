@@ -27,7 +27,6 @@ from model_service.contracts.invocation import (
 )
 from model_service.contracts.pipeline_http import PipelineRunRequest
 from model_service.control_plane.scheduler.dispatch import HTTPPipelineDispatch
-from model_service.control_plane.scheduler.protocols import RemoteFailureError
 from model_service.pipeline_runner.http_errors import answer_http
 from model_service.pipeline_runner.replica import PipelineReplica
 from model_service.pipeline_runner.settings import ReplicaSettings
@@ -253,7 +252,7 @@ class EmpaiaInputAccessTests(unittest.IsolatedAsyncioTestCase):
                 result = await dispatch.run_pipeline(
                     PipelineRunRequest(request, resolved.document, attempt())
                 )
-                with self.assertRaises(RemoteFailureError) as raised:
+                with self.assertRaises(RunFailure) as raised:
                     await dispatch.run_pipeline(
                         PipelineRunRequest(
                             request,
@@ -269,7 +268,7 @@ class EmpaiaInputAccessTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(seen_credentials, ["secret"])
         self.assertEqual(closed, [True])
-        self.assertEqual(raised.exception.code, "invalid_run_request")
+        self.assertEqual(raised.exception.code, FailureCode.INVALID_REQUEST)
         self.assertFalse(raised.exception.retryable)
         self.assertNotIn("secret", str(raised.exception))
 

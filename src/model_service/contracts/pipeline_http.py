@@ -1,9 +1,8 @@
-"""The pipeline runner's HTTP format: the run request and its error codes, used by both ends."""
+"""The pipeline runner's HTTP format: the run request, used by both ends."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from enum import StrEnum
 
 from pydantic import TypeAdapter
 
@@ -28,10 +27,3 @@ class PipelineRunRequest:
 
 
 PIPELINE_RUN_REQUEST: TypeAdapter[PipelineRunRequest] = TypeAdapter(PipelineRunRequest)
-
-
-class ErrorCode(StrEnum):
-    """Error codes the pipeline runner answers with over HTTP."""
-
-    INVALID_INVOCATION = "invalid_run_request"
-    MODEL_NOT_READY = "model_not_ready"

@@ -11,7 +11,7 @@ from model_service.contracts.failures import ErrorResponse
 
 
 class ApiErrorCode(StrEnum):
-    """Error codes the control plane answers with."""
+    """Error codes of answers that are not a run failure (`FailureCode`)."""
 
     INVALID_REQUEST = "invalid_request"
     UNKNOWN_MODEL = "unknown_model"
@@ -21,6 +21,7 @@ class ApiErrorCode(StrEnum):
     UNKNOWN_EXECUTION = "unknown_execution"
     RUNNER_BACKPRESSURE = "pipeline_runner_backpressure"
     RUNNER_UNAVAILABLE = "pipeline_runner_unavailable"
+    MODEL_NOT_READY = "model_not_ready"
     UNAUTHENTICATED = "unauthenticated"
     FORBIDDEN = "forbidden"
 

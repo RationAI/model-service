@@ -1,8 +1,9 @@
 """How the scheduler resolves pipelines and runs them, and how a run can fail.
 
 HTTPPipelineDispatch implements `PipelineDispatch`; tests pass fakes. The
-errors a dispatch raises are defined here, beside the protocol, so the worker
-and the synchronous route depend on the port, not on the HTTP adapter. The
+errors only a dispatch raises are defined here, beside the protocol, so the
+worker and the synchronous route depend on the port, not on the HTTP adapter;
+a failure the runner reported is contracts/failures.py's `RunFailure`. The
 `Scheduler` routes call is in contracts/scheduling.py.
 """
 
@@ -41,7 +42,7 @@ class PipelineDispatch(Protocol):
         Raises:
             ConfirmedRejectionError: The runner refused before starting work.
             UnknownOutcomeError: It is unknown whether the pipeline ran.
-            RemoteFailureError: The runner ran it and reported a safe failure.
+            RunFailure: The runner ran it and reported a safe failure.
         """
         ...
 
@@ -66,20 +67,3 @@ class ConfirmedRejectionError(RuntimeError):
 
 class UnknownOutcomeError(RuntimeError):
     """The pipeline may or may not have run; the request was lost in flight."""
-
-
-class RemoteFailureError(RuntimeError):
-    """The runner ran the pipeline and reported a safe failure."""
-
-    def __init__(self, *, code: str, safe_message: str, retryable: bool) -> None:
-        """Record a safe failure the runner reported.
-
-        Args:
-            code: Stable failure code from the runner.
-            safe_message: Message safe to show callers.
-            retryable: Whether the runner considers a retry worthwhile.
-        """
-        super().__init__(safe_message)
-        self.code = code
-        self.safe_message = safe_message
-        self.retryable = retryable

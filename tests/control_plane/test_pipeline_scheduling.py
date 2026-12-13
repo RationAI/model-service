@@ -14,11 +14,11 @@ from components.value_types import scores as score_grid
 from model_service.catalog import Catalog
 from model_service.catalog.pipelines import resolve_run
 from model_service.composition.catalog import load_catalog
+from model_service.contracts.failures import FailureCode, RunFailure
 from model_service.contracts.result import ModelRun, RunResult, SharedArtifact
 from model_service.control_plane.app_factory import create_app, pipeline_resolver
 from model_service.control_plane.scheduler.execution_scheduler import ExecutionScheduler
 from model_service.control_plane.scheduler.internal_state import RetryPolicy
-from model_service.control_plane.scheduler.protocols import RemoteFailureError
 from model_service.providers.shared_storage.access import SharedStorageAccessFactory
 from model_service.providers.shared_storage.adapter import SharedStorageProviderAdapter
 from tests.support.memory_repository import InMemoryExecutionRepository
@@ -59,8 +59,8 @@ class FakeRunner:
     async def run_pipeline(self, request: PipelineRunRequest) -> RunResult:
         self.requests.append(request)
         if len(self.requests) <= self.failures:
-            raise RemoteFailureError(
-                code="model_failed", safe_message="try again", retryable=True
+            raise RunFailure(
+                code=FailureCode.MODEL_FAILED, safe_message="try again", retryable=True
             )
         return RunResult(
             {

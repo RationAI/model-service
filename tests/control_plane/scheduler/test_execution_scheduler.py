@@ -9,7 +9,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Any
 
-from model_service.contracts.failures import UnknownPipelineError
+from model_service.contracts.failures import (
+    FailureCode,
+    RunFailure,
+    UnknownPipelineError,
+)
 from model_service.contracts.invocation import (
     ExecutionContext,
     Invocation,
@@ -34,7 +38,6 @@ from model_service.control_plane.scheduler.internal_state import (
 )
 from model_service.control_plane.scheduler.protocols import (
     ConfirmedRejectionError,
-    RemoteFailureError,
     UnknownOutcomeError,
 )
 from model_service.control_plane.scheduler.running_work import ActiveWorkRegistry
@@ -421,8 +424,8 @@ class ExecutionSchedulerTests(unittest.IsolatedAsyncioTestCase):
             _execution_context: ExecutionContext,
         ) -> RunResult:
             """Inject the configured remote failure for safe classification or terminal reporting checks."""
-            raise RemoteFailureError(
-                code="invalid_slide",
+            raise RunFailure(
+                code=FailureCode.INVALID_REQUEST,
                 safe_message="slide cannot be processed",
                 retryable=False,
             )
@@ -473,8 +476,8 @@ class ExecutionSchedulerTests(unittest.IsolatedAsyncioTestCase):
             _execution_context: ExecutionContext,
         ) -> RunResult:
             """Inject the configured remote failure for safe classification or terminal reporting checks."""
-            raise RemoteFailureError(
-                code="invalid_slide",
+            raise RunFailure(
+                code=FailureCode.INVALID_REQUEST,
                 safe_message="slide cannot be processed",
                 retryable=False,
             )

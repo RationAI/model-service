@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 import httpx
 
+from model_service.contracts.failures import RunFailure
 from model_service.contracts.invocation import (
     ExecutionContext,
     InputAccessContext,
@@ -20,7 +21,6 @@ from model_service.contracts.result import RunResult, SharedArtifact
 from model_service.control_plane.scheduler.dispatch import HTTPPipelineDispatch
 from model_service.control_plane.scheduler.protocols import (
     ConfirmedRejectionError,
-    RemoteFailureError,
     UnknownOutcomeError,
 )
 
@@ -161,7 +161,7 @@ class HttpPipelineDispatchTests(unittest.IsolatedAsyncioTestCase):
             "future_metadata": "ignored",
         }
 
-        with self.assertRaises(RemoteFailureError) as raised:
+        with self.assertRaises(RunFailure) as raised:
             await self.dispatch(
                 lambda _r: httpx.Response(422, json={"detail": detail, "extra": 1})
             )
@@ -174,8 +174,9 @@ class HttpPipelineDispatchTests(unittest.IsolatedAsyncioTestCase):
         def transport_error(request: httpx.Request) -> httpx.Response:
             raise httpx.ReadTimeout("lost", request=request)
 
-        valid = {"code": "failed", "message": "failed", "retryable": True}
+        valid = {"code": "model_failed", "message": "failed", "retryable": True}
         bodies: list[object] = [[], "failure", {}, {"detail": None}]
+        bodies.append({"detail": {**valid, "code": "not_a_failure_code"}})
         for name, values in (
             ("code", (None, "", 1)),
             ("message", (None, "", 1)),
@@ -197,7 +198,7 @@ class HttpPipelineDispatchTests(unittest.IsolatedAsyncioTestCase):
         def slow(request: httpx.Request) -> httpx.Response:
             raise httpx.ReadTimeout("deadline", request=request)
 
-        with self.assertRaises(RemoteFailureError) as raised:
+        with self.assertRaises(RunFailure) as raised:
             await self.dispatch(slow, deadline=timedelta(0))
 
         self.assertEqual(raised.exception.code, "run_deadline_exceeded")

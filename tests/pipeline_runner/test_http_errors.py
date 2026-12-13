@@ -9,8 +9,7 @@ import pytest
 from fastapi import HTTPException
 
 from components import InvalidInvocation
-from model_service.contracts.failures import RunFailure
-from model_service.contracts.pipeline_http import ErrorCode
+from model_service.contracts.failures import FailureCode, RunFailure
 from model_service.pipeline_runner.http_errors import answer_http
 from model_service.pipeline_runner.models import ModelNotReady
 
@@ -29,7 +28,7 @@ def test_an_invalid_invocation_is_a_permanent_client_error() -> None:
 
     assert status_code == 422
     assert detail == {
-        "code": ErrorCode.INVALID_INVOCATION,
+        "code": FailureCode.INVALID_REQUEST,
         "message": "missing slide",
         "retryable": False,
     }
@@ -41,7 +40,7 @@ def test_a_failure_keeps_its_safe_classification(
 ) -> None:
     detail, actual = answer(
         RunFailure(
-            code="model_failed",
+            code=FailureCode.MODEL_FAILED,
             safe_message="model is unavailable",
             retryable=retryable,
         )
@@ -59,7 +58,7 @@ def test_a_model_without_a_replica_is_backpressure_so_the_job_is_requeued() -> N
     detail, status_code = answer(ModelNotReady("m1"))
 
     assert status_code == 429
-    assert detail["code"] == ErrorCode.MODEL_NOT_READY
+    assert detail["code"] == "model_not_ready"
 
 
 def test_a_model_at_capacity_is_backpressure_so_the_job_is_requeued() -> None:

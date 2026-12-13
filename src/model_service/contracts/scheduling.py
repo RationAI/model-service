@@ -83,6 +83,7 @@ class ExecutionError:
         message: Human-readable message.
     """
 
+    # A FailureCode, an ExecutionErrorCode or a provider's own code.
     code: str
     message: str
 

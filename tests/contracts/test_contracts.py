@@ -11,7 +11,6 @@ from model_service.contracts.caller_request import RunRequest
 from model_service.contracts.failures import FailureCode
 from model_service.contracts.invocation import INVOCATION, ExecutionContext, InputKind
 from model_service.contracts.pipeline_http import PIPELINE_RUN_REQUEST
-from model_service.contracts.pipeline_http import ErrorCode as RunnerErrorCode
 from model_service.contracts.result import RESULT
 from model_service.control_plane.scheduler.status import ExecutionErrorCode
 from model_service.http.errors import ApiErrorCode
@@ -100,6 +99,7 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(
             {code.name: code.value for code in FailureCode},
             {
+                "INVALID_REQUEST": "invalid_request",
                 "DEADLINE_EXCEEDED": "run_deadline_exceeded",
                 "INTERNAL_ERROR": "run_internal_error",
                 "INPUT_UNAVAILABLE": "input_unavailable",
@@ -113,7 +113,6 @@ class ContractTests(unittest.TestCase):
         )
         self.assertEqual(ApiErrorCode.RUNNER_UNAVAILABLE, "pipeline_runner_unavailable")
         self.assertEqual(ExecutionErrorCode.RUN_OUTCOME_UNKNOWN, "run_outcome_unknown")
-        self.assertEqual(RunnerErrorCode.INVALID_INVOCATION, "invalid_run_request")
         self.assertEqual(
             score_grid.FORMAT.media_type,
             "application/vnd.rationai.score-grid+npz; version=2",

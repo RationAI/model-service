@@ -3,7 +3,8 @@
 Each run first asks the runner `GET /pipelines/ready`; a runner that isn't up
 in time (its CPU worker still starting, Ray down) is a confirmed rejection, as
 is a 429. Transport failures and malformed responses after the run was sent
-leave the outcome unknown, because the pipeline may have run.
+leave the outcome unknown, because the pipeline may have run. This is the one
+place the runner's error envelope is checked: past it a failure is a `RunFailure`.
 """
 
 from __future__ import annotations
@@ -14,14 +15,14 @@ from typing import TYPE_CHECKING
 import httpx
 from pydantic import TypeAdapter, ValidationError
 
-from model_service.contracts.failures import ErrorResponse, FailureCode
+from model_service.contracts.failures import ErrorResponse, FailureCode, RunFailure
 from model_service.contracts.pipeline_http import PIPELINE_RUN_REQUEST
 from model_service.contracts.result import RESULT
 from model_service.control_plane.scheduler.protocols import (
     ConfirmedRejectionError,
-    RemoteFailureError,
     UnknownOutcomeError,
 )
+from model_service.http.errors import ApiErrorCode
 
 
 if TYPE_CHECKING:
@@ -60,11 +61,11 @@ class HTTPPipelineDispatch:
 
         Raises:
             ConfirmedRejectionError: The runner wasn't ready in time, answered
-                429, or Ray Serve answered a non-JSON 503, so the work never
-                started.
+                429 or that it is not configured yet, or Ray Serve answered a
+                non-JSON 503, so the work never started.
             UnknownOutcomeError: The transport failed or the response was
-                malformed, so the pipeline may have run.
-            RemoteFailureError: The runner returned a well-formed error envelope.
+                malformed or carried an unknown code, so the pipeline may have run.
+            RunFailure: The runner returned a well-formed error envelope.
         """
         await self._await_ready(request.invocation.deadline_at)
         return await self._post(
@@ -113,8 +114,9 @@ class HTTPPipelineDispatch:
             The runner's result.
 
         Raises:
-            ConfirmedRejectionError: The runner or Ray Serve refused it for capacity.
-            RemoteFailureError: The runner answered a caller-safe failure.
+            ConfirmedRejectionError: The runner or Ray Serve refused it before
+                starting work.
+            RunFailure: The runner answered a caller-safe failure.
             UnknownOutcomeError: The call failed in a way that leaves the outcome unknown.
         """
         timeout = max((deadline_at - datetime.now(UTC)).total_seconds(), 0.001)
@@ -125,7 +127,7 @@ class HTTPPipelineDispatch:
         except httpx.TimeoutException as error:
             # The timeout is the deadline, so past it the run ran out of time.
             if datetime.now(UTC) >= deadline_at:
-                raise RemoteFailureError(
+                raise RunFailure(
                     code=FailureCode.DEADLINE_EXCEEDED,
                     safe_message="pipeline deadline was exceeded",
                     retryable=False,
@@ -161,8 +163,17 @@ class HTTPPipelineDispatch:
             raise UnknownOutcomeError(
                 f"runner returned HTTP {response.status_code}"
             ) from error
-        raise RemoteFailureError(
-            code=detail.code, safe_message=detail.message, retryable=detail.retryable
+        # A replica answers this before its first reconfigure, so nothing ran.
+        if detail.code == ApiErrorCode.RUNNER_UNAVAILABLE:
+            raise ConfirmedRejectionError(reason=detail.message)
+        try:
+            code = FailureCode(detail.code)
+        except ValueError as error:
+            raise UnknownOutcomeError(
+                f"runner returned the unknown code {detail.code!r}"
+            ) from error
+        raise RunFailure(
+            code=code, safe_message=detail.message, retryable=detail.retryable
         )
 
 

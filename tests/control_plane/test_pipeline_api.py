@@ -11,11 +11,11 @@ from httpx import ASGITransport, AsyncClient
 from components.value_types import scores as score_grid
 from model_service.catalog.pipelines import resolve_run
 from model_service.composition.catalog import load_catalog
+from model_service.contracts.failures import FailureCode, RunFailure
 from model_service.contracts.result import ModelRun, RunResult, SharedArtifact
 from model_service.control_plane.app_factory import create_app, pipeline_resolver
 from model_service.control_plane.scheduler.protocols import (
     ConfirmedRejectionError,
-    RemoteFailureError,
     UnknownOutcomeError,
 )
 from model_service.control_plane.synchronous_runs import SynchronousPipelineService
@@ -230,8 +230,8 @@ async def test_a_run_the_pipeline_cannot_take_is_refused_before_dispatch(
     ("error", "status", "code", "retryable"),
     [
         (
-            RemoteFailureError(
-                code="invalid_model_output",
+            RunFailure(
+                code=FailureCode.INVALID_MODEL_OUTPUT,
                 safe_message="model returned an invalid output",
                 retryable=False,
             ),
@@ -240,8 +240,8 @@ async def test_a_run_the_pipeline_cannot_take_is_refused_before_dispatch(
             False,
         ),
         (
-            RemoteFailureError(
-                code="model_failed", safe_message="down", retryable=True
+            RunFailure(
+                code=FailureCode.MODEL_FAILED, safe_message="down", retryable=True
             ),
             503,
             "model_failed",
@@ -255,16 +255,18 @@ async def test_a_run_the_pipeline_cannot_take_is_refused_before_dispatch(
         ),
         (UnknownOutcomeError("lost"), 503, "pipeline_runner_unavailable", True),
         (
-            RemoteFailureError(
-                code="invalid_run_request", safe_message="no slide", retryable=False
+            RunFailure(
+                code=FailureCode.INVALID_REQUEST,
+                safe_message="no slide",
+                retryable=False,
             ),
             422,
             "invalid_request",
             False,
         ),
         (
-            RemoteFailureError(
-                code="run_deadline_exceeded", safe_message="late", retryable=False
+            RunFailure(
+                code=FailureCode.DEADLINE_EXCEEDED, safe_message="late", retryable=False
             ),
             504,
             "run_deadline_exceeded",

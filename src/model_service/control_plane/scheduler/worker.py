@@ -11,6 +11,7 @@ import logging
 from contextlib import suppress
 from typing import TYPE_CHECKING
 
+from model_service.contracts.failures import RunFailure
 from model_service.contracts.invocation import ExecutionContext
 from model_service.contracts.log_context import logging_execution
 from model_service.contracts.pipeline_http import PipelineRunRequest
@@ -30,7 +31,6 @@ from model_service.control_plane.scheduler.internal_state import (
 )
 from model_service.control_plane.scheduler.protocols import (
     ConfirmedRejectionError,
-    RemoteFailureError,
     UnknownOutcomeError,
 )
 from model_service.control_plane.scheduler.status import ExecutionErrorCode
@@ -395,7 +395,7 @@ class ExecutionWorker:
                 ),
                 retryable=True,
             )
-        except RemoteFailureError as error:
+        except RunFailure as error:
             return ProcessingFailed(
                 error=ExecutionError(error.code, error.safe_message),
                 retryable=error.retryable,

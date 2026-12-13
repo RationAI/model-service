@@ -1,7 +1,7 @@
 """Answer a run request and map exceptions to the runner's HTTP error envelope.
 
-The envelope is contracts/failures.py's, built by model_service/http/errors.py;
-the runner's own codes are in contracts/pipeline_http.py.
+The envelope and the failure codes are contracts/failures.py's; the envelope
+is built by model_service/http/errors.py.
 """
 
 from __future__ import annotations
@@ -13,9 +13,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from components import InvalidInvocation
-from model_service.contracts.failures import RunFailure, failure_status
-from model_service.contracts.pipeline_http import ErrorCode
-from model_service.http.errors import http_error
+from model_service.contracts.failures import FailureCode, RunFailure, failure_status
+from model_service.http.errors import ApiErrorCode, http_error
 from model_service.pipeline_runner.models import ModelNotReady
 
 
@@ -45,14 +44,14 @@ async def answer_http(run: Awaitable[RunResult]) -> RunResult:
     except InvalidInvocation as exc:
         raise http_error(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
-            ErrorCode.INVALID_INVOCATION,
+            FailureCode.INVALID_REQUEST,
             str(exc),
             retryable=False,
         ) from exc
     except ModelNotReady as exc:
         raise http_error(
             status.HTTP_429_TOO_MANY_REQUESTS,
-            ErrorCode.MODEL_NOT_READY,
+            ApiErrorCode.MODEL_NOT_READY,
             str(exc),
             retryable=True,
         ) from exc
@@ -75,13 +74,13 @@ async def invalid_request(
         _error: The validation error.
 
     Returns:
-        A 422 response with the invalid-invocation envelope.
+        A 422 response with the `invalid_request` envelope.
     """
     return JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         content={
             "detail": {
-                "code": ErrorCode.INVALID_INVOCATION,
+                "code": FailureCode.INVALID_REQUEST,
                 "message": "pipeline run request is invalid",
                 "retryable": False,
             }

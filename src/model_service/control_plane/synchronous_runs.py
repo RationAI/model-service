@@ -57,7 +57,7 @@ class SynchronousPipelineService:
                 inputs, a deadline that has passed, or `output_path` for a
                 pipeline with several outputs.
             ConfirmedRejectionError: If the runner refused for lack of capacity.
-            RemoteFailureError: If the run failed, e.g. `model_contract_mismatch`.
+            RunFailure: If the run failed, e.g. `model_contract_mismatch`.
             UnknownOutcomeError: If it is unknown whether the run happened.
         """
         resolved, invocation = prepared_run(

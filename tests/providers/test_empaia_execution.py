@@ -25,6 +25,7 @@ from fastapi import FastAPI
 from components import EmpaiaGatewayError
 from model_service.catalog.pipelines import resolve_run
 from model_service.composition.catalog import load_catalog
+from model_service.contracts.failures import FailureCode, RunFailure
 from model_service.contracts.pipeline_http import PipelineRunRequest
 from model_service.contracts.scheduling import (
     InvalidScheduleRequestError,
@@ -35,7 +36,6 @@ from model_service.contracts.scheduling import (
 from model_service.control_plane.scheduler.dispatch import HTTPPipelineDispatch
 from model_service.control_plane.scheduler.execution_scheduler import ExecutionScheduler
 from model_service.control_plane.scheduler.internal_state import RetryPolicy
-from model_service.control_plane.scheduler.protocols import RemoteFailureError
 from model_service.control_plane.scheduler.running_work import ActiveWorkRegistry
 from model_service.control_plane.scheduler.worker import ExecutionWorker
 from model_service.pipeline_runner.http_errors import answer_http
@@ -202,8 +202,8 @@ class Failing:
         self.message = message
 
     async def run_pipeline(self, request: PipelineRunRequest) -> RunResult:
-        raise RemoteFailureError(
-            code="invalid_run_request",
+        raise RunFailure(
+            code=FailureCode.INVALID_REQUEST,
             safe_message=self.message,
             retryable=False,
         )

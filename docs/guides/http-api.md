@@ -263,9 +263,9 @@ The `date` call is GNU `date`.
 | Status | Code | When |
 | --- | --- | --- |
 | `404` | `unknown_pipeline` | No deployed pipeline has this ID. |
-| `422` | `invalid_request` | The body, a parameter, the inputs, the root, a path or the deadline is not acceptable. |
-| `429` | `pipeline_runner_backpressure` | The runner has no capacity, or a model has no replica ready yet. Retryable, with a `Retry-After` header when the runner gave one. |
-| `503` | `pipeline_runner_unavailable` | The connection to the runner failed, so the run may have happened, or the runner was not configured yet. Retryable. |
+| `422` | `invalid_request` | The body, a parameter, the inputs, the root, a path or the deadline is not acceptable. A request the runner refuses carries the same code, and a scheduled execution it refuses fails with it. |
+| `429` | `pipeline_runner_backpressure` | The runner has no capacity or is not configured yet, or a model has no replica ready yet. Retryable, with a `Retry-After` header when the runner gave one. |
+| `503` | `pipeline_runner_unavailable` | The connection to the runner failed, so the run may have happened. Retryable. |
 | `503`, `504`, `502`, `500` | a [run failure code](troubleshooting.md#a-run-or-execution-failed) | The run started and failed. `503` when `retryable` is true. |
 
 ---
