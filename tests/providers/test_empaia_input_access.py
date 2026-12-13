@@ -43,7 +43,7 @@ PUBLIC: dict[str, JsonValue] = {
     "api_url": "https://empaia.invalid",
     "job_id": "job",
     "slide": "slide",
-    "inputs": {"slide": {"type": "wsi"}},
+    "inputs": {"slide": {"use": "wsi", "options": {}}},
 }
 PROTECTED: dict[str, JsonValue] = {
     "api_url": "https://empaia.invalid",

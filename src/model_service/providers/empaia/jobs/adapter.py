@@ -20,11 +20,11 @@ from copy import deepcopy
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, assert_never
+from typing import TYPE_CHECKING, assert_never
 
 from pydantic import ValidationError
 
-from components import EmpaiaGatewayError, EmpaiaOutput
+from components import EmpaiaGatewayError, EmpaiaOutput, slots
 from components.value_types import of_media_type
 from model_service.contracts.invocation import (
     InputAccessContext,
@@ -51,6 +51,7 @@ from model_service.providers.empaia.app_service.gateway import (
     INPUT_ACCESS_KIND,
     PROVIDER_NAME,
     AdmittedEmpaiaJobContext,
+    ComponentUse,
     EmpaiaGatewayFactory,
     EmpaiaInputState,
     EmpaiaJobContext,
@@ -77,22 +78,19 @@ from model_service.providers.empaia.jobs.payload import (
 )
 from model_service.providers.empaia.parameters import read_parameter
 from model_service.providers.empaia.section import EMPAIA
-from model_service.providers.empaia.section.lookup import publisher
+from model_service.providers.empaia.section.lookup import rebuild
 
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable
 
-    from components import Commit
+    from components import Commit, Component
     from model_service.catalog import Catalog
     from model_service.catalog.pipelines import Pipeline
     from model_service.contracts.json_values import JsonValue
     from model_service.contracts.result import RunResult
     from model_service.contracts.scheduling import BeforeMutation
-    from model_service.providers.empaia.app_service.gateway import (
-        ComponentUse,
-        EmpaiaGateway,
-    )
+    from model_service.providers.empaia.app_service.gateway import EmpaiaGateway
     from model_service.registry import Registry
 
 
@@ -467,24 +465,23 @@ async def _admit_pipeline(
         inputs={name: _use(app.inputs[name]) for name in names},
         publications=Publications(
             slide=app.slide,
-            outputs={
-                name: p.options.model_dump(mode="json")
-                for name, p in app.outputs.items()
-            },
+            outputs={name: _use(p) for name, p in app.outputs.items()},
         ),
     )
 
 
-def _use(component: Any) -> ComponentUse:
-    """A converter as admission records it: its EAD type and options.
+def _use(component: Component) -> ComponentUse:
+    """A converter or publisher as admission records it.
 
     Args:
         component: A converter or publisher.
 
     Returns:
-        `type` and every option.
+        Its name and every option.
     """
-    return {"type": component.ead_type, **component.options.model_dump(mode="json")}
+    return ComponentUse(
+        use=component.name, options=component.options.model_dump(mode="json")
+    )
 
 
 @dataclass
@@ -500,7 +497,7 @@ class _Writes:
 
 def _published(
     publications: Publications, result: RunResult
-) -> list[tuple[str, ComponentUse, Any]]:
+) -> list[tuple[str, ComponentUse, SharedArtifact]]:
     """Each output to publish with its recorded publisher and stored output.
 
     The result was checked to have every one.
@@ -522,18 +519,18 @@ async def _prepare(
     name: str,
     use: ComponentUse,
     slide: str,
-    output: Any,
+    output: SharedArtifact,
     registry: Registry,
 ) -> Commit:
-    """Pick an output's publisher by the value type of its stored file and prepare it.
+    """Build an output's recorded publisher and prepare it.
 
     Args:
         gateway: The job's gateway.
         name: The output's EAD io key.
-        use: The publisher's recorded EAD type and options.
+        use: The publisher's recorded name and options.
         slide: The app's slide input key.
         output: The stored output.
-        registry: The components to pick the publisher from.
+        registry: The components to build the publisher from.
 
     Returns:
         The commit that publishes it.
@@ -542,24 +539,24 @@ async def _prepare(
         EmpaiaGatewayError: Not retryable if the output is missing, not a file
             of the format the publisher reads, or unreadable.
     """
-    found = (
-        of_media_type(output.media_type)
-        if isinstance(output, SharedArtifact) and output.media_type
-        else None
-    )
-    if found is None:
-        raise EmpaiaGatewayError.invalid(
-            f"EMPAIA output {name!r} is not a stored file of a known format"
-        )
     try:
-        chosen = publisher(use, found.name, registry)
+        chosen = rebuild(slots.EMPAIA_OUTPUTS, use, registry)
     except (LookupError, ValidationError) as error:
         raise EmpaiaGatewayError.invalid(
             f"EMPAIA output {name!r} has no publisher"
         ) from error
+    media_type = output.media_type
+    if (
+        not media_type
+        or (found := of_media_type(media_type)) is None
+        or found.name != chosen.reads_type
+    ):
+        raise EmpaiaGatewayError.invalid(
+            f"EMPAIA output {name!r} is not a stored {chosen.reads_type} file"
+        )
     try:
         return await chosen.prepare(
-            gateway, EmpaiaOutput(name, slide), Path(output.path), output.media_type
+            gateway, EmpaiaOutput(name, slide), Path(output.path), media_type
         )
     except EmpaiaGatewayError:
         raise

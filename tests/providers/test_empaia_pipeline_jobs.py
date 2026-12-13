@@ -26,6 +26,7 @@ from model_service.control_plane.scheduler.worker import ExecutionWorker
 from model_service.pipeline_runner.replica import PipelineReplica
 from model_service.pipeline_runner.settings import ReplicaSettings
 from model_service.providers.empaia.app_service.gateway import (
+    ComponentUse,
     EmpaiaInputState,
     EmpaiaJobContext,
     JobMode,
@@ -265,8 +266,8 @@ async def test_a_standalone_job_runs_the_pipeline_and_publishes_its_heatmap(
     assert stored.priority == Priority.HIGH
     state = EmpaiaInputState.model_validate(stored.invocation.input_access.state)
     assert state.inputs == {
-        "slide": {"type": "wsi"},
-        "region_of_interest": {"type": "rectangle"},
+        "slide": ComponentUse(use="wsi", options={}),
+        "region_of_interest": ComponentUse(use="rectangle", options={}),
     }
     # The run: the slide linked, the rectangle made a region, progress reported.
     # The slide's info is read to publish.

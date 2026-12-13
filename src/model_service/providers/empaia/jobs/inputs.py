@@ -1,7 +1,7 @@
 """Materialize provider inputs in an isolated workspace for one processing attempt.
 
 The public job identity must match protected dispatch context. Each input's
-EAD type, recorded at admission, picks the converter that makes its file;
+converter, recorded at admission by name and options, makes its file;
 the pipeline receives local paths.
 """
 
@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 
 from pydantic import ValidationError
 
-from components import EmpaiaGatewayError, EmpaiaInput, InvalidInvocation
+from components import EmpaiaGatewayError, EmpaiaInput, InvalidInvocation, slots
 from model_service.contracts.failures import FailureCode, RunFailure
 from model_service.contracts.input_access import (
     InputAccess,
@@ -28,7 +28,7 @@ from model_service.providers.empaia.app_service.gateway import (
     AdmittedEmpaiaJobContext,
     EmpaiaInputState,
 )
-from model_service.providers.empaia.section.lookup import converter
+from model_service.providers.empaia.section.lookup import rebuild
 
 
 logger = logging.getLogger(__name__)
@@ -212,7 +212,7 @@ class EmpaiaInputAccessFactory(InputAccessFactory):
                         "EMPAIA input access requires provider inputs"
                     )
                 try:
-                    found = converter(uses[name], self._registry)
+                    found = rebuild(slots.EMPAIA_INPUTS, uses[name], self._registry)
                 except (LookupError, ValidationError) as error:
                     raise InvalidInvocation(
                         f"EMPAIA input {name!r} has no converter"

@@ -38,7 +38,12 @@ JOB: dict[str, JsonValue] = {
     "credential": "c",
     "publications": {
         "slide": "slide",
-        "outputs": {"heatmap": {"type": "continuous_pixelmap"}},
+        "outputs": {
+            "heatmap": {
+                "use": "continuous_pixelmap",
+                "options": {"type": "continuous_pixelmap"},
+            }
+        },
     },
 }
 

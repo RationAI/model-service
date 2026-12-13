@@ -16,7 +16,7 @@ from unittest.mock import AsyncMock
 import numpy as np
 from rationai.empaia.typing import SlideInfo
 
-from components import EmpaiaGatewayError, EmpaiaOutput
+from components import EmpaiaGatewayError, EmpaiaOutput, slots
 from components.value_types import scores as score_grid
 from components.value_types import value
 from model_service.contracts.result import RunResult, SharedArtifact
@@ -24,8 +24,9 @@ from model_service.contracts.scheduling import (
     ProviderFinishFailureError,
     ProviderSuccess,
 )
+from model_service.providers.empaia.app_service.gateway import ComponentUse
 from model_service.providers.empaia.jobs.adapter import EmpaiaProviderAdapter
-from model_service.providers.empaia.section.lookup import publisher
+from model_service.providers.empaia.section.lookup import rebuild
 from model_service.registry import default_registry
 from tests.support.empaia_fixtures import SLIDE_ID, StrictGateway, slide_info
 
@@ -74,9 +75,12 @@ async def publish_grid(
     media_type: str = score_grid.FORMAT.media_type,
     tile_size: int = 256,
 ) -> None:
-    pixelmap = publisher(
-        {"type": "continuous_pixelmap", "tile_size": tile_size},
-        "scores",
+    pixelmap = rebuild(
+        slots.EMPAIA_OUTPUTS,
+        ComponentUse(
+            use="continuous_pixelmap",
+            options={"type": "continuous_pixelmap", "tile_size": tile_size},
+        ),
         default_registry(),
     )
     commit = await pixelmap.prepare(gateway, HEATMAP, path, media_type)
@@ -180,7 +184,9 @@ class PrimitiveTests(unittest.IsolatedAsyncioTestCase):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "score.json"
             value.write(path, 1)
-            primitive = publisher({"type": "float"}, "value", default_registry())
+            primitive = rebuild(
+                slots.EMPAIA_OUTPUTS, primitive_use("float"), default_registry()
+            )
             commit = await primitive.prepare(
                 gateway, EmpaiaOutput("score", "slide"), path, value.FORMAT.media_type
             )
@@ -213,8 +219,10 @@ class PrimitiveTests(unittest.IsolatedAsyncioTestCase):
                 path = Path(directory) / "score.json"
                 value.write(path, scalar)
                 with self.assertRaises(EmpaiaGatewayError) as raised:
-                    await publisher(
-                        {"type": output_type}, "value", default_registry()
+                    await rebuild(
+                        slots.EMPAIA_OUTPUTS,
+                        primitive_use(output_type),
+                        default_registry(),
                     ).prepare(
                         gateway,
                         EmpaiaOutput("score", "slide"),
@@ -229,6 +237,17 @@ def pipeline_success(
     outputs: dict[str, SharedArtifact], output: str
 ) -> ProviderSuccess:
     return ProviderSuccess(RunResult(outputs=dict(outputs)), output)
+
+
+PIXELMAP = {
+    "use": "continuous_pixelmap",
+    "options": {"type": "continuous_pixelmap"},
+}
+
+
+def primitive_use(output_type: str) -> ComponentUse:
+    """The primitive publisher admission records for an EAD output type."""
+    return ComponentUse(use="primitive", options={"type": output_type})
 
 
 def admitted(**outputs: dict[str, Any]) -> dict[str, Any]:
@@ -257,7 +276,7 @@ class FinishTests(unittest.IsolatedAsyncioTestCase):
 
         with self.assertRaises(ProviderFinishFailureError) as raised:
             await self.provider(gateway).finish(
-                admitted(heatmap={"type": "continuous_pixelmap"}),
+                admitted(heatmap=PIXELMAP),
                 pipeline_success(
                     {
                         "extra": SharedArtifact(
@@ -280,7 +299,7 @@ class FinishTests(unittest.IsolatedAsyncioTestCase):
 
             with self.assertRaises(ProviderFinishFailureError) as raised:
                 await self.provider(gateway).finish(
-                    admitted(heatmap={"type": "continuous_pixelmap"}),
+                    admitted(heatmap=PIXELMAP),
                     pipeline_success(
                         {
                             "heatmap": SharedArtifact(

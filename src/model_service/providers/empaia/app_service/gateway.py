@@ -50,8 +50,18 @@ class JobMode(StrEnum):
         }.get(self)
 
 
-type ComponentUse = dict[str, JsonValue]
-"""A converter or publisher as recorded at admission: `{"type": ..., **options}`."""
+class ComponentUse(BaseModel):
+    """A converter or publisher as admission recorded it.
+
+    Attributes:
+        use: The component's name.
+        options: Its options, every one written out.
+    """
+
+    model_config = ConfigDict(strict=True, frozen=True, extra="forbid")
+
+    use: Annotated[str, Field(min_length=1)]
+    options: dict[str, JsonValue]
 
 
 class EmpaiaJob(BaseModel):
@@ -73,8 +83,7 @@ class EmpaiaInputState(EmpaiaJob):
 
     Attributes:
         slide: The app's slide input, which other inputs reference.
-        inputs: Each file input's EAD type and converter options, by input
-            name.
+        inputs: Each file input's converter, as a `ComponentUse`, by input name.
     """
 
     slide: Annotated[str, Field(min_length=1)]
@@ -86,8 +95,8 @@ class Publications(BaseModel):
 
     Attributes:
         slide: The app's slide input, which outputs reference.
-        outputs: Each published output's EAD type and publisher options, by
-            output name, in publication order.
+        outputs: Each published output's publisher, as a `ComponentUse`, by output
+            name, in publication order.
     """
 
     model_config = ConfigDict(strict=True, frozen=True, extra="forbid")
