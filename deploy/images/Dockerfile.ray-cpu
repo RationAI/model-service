@@ -13,7 +13,7 @@ ARG UV_CONCURRENT_DOWNLOADS=4
 # The Ray head and CPU workers: the pipeline runner runs here, and Serve
 # imports every app here, the models' included. The pipeline-runner,
 # models and cpu extras, pinned by uv.lock; the base image's Ray
-# stays. The EMPAIA SDK is a git dependency on a GitLab fork, so build with
+# stays. The EMPAIA SDK is a git dependency on GitLab over SSH, so build with
 # `--ssh default`.
 COPY pyproject.toml uv.lock /tmp/project/
 RUN --mount=type=ssh cd /tmp/project \

@@ -19,10 +19,6 @@ from model_service.providers.empaia.app_service.gateway import (
     EmpaiaJobContext,
     JobMode,
 )
-from model_service.providers.empaia.app_service.responses import (
-    ConfigurationResponse,
-    ModeResponse,
-)
 
 
 if TYPE_CHECKING:
@@ -89,17 +85,21 @@ class HttpEmpaiaGateway(EmpaiaGateway):
         self._before_mutation = callback
 
     async def get_configuration(self) -> dict[str, JsonValue]:
-        """GET and validate job configuration, rejecting overlapping global/customer keys.
+        """GET the job configuration, rejecting overlapping global/customer keys.
 
         Returns:
             The global and customer configuration, merged.
 
         Raises:
-            EmpaiaGatewayError: Not retryable if the response is malformed or the
-                sections share a key; otherwise as `_call` classifies a failed request.
+            EmpaiaGatewayError: Not retryable if the sections share a key;
+                otherwise as `_call` classifies a failed request.
         """
-        value = await self._call(self._client.get_configuration())
-        return ConfigurationResponse.parse(value).merged()
+        configuration = await self._call(self._client.get_configuration())
+        if configuration.global_.keys() & configuration.customer.keys():
+            raise EmpaiaGatewayError.invalid(
+                "EMPAIA configuration contains ambiguous values"
+            )
+        return configuration.global_ | configuration.customer
 
     async def get_mode(self) -> JobMode:
         """Fetch how the job was started.
@@ -111,8 +111,8 @@ class HttpEmpaiaGateway(EmpaiaGateway):
             EmpaiaGatewayError: Not retryable if the reply has no known mode;
                 otherwise as `_call` classifies a failed request.
         """
-        value = await self._call(self._client.get_mode())
-        return ModeResponse.parse(value).mode
+        mode = await self._call(self._client.get_mode())
+        return JobMode(mode.value)
 
     async def has_input(self, name: str) -> bool:
         """Check whether the job has the named input.
@@ -338,8 +338,10 @@ class HttpEmpaiaGateway(EmpaiaGateway):
                 retryable=True,
                 outcome_unknown=mutation,
             ) from error
-        except (ValueError, TypeError) as error:
-            # Not JSON, or not the shape the SDK's models require.
+        except (ValueError, TypeError, AttributeError) as error:
+            # Not JSON, or not the shape the SDK's models require. The SDK reads
+            # the direct-access reply with `dict.get`, so a non-object reply
+            # raises AttributeError.
             raise EmpaiaGatewayError(
                 "EMPAIA AppService returned an invalid response",
                 retryable=False,
