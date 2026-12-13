@@ -165,6 +165,17 @@ def test_a_preprocessing_only_app_leaves_out_the_region_of_interest(
     assert "configuration" not in app.ead
 
 
+def test_a_changed_ead_is_a_new_app_under_the_same_portal_app(tmp_path: Path) -> None:
+    # A workbench scope keeps the EAD of its app ID, so a change needs a new ID.
+    both = tmp_app(tmp_path / "both", "modes: {standalone: , preprocessing: }")
+    again = tmp_app(tmp_path / "again", "modes: {standalone: , preprocessing: }")
+    changed = tmp_app(tmp_path / "changed", "modes: {preprocessing: }")
+
+    assert again.app_id == both.app_id
+    assert changed.app_id != both.app_id
+    assert changed.portal_app_id == both.portal_app_id
+
+
 def test_parameters_become_standalone_inputs_described_by_their_options(
     tmp_path: Path,
 ) -> None:

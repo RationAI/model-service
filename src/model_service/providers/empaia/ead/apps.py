@@ -10,6 +10,7 @@ image is `http::<target>/pipelines/<id>`, which JES hands to model-service.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import time
@@ -80,8 +81,16 @@ class PipelineApp:
 
     @property
     def app_id(self) -> str:
-        """The ID EMPAIA jobs name the app by."""
-        return stable_id("empaia-app", self.ead["namespace"])
+        """The ID EMPAIA jobs name the app by, one per EAD.
+
+        EMPAIA treats an app ID as one fixed EAD: a workbench scope keeps the
+        EAD it was opened with. A changed EAD therefore gets a new ID, so new
+        examinations see it.
+        """
+        digest = hashlib.sha256(
+            json.dumps(self.ead, sort_keys=True).encode()
+        ).hexdigest()
+        return stable_id("empaia-app", f"{self.ead['namespace']}@{digest}")
 
     @property
     def portal_app_id(self) -> str:
@@ -91,7 +100,8 @@ class PipelineApp:
     def portal_app(self, target: str, organization_id: str) -> dict[str, Any]:
         """Build the marketplace mock's portal app.
 
-        Its IDs derive from the namespace, so registering it again replaces it.
+        The portal app's ID derives from the namespace, so registering it
+        again replaces it; its app's ID also from the EAD.
 
         Args:
             target: model-service's name in JES's HTTP targets, part of the image.

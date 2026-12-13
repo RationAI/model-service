@@ -37,7 +37,7 @@ One pipeline becomes one app. Its description, the EAD, is generated from the bl
 
 With a marketplace configured (`empaia.marketplace.url`), the control plane registers the apps itself, in the background. One pass does three things:
 
-1. **Register** every app of the deployed catalog with its EAD, image and global configuration.
+1. **Register** every app of the deployed catalog with its EAD, image and global configuration. The portal app's ID comes from the EAD namespace, so it stays the same. The app's ID also comes from the whole EAD, because a workbench scope keeps the EAD of the app ID it was opened with. A changed EAD therefore registers as a new app under the same portal app. Examinations opened before the change keep the old EAD, so start a new one to see the change.
 2. **Align the preprocessing triggers**, when a Medical Data Service is configured (`empaia.marketplace.mdsUrl`). The control plane creates a trigger for each `{tissue, stain}` an app lists, marked with the creator ID `model-service:<jesTarget>`, and deletes those it created that no app lists any more.
 3. **Retire** the apps it owns that no deployed pipeline has any more: those whose namespace starts with `org.empaia.rationai.` and whose image starts with `http::<jesTarget>/`.
 
