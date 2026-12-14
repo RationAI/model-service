@@ -1,6 +1,5 @@
-# rationai-jobs-ns: the cluster model-service ran on before this platform
-# (upstream main: Serve applications only). It deploys the whole platform; the
-# render fails until these are filled in, each named by its error:
+# RationAI's sensitive cluster (namespace rationai-jobs-ns). The render fails
+# until these are filled in, each named by its error:
 # - rayImage.tag, rayGpuImage.tag, controlPlane.image.tag: the images to run;
 # - secrets.huggingface.token, in secrets.yaml beside this file (untracked).
 # Runs write their outputs under /mnt/projects: `projects-rw`, the writable
@@ -19,7 +18,7 @@ storage:
 
 workers: [cpu, gpu]
 
-# Always, as this cluster pulled before.
+# Always, so a rebuilt tag is pulled again.
 rayImage:
   repository: cerit.io/rationai/model-service-ray-cpu
   tag: ""

@@ -70,7 +70,7 @@ spec:
                   name: {{ .Release.Name }}-db
                   key: provider-context-key
             - name: RAY_SERVE_ORIGIN
-              value: {{ default (printf "http://%s-serve-svc.%s.svc.cluster.local:8000" .Release.Name (.Release.Namespace | default "rationai-jobs-ns")) .Values.controlPlane.rayServeOrigin | quote }}
+              value: {{ default (printf "http://%s-serve-svc.%s.svc.cluster.local:8000" .Release.Name .Release.Namespace) .Values.controlPlane.rayServeOrigin | quote }}
             - name: MODEL_CATALOG_DIR
               value: /etc/model-service
             - name: SHARED_STORAGE_ROOTS

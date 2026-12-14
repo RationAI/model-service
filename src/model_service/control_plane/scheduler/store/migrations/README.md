@@ -53,11 +53,7 @@ deployment rather than running old and new schedulers against incompatible DDL.
 
 ## Baseline and interrupted migrations
 
-`0001-create-executions.sql` is the baseline: the whole schema as of December
-2026, when `0002-rename-invocation-parameters` and four indexes no query used
-were folded out of it. Yoyo tracks migrations by ID, so a database created
-before that keeps working: it has the same tables, plus the unused indexes
-and `0002` in its history. An existing execution table without Yoyo history
+`0001-create-executions.sql` is the baseline: the whole schema. An existing execution table without Yoyo history
 makes initialization fail; nothing automatically deletes records or marks the
 baseline as applied.
 

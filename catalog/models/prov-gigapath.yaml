@@ -6,7 +6,7 @@
 # centre 224, normalise with ImageNet statistics. On a 256 px tile the resize
 # changes nothing, so the encoder sees 224 px at 0.5 mpp; it stays declared so
 # the file states the whole recipe.
-# The revision is the `main` commit the golden references were recorded with.
+# The revision pins the weights to one `main` commit.
 loader: {use: huggingface, repo: prov-gigapath/prov-gigapath, revision: 64f9e26c15019f2d4f6d9113c6822f88bb16b01b, files: [config.json, pytorch_model.bin]}
 runtime: {use: timm}
 pre: [{use: resize, size: 256, interpolation: bicubic}, {use: center_crop, size: 224}, {use: normalize, preset: imagenet}]

@@ -1,7 +1,4 @@
 .git
-.aws
-.agents
-.codex
 .venv
 .cache
 .mypy_cache

@@ -20,9 +20,10 @@ files in `catalog/` built from **components** in `src/components/`.
 - Checking catalog files: `uv run pytest tests/catalog`. Before deploying a
   component or catalog change, run the whole suite: `uv run pytest`.
 
-Keep documentation aligned with changes. Run Python through `uv` (`uv sync`,
-`uv run`). Keep credential files and their contents out of documentation and
-tool output.
+Keep documentation aligned with changes. Run Python through `uv`; prepare the
+environment with `uv sync --all-extras --no-extra gpu --group docs`, as
+[docs/guides/development.md](docs/guides/development.md) explains. Keep
+credential files and their contents out of documentation and tool output.
 
 ## Code shape
 

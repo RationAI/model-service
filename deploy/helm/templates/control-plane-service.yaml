@@ -2,7 +2,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: {{ .Release.Name }}-control-plane
-  namespace: {{ .Release.Namespace | default "rationai-jobs-ns" }}
+  namespace: {{ .Release.Namespace }}
   labels:
     app.kubernetes.io/name: model-service-control-plane
     app.kubernetes.io/instance: {{ .Release.Name }}
