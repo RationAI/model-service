@@ -566,6 +566,7 @@ class ReconcileTests(unittest.IsolatedAsyncioTestCase):
         try:
             with self.assertLogs("model_service.providers.empaia.registration"):
                 await eventually(lambda: marketplace.refused > 0)
+                self.assertGreater(marketplace.refused, 0)
                 # The author fixes the pipeline: the reload drops the refused app.
                 in_use = deployed
                 await eventually(lambda: sorted(marketplace.apps) == expected)

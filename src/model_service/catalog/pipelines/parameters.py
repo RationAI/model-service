@@ -121,7 +121,6 @@ class Binder:
             **{name: p.default for name, p in (declared or {}).items()},
             **self._caller,
         }
-        self._named: set[str] = set()
         self._defaults: dict[YamlPath, YamlPath] = {}
         self._bindings: dict[str, list[tuple[Binding, dict[str, Any]]]] = {}
 
@@ -144,7 +143,6 @@ class Binder:
         for option, value in options.items():
             if not (isinstance(value, dict) and "parameter" in value):
                 continue
-            self._named.add(str(value["parameter"]))
             try:
                 name = ParameterRef.model_validate(value).parameter
             except ValidationError as error:
@@ -190,8 +188,7 @@ class Binder:
         for name, declared in (self._declared or {}).items():
             bindings = self._bindings.get(name, [])
             if not bindings:
-                if name not in self._named:
-                    self._unbound(name)
+                self._unbound(name)
                 continue
             (first, schema), *others = bindings
             for binding, other in others:
