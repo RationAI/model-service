@@ -56,9 +56,8 @@ class Registry:
 
         Raises:
             RegistryError: If two components of one kind, or two that fit
-                one slot, share a name, one
-                kept the name its template gave it, or a
-                component sits in a folder its kind does not belong to or
+                one slot, share a name, one kept the name its template gave
+                it, or a component sits in a folder its kind does not belong to or
                 directly in `package`, where no scan would find it.
         """
         found: dict[tuple[str, str], type[Component]] = {}

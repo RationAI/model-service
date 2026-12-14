@@ -59,7 +59,7 @@ class MyComponent(Split):
             loading tiles.
         """
         # Raise InvalidInvocation(message) for a run input that can't be used: the
-        # caller sees its message; any other exception is a non-retryable internal error.
+        # caller sees its message; any other exception is an internal error without it.
         size = self.options.tile_size
         slide = run.slide()
         level = run.level_placement(0)

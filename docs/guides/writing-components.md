@@ -95,7 +95,7 @@ class CenterCrop(Transform):
     - `resolution` is microns per pixel where known. `None` in `gives` keeps the resolution taken when the type is kept.
 - **The class docstring** is the component's entry in the reference. Show the YAML that uses it.
 - **Heavy imports** (torch, ONNX Runtime, OpenSlide, pyvips) go inside methods. The control plane imports every component and runs without those libraries; Ruff enforces the list (`banned-module-level-imports` in `.ruff.toml`). A new heavy library goes in three places: the matching extra in `pyproject.toml` (`models` for loaders and runtimes, `pipeline-runner` for steps), `banned-module-level-imports`, and the library list of `test_every_component_and_the_catalog_load_without_libraries_the_control_plane_does_not_install` in `tests/test_process_boundaries.py`.
-- **Unusable run inputs** raise `InvalidInvocation(message)` (from `components`). Its message reaches the caller; any other exception becomes a non-retryable internal error.
+- **Unusable run inputs** raise `InvalidInvocation(message)` (from `components`). Its message reaches the caller; any other exception becomes an internal error whose message the caller does not see, retried only for an `OSError`.
 
 A wrong name or folder fails at import; the rest of a declaration (option descriptions, value types, `example_options`) is checked by `tests/components/test_conformance.py`, so run it. An option needs nothing extra to be bound to a pipeline parameter.
 
