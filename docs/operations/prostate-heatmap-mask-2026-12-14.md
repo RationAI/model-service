@@ -28,3 +28,16 @@ picked up the new catalog without a restart: `GET /v1/pipelines` listed
   the two runs share scored cells only in columns 84-88. All 18 left-half cells
   that the Otsu run scored are also scored in the masked run. Values differ
   there because each run stitches a different set of overlapping tiles.
+
+## Formats at version 1
+
+Helm revision 69 deployed `unit-ed1271a8`, the build where `score_grid` and
+`embedding_table` start at version 1. Only the control plane Deployment and the
+RayService changed. KubeRay brought up a new Ray cluster and removed the old one.
+
+The same masked run was repeated as execution `813b484a`. It
+succeeded on its first attempt, after one rejection while the GPU worker
+scaled up. Its output's media type is
+`application/vnd.rationai.score-grid+npz; version=1`. The SDK's `analyses`
+branch read it, with 35,600 scored cells. Its values equal the first run's,
+NaN for NaN.
