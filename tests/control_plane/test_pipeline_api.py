@@ -210,6 +210,15 @@ async def test_a_run_sends_the_pipeline_resolved_with_its_parameters() -> None:
             "invalid_request",
             "deadline_at",
         ),
+        (RUN, {"output_path": "out.h5"}, 422, "invalid_request", ".npz"),
+        (RUN, {"output_path": "out"}, 422, "invalid_request", ".npz"),
+        (
+            RUN,
+            {"deadline_at": "SECRET-not-a-date"},
+            422,
+            "invalid_request",
+            "deadline_at",
+        ),
     ],
 )
 async def test_a_run_the_pipeline_cannot_take_is_refused_before_dispatch(
@@ -222,7 +231,21 @@ async def test_a_run_the_pipeline_cannot_take_is_refused_before_dispatch(
     detail = body["detail"]
     assert (answered, detail["code"]) == (status, code)  # type: ignore[index]
     assert named in detail["message"]  # type: ignore[index]
+    assert "SECRET" not in detail["message"]  # type: ignore[index]
     assert runner.requests == []
+
+
+async def test_malformed_json_is_refused_without_echoing_the_body() -> None:
+    async with AsyncClient(
+        transport=ASGITransport(app=app(FakeRunner())), base_url="http://model-service"
+    ) as client:
+        response = await client.post(
+            RUN, content=b'{"secret": ', headers={"content-type": "application/json"}
+        )
+
+    assert response.status_code == 422
+    assert "body: not valid JSON" in response.json()["detail"]["message"]
+    assert "secret" not in response.text
 
 
 @pytest.mark.parametrize(

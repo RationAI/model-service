@@ -97,7 +97,7 @@ Practical guidance:
 `pipelineRunner.deployment` is passed to Ray Serve as the options of the `PipelineRunner` deployment. Any Serve deployment option can be added there, `upscale_delay_s` included, and Helm keeps the defaults an environment does not name.
 
 - `max_ongoing_requests` (`4`): Runs one replica executes at once.
-- `max_queued_requests` (`4`): Runs waiting for a replica before Serve refuses more.
+- `max_queued_requests` (`16`): Runs waiting for a replica before Serve refuses more. The chart refuses a value below the seats, `max_ongoing_requests` x `max_replicas`.
 - `backpressure_config.status_code` (`429`): The status of that refusal. Keep 429: the control plane reads it as "no capacity, nothing started".
 - `backpressure_config.retry_after_s` (`5`): The `Retry-After` of that refusal.
 - `autoscaling_config.min_replicas` (`0`), `autoscaling_config.max_replicas` (`4`), `autoscaling_config.target_ongoing_requests` (`2`).
@@ -197,7 +197,7 @@ Everything in the chart's `empaia` block is ignored while `empaia.apiUrls` is em
 
 | Key | What it sets |
 | --- | --- |
-| `apiUrls` | App Service URLs that may receive job credentials. Empty turns EMPAIA off. |
+| `apiUrls` | App Service origins (scheme, host and port, no path) that may receive job credentials. Empty turns EMPAIA off. |
 | `workspaceRoot` | Where the control plane and the pipeline runner mount the workspace claim. |
 | `workspaceClaim` | The claim the runner writes job outputs to and the control plane publishes from. Required with `apiUrls`. |
 | `slideVolume.existingClaim`, `slideVolume.mountPath` | The installation's slide claim, mounted read-only where its slide service mounts it. A slide outside `mountPath` is refused. |

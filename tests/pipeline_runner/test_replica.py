@@ -132,14 +132,30 @@ def test_a_run_writes_its_output_where_the_request_says(
     assert model.calls == 49
 
 
-def test_without_an_output_path_the_output_is_named_after_itself(
+def test_without_an_output_path_the_output_is_named_after_itself_and_the_execution(
+    resolved: ResolvedPipeline, storage: Path
+) -> None:
+    run_request = replace(
+        request(resolved, storage, output_path=None),
+        execution_context=ExecutionContext(execution_id="exec-1"),
+    )
+
+    result = run(run_request, handle(resolved), storage)
+
+    assert result.outputs["heatmap"].path == str(storage / "heatmap-exec-1.npz")
+
+
+def test_a_run_without_an_execution_id_gets_a_random_one_in_the_name(
     resolved: ResolvedPipeline, storage: Path
 ) -> None:
     result = run(
         request(resolved, storage, output_path=None), handle(resolved), storage
     )
 
-    assert result.outputs["heatmap"].path == str(storage / "heatmap.npz")
+    assert re.fullmatch(
+        rf"{re.escape(str(storage))}/heatmap-[0-9a-f]{{32}}\.npz",
+        result.outputs["heatmap"].path,
+    )
 
 
 def test_a_model_running_another_declaration_is_a_retryable_contract_mismatch(
@@ -469,7 +485,7 @@ def test_a_model_failing_in_the_second_stage_keeps_the_file_it_would_have_replac
     )
 
     with pytest.raises(RunFailure) as raised:
-        asyncio.run(core.run(request(cascade, storage, output_path=None)))
+        asyncio.run(core.run(request(cascade, storage, output_path="map.npz")))
 
     assert raised.value.code == FailureCode.MODEL_FAILED
     assert models["second"].calls >= 3
@@ -537,7 +553,7 @@ def test_progress_across_both_stages_reaches_the_provider_in_order_and_ends_at_o
         progress_interval_seconds=0.001,
     )
 
-    asyncio.run(core.run(request(cascade, storage, output_path=None)))
+    asyncio.run(core.run(request(cascade, storage, output_path="map.npz")))
 
     assert sent == sorted(sent)
     # Full once, at the end; a share of half belongs to each stage before it.

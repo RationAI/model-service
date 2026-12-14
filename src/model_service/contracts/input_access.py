@@ -97,7 +97,7 @@ async def close_resource(
 
     Args:
         close: Async callback that releases the acquired resource.
-        timeout_seconds: Maximum wait for cleanup, polling, or a classified operation.
+        timeout_seconds: Maximum wait for the close.
 
     Raises:
         RuntimeError: Cleanup ends by cancelling its own task.
@@ -122,12 +122,12 @@ async def close_resource(
         task.add_done_callback(_release_cleanup)
         if cancellation is not None:
             raise cancellation
-        raise TimeoutError("input access cleanup timed out")
+        raise TimeoutError("cleanup timed out")
     if cancellation is not None:
         _consume_exception(task)
         raise cancellation
     if task.cancelled():
-        raise RuntimeError("input access cleanup was cancelled")
+        raise RuntimeError("cleanup was cancelled")
     task.result()
 
 

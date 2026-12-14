@@ -94,8 +94,6 @@ def steps(ctx: ResolveContext, value: object) -> list[PipelineStep] | None:
     Returns:
         The steps in order, or None if any failed.
     """
-    if value is None:
-        return []
     if not isinstance(value, list):
         ctx.not_a_list(slots.STEPS, ("steps",))
         return None

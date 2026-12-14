@@ -190,7 +190,7 @@ Delivery is at least once: the pipeline may run again from the first tile, but t
 
 - **A model replica**: calls in flight are repeated. If they keep failing, a synchronous run gets `503` `model_failed`; a scheduled attempt fails and is retried.
 - **The runner replica**: a synchronous run gets `503` `pipeline_runner_unavailable`; call again. A scheduled attempt fails as `run_outcome_unknown` and is retried from the first tile.
-- **The control-plane replica holding the request**: a synchronous run is abandoned; call again. A scheduled run's claim expires and another replica starts a new attempt.
+- **The control-plane replica holding the request**: a synchronous run is abandoned; call again. A scheduled run goes back to the queue at once on a graceful shutdown, such as a rollout, and costs no attempt. After a crash its claim expires with the lease (`controlPlane.leaseSeconds`, 300 by default) and another replica starts a new attempt.
 - **The whole Ray cluster, as in an upgrade**: synchronous runs fail as above. Scheduled attempts in flight are retried, and waiting for new replicas costs no attempt.
 
 A catalog change that alters a model's digest fails executions admitted before it with `model_contract_mismatch`. Let the queue drain first, see the [Deployment Guide](../guides/deployment-guide.md#step-6-update-safely).

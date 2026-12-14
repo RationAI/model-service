@@ -146,6 +146,6 @@ def _decompress(model: Model, body: bytes) -> bytes:
         data = decompressor.decompress(body, max_length=size + 1)
     except RuntimeError as error:
         raise refused from error
-    if len(data) != size or not decompressor.eof:
+    if len(data) != size or not decompressor.eof or decompressor.unused_data:
         raise refused
     return data

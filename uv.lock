@@ -2107,6 +2107,7 @@ dependencies = [
 
 [package.optional-dependencies]
 control-plane = [
+    { name = "aiohttp" },
     { name = "asgi-correlation-id" },
     { name = "cryptography" },
     { name = "fastapi" },
@@ -2148,6 +2149,7 @@ models = [
     { name = "torchvision", version = "0.23.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "python_full_version >= '3.14' and extra == 'extra-13-model-service-cpu' or (platform_machine != 'aarch64' or platform_python_implementation != 'CPython') and sys_platform == 'linux' and extra == 'extra-13-model-service-cpu' or sys_platform != 'darwin' and sys_platform != 'linux' and extra == 'extra-13-model-service-cpu' or extra == 'extra-13-model-service-cpu' and extra == 'extra-13-model-service-gpu'" },
 ]
 pipeline-runner = [
+    { name = "aiohttp" },
     { name = "fastapi" },
     { name = "httpx" },
     { name = "openslide-bin" },
@@ -2155,7 +2157,6 @@ pipeline-runner = [
     { name = "pydantic-settings" },
     { name = "python-json-logger" },
     { name = "pyvips", extra = ["binary"] },
-    { name = "rasterio" },
     { name = "rationai-empaia" },
     { name = "ratiopath" },
     { name = "ray", extra = ["serve"] },
@@ -2178,6 +2179,8 @@ docs = [
 
 [package.metadata]
 requires-dist = [
+    { name = "aiohttp", marker = "extra == 'control-plane'", specifier = ">=3.9" },
+    { name = "aiohttp", marker = "extra == 'pipeline-runner'", specifier = ">=3.9" },
     { name = "asgi-correlation-id", marker = "extra == 'control-plane'", specifier = ">=4.3,<5" },
     { name = "cryptography", marker = "extra == 'control-plane'", specifier = ">=45.0.0" },
     { name = "fastapi", marker = "extra == 'control-plane'", specifier = ">=0.115.0" },
@@ -2204,7 +2207,6 @@ requires-dist = [
     { name = "python-json-logger", marker = "extra == 'pipeline-runner'", specifier = ">=3.2,<5" },
     { name = "pyvips", extras = ["binary"], marker = "extra == 'pipeline-runner'", specifier = ">=3.0.0,<4" },
     { name = "pyyaml", specifier = ">=6.0.2" },
-    { name = "rasterio", marker = "extra == 'pipeline-runner'", specifier = ">=1.4" },
     { name = "rationai-empaia", marker = "extra == 'control-plane'", git = "ssh://git@gitlab.ics.muni.cz/rationai/digital-pathology/libraries/empaia.git?rev=cac731d83540df2bce77d0d08909e6490e4d4deb" },
     { name = "rationai-empaia", marker = "extra == 'pipeline-runner'", git = "ssh://git@gitlab.ics.muni.cz/rationai/digital-pathology/libraries/empaia.git?rev=cac731d83540df2bce77d0d08909e6490e4d4deb" },
     { name = "ratiopath", marker = "extra == 'pipeline-runner'", git = "https://github.com/RationAI/ratiopath.git?rev=c93bcca0f2118ec91af5f4e9d98c18ac7522d8aa" },

@@ -36,6 +36,22 @@ RUN_ERRORS: dict[int | str, dict[str, Any]] = {
 }
 
 
+def error_envelope(
+    code: str, message: str, *, retryable: bool = False
+) -> dict[str, Any]:
+    """Build the `{"detail": {code, message, retryable}}` body of an error answer.
+
+    Args:
+        code: The error code.
+        message: A message safe to show the caller.
+        retryable: Whether the caller may retry the same request.
+
+    Returns:
+        The response body.
+    """
+    return {"detail": {"code": code, "message": message, "retryable": retryable}}
+
+
 def http_error(
     status_code: int,
     code: str,
@@ -58,6 +74,6 @@ def http_error(
     """
     return HTTPException(
         status_code=status_code,
-        detail={"code": code, "message": message, "retryable": retryable},
+        detail=error_envelope(code, message, retryable=retryable)["detail"],
         headers=headers,
     )

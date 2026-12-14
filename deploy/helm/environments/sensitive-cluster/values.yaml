@@ -13,6 +13,14 @@ modelSettings:
 
 sharedStorageRoots: [/mnt/data, /mnt/projects]
 
+# The only CPU worker group fits two runner replicas of 8 CPUs (maxReplicas 2),
+# so the runner has 8 seats, all of which its queue holds.
+pipelineRunner:
+  deployment:
+    max_queued_requests: 8
+    autoscaling_config:
+      max_replicas: 2
+
 storage:
   storageClassName: nfs-csi
 

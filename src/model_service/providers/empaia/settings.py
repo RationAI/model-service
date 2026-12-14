@@ -40,8 +40,8 @@ class EmpaiaSettings(BaseSettings):
     """EMPAIA settings, read from `EMPAIA_*` environment variables.
 
     Attributes:
-        api_urls: App Service URLs that may receive job credentials; empty
-            refuses all.
+        api_urls: App Service origins (no path) that may receive job credentials;
+            empty refuses all.
         workspace_root: Where EMPAIA jobs' inputs and outputs are kept.
         slide_root: Where the installation's slide volume is mounted; slides
             are linked only from inside it. None offers no direct access.
@@ -59,7 +59,7 @@ class EmpaiaSettings(BaseSettings):
 
     model_config = SettingsConfigDict(env_prefix="EMPAIA_", frozen=True, extra="ignore")
 
-    # AppService URLs that may receive EMPAIA job credentials; empty refuses all.
+    # App Service origins that may receive EMPAIA job credentials; empty refuses all.
     api_urls: tuple[str, ...] = ()
     workspace_root: Path = Path("/mnt/model-service-executions")
     slide_root: Path | None = None

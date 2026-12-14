@@ -115,6 +115,19 @@ def test_scores_without_nan_count_every_cell_and_take_the_cell_size_from_the_sca
     assert grid.cell_size == 8.0
 
 
+def test_a_cell_size_that_is_not_a_power_of_two_is_stored_whole(
+    tmp_path: Path,
+) -> None:
+    item = Items.one(
+        np.zeros((1, 2, 2), np.float32),
+        Placement(0, 0, 0, 98, 98, 1.0, (98, 98), (0.5, 0.5), 1 / 49),
+    )
+
+    score_grid.write_item(tmp_path / "map.npz", item)
+
+    assert score_grid.read(tmp_path / "map.npz").cell_size == 49.0
+
+
 def test_a_score_map_names_the_whole_level_it_lies_on(tmp_path: Path) -> None:
     # A map over the top-left 160 x 96 px of a 300 x 200 level.
     corner = replace(LEVEL_1, width=160, height=96, scale=1 / 32)

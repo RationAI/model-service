@@ -290,6 +290,7 @@ def test_a_raw_reply_is_the_float32_output_as_lz4_with_its_shape(
         ({"x-input-shape": "3,8,8"}, b"not lz4", 422),
         ({"x-input-shape": "3,8,8"}, lz4.frame.compress(bytes(3 * 8 * 7)), 422),
         ({"x-input-shape": "3,8,8"}, lz4.frame.compress(bytes(3 * 8 * 9)), 422),
+        ({"x-input-shape": "3,8,8"}, lz4.frame.compress(bytes(3 * 8 * 8)) + b"x", 422),
     ],
     ids=[
         "no shape",
@@ -299,6 +300,7 @@ def test_a_raw_reply_is_the_float32_output_as_lz4_with_its_shape(
         "no LZ4 frame",
         "too few bytes",
         "too many bytes",
+        "bytes after the frame",
     ],
 )
 def test_a_raw_request_that_is_not_the_declared_input_is_refused(

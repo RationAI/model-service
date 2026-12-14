@@ -38,7 +38,7 @@ After you change `catalog/`, `src/components/` or `src/components/value_types/`,
 uv run -m tools.generate
 ```
 
-`tests/test_generated.py` fails until you do. A new catalog file has no schema line yet, so `tests/catalog` fails on it with a `KeyError` until you run this. Never edit `docs/reference/` by hand.
+`tests/test_generated.py` fails until you do. A new catalog file has no schema line yet, so `tests/catalog` fails on it with a hint until you run this. Never edit `docs/reference/` by hand.
 
 Before you commit, run the whole suite, the linter and the type checker:
 
@@ -48,6 +48,8 @@ uv run ruff check
 uv run ruff format
 uv run mypy src
 ```
+
+The whole suite needs more than the catalog file for a new one. A new pipeline needs a `Case` in `tests/support/golden.py`, with fixtures recorded by `uv run python -m tests.support.golden <case>` (`test_every_pipeline_has_a_case` fails without it). A new model needs a fake model function in `CATALOG_MODELS` in `tests/components/helpers/handles.py`. A new data format needs a branch in `golden.decode`.
 
 `tests/deploy` renders the chart with the example environments and skips without `helm`.
 

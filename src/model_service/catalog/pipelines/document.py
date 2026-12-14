@@ -68,7 +68,6 @@ class Fields(BaseModel):
         "An option binds to one with `{parameter: <name>}`.",
     )
     steps: Any = Field(
-        None,
         description="Steps in order: `{use: <component>, …}` or `{model: <id>}`. "
         "The first step takes the run's slide.",
     )

@@ -118,11 +118,13 @@ class Binder:
         """
         self._ctx = ctx
         self._declared = declared
+        self._caller = values or {}
         self._values = {
             **{name: p.default for name, p in (declared or {}).items()},
             **(values or {}),
         }
         self._named: set[str] = set()
+        self._defaults: dict[YamlPath, YamlPath] = {}
         self._bindings: dict[str, list[tuple[Binding, dict[str, Any]]]] = {}
 
     def bind(
@@ -163,8 +165,21 @@ class Binder:
                 self._bindings.setdefault(name, []).append(
                     (Binding(path, option), schema)
                 )
+                if name not in self._caller:
+                    self._defaults[(*path, option)] = (*PATH, name, "default")
             bound[option] = self._values[name]
         return bound if ok else None
+
+    def origin(self, path: YamlPath) -> YamlPath:
+        """Where a value found at `path` was written: a parameter's default.
+
+        Args:
+            path: A path in the resolved document.
+
+        Returns:
+            The default's path when `path` is an option bound to it, else `path`.
+        """
+        return self._defaults.get(path, path)
 
     def parameters(self) -> dict[str, Parameter] | None:
         """The declared parameters with their schemas and bindings.

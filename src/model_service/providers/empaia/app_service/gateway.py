@@ -9,19 +9,13 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable
 from enum import StrEnum
-from typing import TYPE_CHECKING, Annotated, Any, Protocol
+from typing import Annotated, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from components import EmpaiaJobGateway
 from model_service.contracts.json_values import JsonValue
 from model_service.providers.empaia.ead.vocabulary import AppMode
-
-
-if TYPE_CHECKING:
-    from pathlib import Path
-
-    from rationai.empaia.typing import SlideInfo
-    from rationai.empaia.utils.scalar_output import PixelmapTileSet
 
 
 type MutationGuard = Callable[[], Awaitable[None]]
@@ -138,21 +132,14 @@ class AdmittedEmpaiaJobContext(EmpaiaJobContext):
         }
 
 
-class EmpaiaGateway(ABC):
+class EmpaiaGateway(EmpaiaJobGateway, ABC):
     """The App Service calls of one job, one method per SDK call family.
 
-    Configuration and mode; input reads (presence, raw input data, the
-    slide-volume path, the typed slide); posting an output body; uploading a
-    pixelmap pyramid; progress, finalization and failure. Converters and
-    publishers see the subset `components.EmpaiaJobGateway` names, so a new
-    EMPAIA type needs no new method.
+    The calls converters and publishers make are those of
+    `components.EmpaiaJobGateway`, so a new EMPAIA type needs no new method.
+    This adds the mutation guard, configuration and mode reads, progress,
+    finalization, failure and closing.
     """
-
-    @property
-    @abstractmethod
-    def job_id(self) -> str:
-        """The EMPAIA job, which creates the outputs."""
-        ...
 
     @abstractmethod
     def set_before_mutation(self, callback: MutationGuard) -> None:
@@ -167,60 +154,6 @@ class EmpaiaGateway(ABC):
     @abstractmethod
     async def get_mode(self) -> JobMode:
         """Fetch how the job was started."""
-        ...
-
-    @abstractmethod
-    async def get_input_data(self, name: str) -> JsonValue:
-        """Fetch the job's named input as the App Service gives it.
-
-        Args:
-            name: The EMPAIA input key.
-
-        Returns:
-            The decoded input data, e.g. a primitive or a rectangle.
-        """
-        ...
-
-    @abstractmethod
-    async def slide_path(self, name: str) -> Path | None:
-        """Locate the named slide's file on the slide volume.
-
-        Args:
-            name: The EMPAIA input key.
-
-        Returns:
-            The file's real path inside the slide volume, or None if the slide
-            service offers no direct access to it or names a file elsewhere.
-        """
-        ...
-
-    @abstractmethod
-    async def slide_info(self, name: str) -> SlideInfo:
-        """Fetch the job's named slide with every level's downsample factor.
-
-        Args:
-            name: The EMPAIA input key of the slide.
-
-        Returns:
-            The slide, as the SDK types it.
-        """
-        ...
-
-    @abstractmethod
-    async def post_output(self, name: str, body: Any) -> None:
-        """Post one output's body, e.g. a primitive.
-
-        Args:
-            name: The EMPAIA output key.
-            body: The SDK's request model of the output.
-        """
-        ...
-
-    @abstractmethod
-    async def publish_pixelmap(
-        self, name: str, slide_id: str, tile_sets: tuple[PixelmapTileSet, ...]
-    ) -> None:
-        """Create one output pixelmap on the slide and upload its levels."""
         ...
 
     @abstractmethod

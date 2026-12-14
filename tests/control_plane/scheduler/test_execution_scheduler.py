@@ -58,7 +58,7 @@ from tests.support.scheduling import (
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from model_service.contracts.json_values import JsonValue
+    from model_service.contracts.json_values import JsonObject, JsonValue
     from model_service.contracts.scheduling import (
         BeforeMutation,
         ProviderFinishOutcome,
@@ -362,6 +362,36 @@ class ExecutionSchedulerTests(unittest.IsolatedAsyncioTestCase):
             )
         )
 
+    async def test_a_replay_still_answers_after_the_pipeline_left_the_catalog(
+        self,
+    ) -> None:
+        repository = InMemoryExecutionRepository()
+        known = True
+
+        def resolve(pipeline_id: str, parameters: JsonObject | None) -> Any:
+            if not known:
+                raise UnknownPipelineError(pipeline_id)
+            return resolve_test_pipeline(pipeline_id, parameters)
+
+        provider = StubSharedStorageProvider()
+        scheduler = ExecutionScheduler(
+            repository=repository,
+            dispatch=FakeDispatch({}),
+            providers={provider.name: provider},
+            resolve_pipeline=resolve,
+            default_timeout=timedelta(hours=1),
+            maximum_timeout=timedelta(hours=6),
+            lease_duration=timedelta(seconds=300),
+            poll_interval=0.5,
+        )
+        first = await scheduler.schedule(self._request())
+
+        known = False
+        replayed = await scheduler.schedule(self._request())
+
+        self.assertFalse(replayed.created)
+        self.assertEqual(replayed.execution.id, first.execution.id)
+
     async def test_provider_finish_retry_uses_stored_result_without_redispatch(
         self,
     ) -> None:
@@ -455,6 +485,48 @@ class ExecutionSchedulerTests(unittest.IsolatedAsyncioTestCase):
         reported_cancellation = await scheduler.get(cancelled.execution.id)
         self.assertEqual(reported_cancellation.status, "cancelled")
         self.assertFalse(reported_cancellation.provider_pending)
+        self.assertIsInstance(provider.outcomes[-1], ProviderCancellation)
+
+    async def test_repeated_cancel_lets_the_cancellation_report_finish(self) -> None:
+        reporting = asyncio.Event()
+        release = asyncio.Event()
+
+        class SlowReportProvider(RecordingProvider):
+            async def finish(
+                self,
+                protected_context: dict[str, JsonValue],
+                outcome: ProviderFinishOutcome,
+                *,
+                before_mutation: BeforeMutation,
+            ) -> None:
+                reporting.set()
+                await release.wait()
+                await super().finish(
+                    protected_context, outcome, before_mutation=before_mutation
+                )
+
+        provider = SlowReportProvider()
+        scheduler = ExecutionScheduler(
+            repository=InMemoryExecutionRepository(),
+            dispatch=FakeDispatch({"a1": lambda _i, _c: RunResult(outputs={})}),
+            providers={provider.name: provider},
+            resolve_pipeline=resolve_test_pipeline,
+            default_timeout=timedelta(hours=1),
+            maximum_timeout=timedelta(hours=6),
+            lease_duration=timedelta(minutes=1),
+            poll_interval=0.01,
+        )
+        admitted = await scheduler.schedule(self._request())
+        await scheduler.cancel(admitted.execution.id)
+
+        async with scheduler.running():
+            await asyncio.wait_for(reporting.wait(), timeout=1)
+            await scheduler.cancel(admitted.execution.id)
+            release.set()
+            async with asyncio.timeout(1):
+                while (await scheduler.get(admitted.execution.id)).provider_pending:
+                    await asyncio.sleep(0.01)
+
         self.assertIsInstance(provider.outcomes[-1], ProviderCancellation)
 
     async def test_terminal_reporting_is_bounded_without_delaying_failure(self) -> None:

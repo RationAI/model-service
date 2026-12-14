@@ -69,7 +69,9 @@ class ViewerShader(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    type: str = Field(min_length=1)
+    type: str = Field(
+        min_length=1, description="The shader, e.g. `heatmap` or `colormap`."
+    )
     params: dict[str, JsonValue] | None = Field(
         None,
         description=(
@@ -123,13 +125,28 @@ class ViewerInput(_ViewerEntry):
         render: Slides: `background` or `none`.
     """
 
-    prompt: bool | None = None
-    step: float | None = Field(None, gt=0)
-    unit: str | None = Field(None, min_length=1)
-    multiline: bool | None = None
-    max_length: int | None = Field(None, ge=1, le=200)
-    keep_visible: bool | None = None
-    render: Literal["background", "none"] | None = None
+    prompt: bool | None = Field(
+        None,
+        description="Parameters: show the field (true) or send the default unseen.",
+    )
+    step: float | None = Field(
+        None, gt=0, description="Numbers: the stepper's increment."
+    )
+    unit: str | None = Field(
+        None, min_length=1, description="Numbers: the unit shown beside the field."
+    )
+    multiline: bool | None = Field(
+        None, description="Strings: a text area instead of one line."
+    )
+    max_length: int | None = Field(
+        None, ge=1, le=200, description="Strings: the longest accepted text."
+    )
+    keep_visible: bool | None = Field(
+        None, description="Drawn shapes: keep them on the slide after submitting."
+    )
+    render: Literal["background", "none"] | None = Field(
+        None, description="Slides: `background` or `none`."
+    )
 
 
 class ViewerOutput(_ViewerEntry):
@@ -142,9 +159,14 @@ class ViewerOutput(_ViewerEntry):
         shader: The overlay's xOpat shader.
     """
 
-    render: Literal["shader", "background", "metric", "none"] | None = None
-    visible: bool | None = None
-    shader: ViewerShader | None = None
+    render: Literal["shader", "background", "metric", "none"] | None = Field(
+        None,
+        description="How the output is drawn: `shader`, `background`, `metric` or `none`, as its type allows.",
+    )
+    visible: bool | None = Field(
+        None, description="Whether an overlay is on when first shown."
+    )
+    shader: ViewerShader | None = Field(None, description="The overlay's xOpat shader.")
 
 
 class ViewerConfig(BaseModel):
@@ -155,8 +177,14 @@ class ViewerConfig(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    inputs: dict[str, ViewerInput] = Field(default_factory=dict)
-    outputs: dict[str, ViewerOutput] = Field(default_factory=dict)
+    inputs: dict[str, ViewerInput] = Field(
+        default_factory=dict,
+        description="How each app input is shown, by EAD input key.",
+    )
+    outputs: dict[str, ViewerOutput] = Field(
+        default_factory=dict,
+        description="How each app output is shown, by EAD output key.",
+    )
 
 
 class Trigger(BaseModel):
@@ -169,8 +197,12 @@ class Trigger(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    tissue: str
-    stain: str
+    tissue: str = Field(
+        description="An EMPAIA tissue tag from `tags.csv`, e.g. `PROSTATE`, or `ANY`."
+    )
+    stain: str = Field(
+        description="An EMPAIA stain tag from `tags.csv`, e.g. `H_AND_E`, or `ANY`."
+    )
 
     @field_validator("tissue")
     @classmethod

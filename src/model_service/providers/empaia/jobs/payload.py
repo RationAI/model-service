@@ -27,19 +27,18 @@ class EmpaiaSchedulePayload(EmpaiaJobContext):
 
 
 def allowed(api_url: str, allowed: tuple[str, ...]) -> bool:
-    """Check whether an API URL equals or lies below an allowed prefix.
+    """Check whether an API URL is one of the allowed App Service origins.
 
-    Trailing slashes are ignored, and a prefix matches whole path segments only.
+    Trailing slashes are ignored.
 
     Args:
         api_url: The job's App Service URL.
-        allowed: The allowed prefixes, without trailing slashes.
+        allowed: The allowed origins, without trailing slashes.
 
     Returns:
         True if the URL is allowed.
     """
-    url = api_url.rstrip("/")
-    return any(url == prefix or url.startswith(prefix + "/") for prefix in allowed)
+    return api_url.rstrip("/") in allowed
 
 
 def schedule_payload(values: dict[str, JsonValue]) -> EmpaiaSchedulePayload:

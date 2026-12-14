@@ -51,7 +51,9 @@ cancel ────────────────────────�
   yet, is retried without spending an attempt.
 - When the worker is cancelled at shutdown, a claim still in processing goes back to
   the queue at once, within 5 s, with its attempt kept and the usual backoff. A
-  provider finish stays on its lease, since its mutation may have started.
+  provider finish is cancelled but not released, since its mutation may have
+  started; once its lease expires, recovery fails a publication that had begun
+  writing (`provider_finish_outcome_unknown`).
 - A publication whose failure is final or whose outcome is unknown is not
   retried; the execution fails and the provider gets a failure report. A
   retryable failure with a known outcome is retried, up to

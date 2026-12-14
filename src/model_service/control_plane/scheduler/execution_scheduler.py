@@ -225,7 +225,6 @@ class ExecutionScheduler:
         Returns:
             The execution view and whether this call created it.
         """
-        self._resolve_pipeline(request.pipeline_id, None)
         try:
             provider = self._providers[request.provider]
         except KeyError as error:
@@ -235,6 +234,7 @@ class ExecutionScheduler:
             # The rest of the request's log lines name the execution.
             EXECUTION_ID.set(existing.id)
             return ScheduleResult(self._view(existing), created=False)
+        self._resolve_pipeline(request.pipeline_id, None)
         with _unavailable_as_scheduling(SCHEDULING_UNAVAILABLE):
             now = await self._repository.now()
         deadline_at = now + self._requested_timeout(request.requested_timeout_seconds)
@@ -371,7 +371,10 @@ class ExecutionScheduler:
         """
         with _unavailable_as_scheduling():
             execution = await self._repository.request_cancel(execution_id)
-        self._active_work.cancel(execution_id)
+        # A fresh cancel clears the fencing token. A token on the record means a
+        # repeat cancel found its report in flight, which must finish.
+        if execution.fencing_token is None:
+            self._active_work.cancel(execution_id)
         return self._view(execution)
 
     def _requested_timeout(self, seconds: int | None) -> timedelta:

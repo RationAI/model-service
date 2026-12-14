@@ -7,6 +7,7 @@ the two accept and refuse the same requests.
 from __future__ import annotations
 
 from dataclasses import replace
+from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
 from components import InvalidInvocation
@@ -34,7 +35,8 @@ def prepared_run(
 
     Raises:
         UnknownPipelineError: If no deployed pipeline has this ID.
-        InvalidInvocation: For an invalid parameter, or unknown or missing inputs.
+        InvalidInvocation: For an invalid parameter, unknown or missing inputs,
+            or an `output_path` without the output format's suffix.
     """
     resolved = resolve(pipeline_id, invocation.parameters)
     invocation = replace(invocation, parameters=resolved.pipeline.parameter_values())
@@ -43,15 +45,25 @@ def prepared_run(
 
 
 def _check_invocation(pipeline: Pipeline, invocation: Invocation) -> None:
-    """Refuse inputs the pipeline cannot take.
+    """Refuse inputs and an output path the pipeline cannot take.
 
     Args:
         pipeline: The resolved pipeline.
-        invocation: The run's inputs.
+        invocation: The run's inputs and output path.
 
     Raises:
-        InvalidInvocation: For unknown or missing inputs.
+        InvalidInvocation: For unknown or missing inputs, or an `output_path`
+            whose suffix is not the output format's.
     """
+    extension = f".{pipeline.output.format.extension}"
+    if (
+        invocation.output_path is not None
+        and PurePosixPath(invocation.output_path).suffix != extension
+    ):
+        raise InvalidInvocation(
+            f"output_path must end in {extension}, the suffix of "
+            f"{pipeline.output.format.name} files"
+        )
     inputs = ", ".join(sorted(pipeline.inputs))
     if unknown := sorted(invocation.inputs.keys() - pipeline.inputs.keys()):
         raise InvalidInvocation(

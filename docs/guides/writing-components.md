@@ -96,7 +96,7 @@ class CenterCrop(Transform):
 - **The class docstring** is the component's entry in the reference. Show the YAML that uses it.
 - **Heavy imports** (torch, ONNX Runtime, OpenSlide, pyvips) go inside methods. The control plane imports every component and runs without those libraries; Ruff enforces the list (`banned-module-level-imports` in `.ruff.toml`).
 
-A wrong declaration fails at import. An option needs nothing extra to be bound to a pipeline parameter.
+A wrong name or folder fails at import; the rest of a declaration (option descriptions, value types, `example_options`) is checked by `tests/components/test_conformance.py`, so run it. An option needs nothing extra to be bound to a pipeline parameter.
 
 ## `Transform` or `ItemTransform`
 

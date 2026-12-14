@@ -25,6 +25,7 @@ dependencies = [
 [project.optional-dependencies]
 # The control plane: HTTP, the scheduler's database, model catalog, EMPAIA.
 control-plane = [
+    "aiohttp>=3.9",
     "asgi-correlation-id>=4.3,<5",
     "cryptography>=45.0.0",
     "fastapi>=0.115.0",
@@ -41,6 +42,7 @@ control-plane = [
 ]
 # The pipeline runner on Ray Serve, with the providers' input access.
 pipeline-runner = [
+    "aiohttp>=3.9",
     "fastapi>=0.115.0",
     "httpx>=0.27.0",
     "openslide-bin>=4.0.0,<5",
@@ -50,7 +52,6 @@ pipeline-runner = [
     "pyvips[binary]>=3.0.0,<4",
     "rationai-empaia>=0.1.2",
     "ratiopath>=1.4.0",
-    "rasterio>=1.4",
     "ray[serve]>=2.58.0",
 ]
 # Model replicas on Ray Serve.

@@ -152,11 +152,6 @@ CPU worker groups. Takes dict "root" ($) and "deployment". Renders YAML.
 {{- end }}
 
 {{/*
-The rayStartParams `resources` value of a CPU worker group: perWorker of the
-cpuWorkerResource.name Ray resource, quoted the way KubeRay and Ray's
-autoscaler expect ('"{\"cpu_worker\":100}"').
-*/}}
-{{/*
 The pipeline runner's seats over the whole cluster: runs one replica takes at
 once times its most replicas. The control plane claims no more runs than this,
 so a claimed run never bounces off a full runner and loses its place in the
@@ -170,6 +165,11 @@ queue, so the queue must hold them all.
 {{- $seats -}}
 {{- end -}}
 
+{{/*
+The rayStartParams `resources` value of a CPU worker group: perWorker of the
+cpuWorkerResource.name Ray resource, quoted the way KubeRay and Ray's
+autoscaler expect ('"{\"cpu_worker\":100}"').
+*/}}
 {{- define "model-service.cpuWorkerRayResources" -}}
 {{- $marker := required "cpuWorkerResource is required" .Values.cpuWorkerResource }}
 {{- dict $marker.name $marker.perWorker | toJson | replace "\"" "\\\"" | printf "\"%s\"" | squote }}

@@ -203,7 +203,9 @@ class ExecutionWorker:
 
         Nothing is settled when renewal stops the attempt or the execution was cancelled.
         When the worker is cancelled, a processing claim is released at once; a
-        provider finish stays on its lease, since its mutation may have started.
+        provider finish is not released, since its mutation may have started: its
+        task is cancelled and the lease expires, after which recovery fails an
+        interrupted publication.
 
         Args:
             claim: Leased attempt.
@@ -266,7 +268,7 @@ class ExecutionWorker:
 
         Losing it would rerun finished work, or exhaust its attempts. A retry is
         safe: a settlement that did land, or a lease that was given up meanwhile,
-        makes the claim stale, and a stale claim ends the retries quietly.
+        makes the claim stale, and a stale claim ends the retries with a warning.
 
         Args:
             claim: Leased attempt.
@@ -287,6 +289,13 @@ class ExecutionWorker:
                 )
                 return
             except StaleWorkClaimError:
+                logger.warning(
+                    "settlement refused as stale (already settled, cancelled, lease "
+                    "lost or deadline passed): id=%s kind=%s attempt=%s",
+                    claim.execution_id,
+                    claim.kind,
+                    claim.attempt,
+                )
                 return
             except (
                 TimeoutError,

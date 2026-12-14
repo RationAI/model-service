@@ -110,6 +110,7 @@ class Deployment:
 @pytest.fixture
 def root(tmp_path: Path) -> Path:
     (tmp_path / "slide.mrxs").touch()
+    (tmp_path / "slide.npz").touch()
     return tmp_path
 
 
@@ -186,7 +187,17 @@ async def test_every_attempt_sends_the_document_admitted(root: Path) -> None:
             "invalid_request",
         ),
         # The output would replace the input slide once the run finishes.
-        (SCHEDULE, {"output_path": "slide.mrxs"}, 422, "invalid_request"),
+        (
+            SCHEDULE,
+            {
+                "inputs": {"slide": {"kind": "shared_path", "path": "slide.npz"}},
+                "output_path": "slide.npz",
+            },
+            422,
+            "invalid_request",
+        ),
+        # The score_grid format is an .npz file.
+        (SCHEDULE, {"output_path": "out.h5"}, 422, "invalid_request"),
     ],
 )
 async def test_a_run_the_pipeline_cannot_take_is_not_admitted(

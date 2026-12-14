@@ -102,6 +102,13 @@ def test_a_scalar_option_may_bind_a_parameter(schema: str) -> None:
     assert list(SCHEMAS[schema].iter_errors(document)) == []
 
 
+def test_a_pipeline_without_steps_is_flagged_but_a_patch_may_omit_them() -> None:
+    document = {"output": "heatmap"}
+
+    assert list(SCHEMAS["pipelines.schema.json"].iter_errors(document)) != []
+    assert list(SCHEMAS["pipelines.patch.schema.json"].iter_errors(document)) == []
+
+
 @pytest.mark.parametrize(
     "change",
     [

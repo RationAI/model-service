@@ -27,7 +27,7 @@ Do not start from an empty file. Copy the closest pipeline file in `catalog/pipe
 
 ## Pipeline File
 
-Create a new file in `catalog/pipelines/` (for example `catalog/pipelines/my-heatmap.yaml`). The file name is the pipeline ID: lowercase letters, digits and single hyphens. You write no Python.
+Create a new file in `catalog/pipelines/` (for example `catalog/pipelines/my-heatmap.yaml`). The file name is the pipeline ID: lowercase letters, digits and single hyphens. You write no Python for the file, but the whole suite needs a golden case for it ([Development Setup](development.md#check-your-change)).
 
 `catalog/pipelines/prostate-heatmap.yaml` without its comments and its `providers` block:
 
@@ -86,7 +86,7 @@ A pipeline with only `tiles` sends every grid tile of the slide to the model, gl
 - `roi`: the regions the caller sends as the run input `region_of_interest`.
 - `score_threshold`: cells of a stitched score map at or above `threshold`.
 
-Put them before the `tiles` they should affect. Several combine, and a tile must pass every one. `min_valid_fraction` of `tiles` sets how much of a tile each mask must mark valid; at the default `0.0` any valid pixel is enough. A tile only needs to share some area with one `roi` region. A mask file whose width-to-height ratio differs from the slide's by more than 2% is refused. A run refuses a slide with no level within 1.5x of the `mpp` it reads at, instead of reading another resolution.
+Put them before the `tiles` they should affect. Several combine, and a tile must pass every one. `min_valid_fraction` of `tiles` sets how much of a tile each mask must mark valid; at the default `0.0` any valid pixel is enough. A tile only needs to share some area with one `roi` region. A mask file whose width-to-height ratio differs from the slide's by more than 2% is refused. A run refuses a slide with no level within 1.5x of the `mpp` it reads at, instead of reading another resolution. A level up to 1.5x off is read as it is, without resizing, so tiles can be that far from the model's resolution. A slide whose levels step by 4, such as a 40x Aperio SVS, has no level in range for the catalog models and is refused.
 
 ### `parameters`
 
@@ -126,7 +126,7 @@ uv run -m tools.generate
 uv run pytest tests/catalog
 ```
 
-Without that line, `test_every_catalog_file_fits_the_schema_it_names` fails with a `KeyError`.
+Without that line, `test_every_catalog_file_fits_the_schema_it_names` fails with a hint.
 
 A `tiles` step with `tile_size: 256` in front of `virchow2`, which takes 224 px tiles, fails like this:
 

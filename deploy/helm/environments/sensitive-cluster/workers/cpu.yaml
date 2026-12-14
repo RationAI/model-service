@@ -19,9 +19,11 @@ template:
         resources:
           limits:
             cpu: 8
+            ephemeral-storage: 40Gi
             memory: 16Gi
           requests:
             cpu: 8
+            ephemeral-storage: 8Gi
             memory: 16Gi
         env:
           {{- include "model-service.rayEnv" . | nindent 10 }}

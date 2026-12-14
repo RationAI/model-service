@@ -147,7 +147,8 @@ def write_item(path: Path, item: Items) -> None:
             values=np.asarray(values, dtype=np.float32),
             level=placement.level,
             level_size=placement.level_size,
-            cell_size=1 / placement.scale,
+            # Rounded: 1 / (1 / cell) can miss a whole cell size by an ulp.
+            cell_size=round(1 / placement.scale, 9),
             mpp=placement.level_mpp,
         ),
     )

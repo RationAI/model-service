@@ -8,6 +8,7 @@ uploaded for it, recorded at e91f62d.
 from __future__ import annotations
 
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
@@ -150,6 +151,10 @@ class ContinuousPixelmapTests(unittest.IsolatedAsyncioTestCase):
             score_grid.write(root / "nothing.npz", nothing_scored)
             score_grid.write(root / "two.npz", two_channels)
             score_grid.write(root / "logits.npz", logits)
+            score_grid.write(
+                root / "fractional.npz",
+                replace(grid(np.zeros((1, 4, 6), np.float32)), cell_size=64.5),
+            )
             (root / "unreadable.npz").write_bytes(b"not an npz")
             cases = {
                 "nothing scored": (root / "nothing.npz", score_grid.FORMAT.media_type),
@@ -158,6 +163,10 @@ class ContinuousPixelmapTests(unittest.IsolatedAsyncioTestCase):
                     score_grid.FORMAT.media_type,
                 ),
                 "two channels": (root / "two.npz", score_grid.FORMAT.media_type),
+                "a fractional cell size": (
+                    root / "fractional.npz",
+                    score_grid.FORMAT.media_type,
+                ),
                 "unreadable": (root / "unreadable.npz", score_grid.FORMAT.media_type),
                 "a version it doesn't know": (
                     root / "two.npz",
@@ -262,6 +271,10 @@ def heatmap_file(directory: str, name: str = "heatmap.npz") -> Path:
     return path
 
 
+async def no_guard() -> None:
+    pass
+
+
 class FinishTests(unittest.IsolatedAsyncioTestCase):
     def provider(self, gateway: Any) -> EmpaiaProviderAdapter:
         gateway.set_before_mutation = lambda _callback: None
@@ -285,6 +298,7 @@ class FinishTests(unittest.IsolatedAsyncioTestCase):
                     },
                     "heatmap",
                 ),
+                before_mutation=no_guard,
             )
 
         assert not raised.exception.retryable
@@ -308,6 +322,7 @@ class FinishTests(unittest.IsolatedAsyncioTestCase):
                         },
                         "heatmap",
                     ),
+                    before_mutation=no_guard,
                 )
 
         assert not raised.exception.retryable

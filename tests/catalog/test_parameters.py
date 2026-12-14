@@ -239,8 +239,29 @@ def test_an_enumeration_option_binds_and_its_default_is_checked(root: Path) -> N
     loaded = pipeline(root, MODE)
     assert loaded.steps[0].options.mode == "a"  # type: ignore[attr-defined]
     assert errors(root, MODE.replace("{default: a}", "{default: maybe}"))[0].startswith(
-        f"{FILE}:steps[0].mode: `maybe` is invalid"
+        f"{FILE}:parameters.choice.default: `maybe` is invalid"
     )
+
+
+def test_a_default_an_environment_patch_sets_is_reported_in_the_patch(
+    root: Path,
+) -> None:
+    write(root, "pipelines/a1.yaml", STRIDE)
+    write(
+        root.parent,
+        "environments/test-env/pipelines/a1.yaml",
+        "parameters: {stride: {default: 2}}\n",
+    )
+
+    with pytest.raises(CatalogInvalid) as raised:
+        load_catalog(root, root.parent / "environments" / "test-env", registry=REGISTRY)
+
+    (error,) = [str(e) for e in raised.value.errors]
+    assert error.startswith(
+        "environments/test-env/pipelines/a1.yaml:parameters.stride.default: "
+        "`2` is invalid"
+    )
+    assert error.endswith("Hint: change the default")
 
 
 def test_the_default_is_kept_beside_the_effective_value(root: Path) -> None:
@@ -285,7 +306,7 @@ def test_the_parameters_schema_describes_the_parameters_a_run_may_send(
         ),
         pytest.param(
             STRIDE.replace("{default: 0.5}", "{default: 2}"),
-            [f"{FILE}:steps[0].stride_fraction: `2` is invalid"],
+            [f"{FILE}:parameters.stride.default: `2` is invalid"],
             id="a default that fails the bound option",
         ),
         pytest.param(

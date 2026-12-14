@@ -23,6 +23,7 @@ MPP = (0.25, 0.25)
 LEVEL_1_WHOLE = Placement(1, 0, 0, 1600, 1200, 1.9, (1600, 1200), MPP)
 LEVEL_3_WHOLE = Placement(3, 0, 0, 190, 142, 16.0, (190, 142), MPP)
 LEVEL_4_WHOLE = Placement(4, 0, 0, 95, 71, 32.0, (95, 71), MPP)
+CELLS_49 = Placement(0, 0, 0, 4802, 4802, 1.0, (4802, 4802), MPP)
 
 
 def tile(x: int, y: int, size: int = 200) -> Placement:
@@ -83,29 +84,32 @@ RASTER_CASES = {
     "one column, at its share": ((120, 160), ALL, slice(49, 50), LEVEL_1_WHOLE, tile(300, 300), 0.05, False),
     "one column, elsewhere": ((120, 160), ALL, slice(49, 50), LEVEL_1_WHOLE, tile(0, 0), 0.0, False),
     # 121 x 161 over 1200 x 1600 is 0.100625 columns per pixel. The tile at
-    # x=317, 200 wide, starts at column int(31.9) = 31 and is int(20.125) = 20
-    # columns wide: columns 31:51. Truncating the far edge would give 31:52,
-    # rounding the origin 32:52.
+    # x=317, 200 wide, spans columns 31.9 to 52.025: floor and ceil give
+    # columns 31:53.
     **{
-        f"truncated window, column {c}": ((121, 161), slice(30, 50), slice(c, c + 1), LEVEL_1_WHOLE, tile(317, 300), 0.0, passes)
-        for c, passes in [(30, False), (31, True), (50, True), (51, False)]
+        f"fractional scale, column {c}": ((121, 161), slice(30, 50), slice(c, c + 1), LEVEL_1_WHOLE, tile(317, 300), 0.0, passes)
+        for c, passes in [(30, False), (31, True), (52, True), (53, False)]
+    },
+    # 49 px cells over 98 x 98 columns: the tile at x=49 is exactly column 1,
+    # so the neighbours (columns 0 and 2) must not pass.
+    **{
+        f"aligned 49 px cell, column {c}": ((98, 98), slice(0, 1), slice(c, c + 1), CELLS_49, replace(CELLS_49, x=49, y=0, width=49, height=49), 0.0, passes)
+        for c, passes in [(0, False), (1, True), (2, False)]
     },
     # 0.1 columns per pixel: the tile at x=-5 starts at column floor(-0.5) = -1
-    # and is 20 columns wide, so it reads columns 0:19. Truncating the origin
-    # to 0 would read 0:20.
-    "origin left of the raster, last column in": ((120, 160), ALL, slice(18, 19), LEVEL_1_WHOLE, tile(-5, 300), 0.0, True),
-    "origin left of the raster, next column out": ((120, 160), ALL, slice(19, 20), LEVEL_1_WHOLE, tile(-5, 300), 0.0, False),
-    # 0.01 columns per pixel: a 50 px tile is int(0.5) = 0 columns wide.
-    "window smaller than a raster pixel": ((12, 16), ALL, ALL, LEVEL_1_WHOLE, tile(300, 300, 50), 0.0, False),
+    # and ends at 19.5, so it reads columns 0:20.
+    "origin left of the raster, last column in": ((120, 160), ALL, slice(19, 20), LEVEL_1_WHOLE, tile(-5, 300), 0.0, True),
+    "origin left of the raster, next column out": ((120, 160), ALL, slice(20, 21), LEVEL_1_WHOLE, tile(-5, 300), 0.0, False),
+    # 0.01 columns per pixel: a 50 px tile is half a column, which it still reads.
+    "window smaller than a raster pixel": ((12, 16), ALL, ALL, LEVEL_1_WHOLE, tile(300, 300, 50), 0.0, True),
     "window inside the raster": ((120, 160), ALL, ALL, LEVEL_1_WHOLE, tile(1500, 1100), 0.0, True),
     "window past the raster": ((120, 160), ALL, ALL, LEVEL_1_WHOLE, tile(1700, 1100), 0.0, False),
     "window before the raster": ((120, 160), ALL, ALL, LEVEL_1_WHOLE, tile(-300, 0), 0.0, False),
     # Level 3 at half scale is 32 level-0 pixels a column. The tile at level 1
-    # (300, 300), 200 wide, starts at level-0 570: column 17, and is
-    # int(200 * 95 / 1600) = 11 columns wide: columns 17:28.
+    # (300, 300), 200 wide, spans columns 17.8 to 29.7: columns 17:30.
     **{
         f"raster on another level, column {c}": ((71, 95), ALL, slice(c, c + 1), LEVEL_3_WHOLE, tile(300, 300), 0.0, passes)
-        for c, passes in [(16, False), (17, True), (27, True), (28, False)]
+        for c, passes in [(16, False), (17, True), (29, True), (30, False)]
     },
     # Level 1 pixels 400..800 across, 10 px per raster pixel: the tile at x=500
     # starts 100 px in, at column 10, and is 20 columns wide.
@@ -113,12 +117,11 @@ RASTER_CASES = {
     "raster over part of the slide, on": ((40, 40), ALL, slice(30, 31), LEVEL_1_PART, tile(520, 500), 0.0, True),
     # Level 4 is 95 x 71 and level 1 is 1600 x 1200: along y a raster pixel is
     # 1200 / 71 = 16.9 level-1 pixels, not the 32 / 1.9 = 16.84 the
-    # downsamples give. At y = 590 the window starts at row
-    # int(590 * 71 / 1200) = 34 and is int(200 * 71 / 1200) = 11 rows tall:
-    # rows 34..45. By the downsample ratio it would start at 35.
+    # downsamples give. At y = 590 the window spans rows 34.9 to 46.7:
+    # rows 34..46. By the downsample ratio it would start at 35.
     **{
         f"real level sizes, row {r}": ((71, 95), slice(r, r + 1), ALL, LEVEL_4_WHOLE, tile(0, 590), 0.0, passes)
-        for r, passes in [(33, False), (34, True), (44, True), (45, False)]
+        for r, passes in [(33, False), (34, True), (46, True), (47, False)]
     },
 }
 # fmt: on

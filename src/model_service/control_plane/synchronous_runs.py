@@ -54,8 +54,8 @@ class SynchronousPipelineService:
         Raises:
             UnknownPipelineError: If no deployed pipeline has this ID.
             InvalidInvocation: For an invalid parameter, unknown or missing
-                inputs, a deadline that has passed, or `output_path` for a
-                pipeline with several outputs.
+                inputs, an `output_path` without the output format's suffix,
+                or a deadline that has passed.
             ConfirmedRejectionError: If the runner refused for lack of capacity.
             RunFailure: If the run failed, e.g. `model_contract_mismatch`.
             UnknownOutcomeError: If it is unknown whether the run happened.

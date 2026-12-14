@@ -281,7 +281,7 @@ def pipeline_schema(
         __doc__=PIPELINE_SUMMARY,
         steps=(
             list[step],  # type: ignore[valid-type]
-            Field(None, description=info["steps"].description),
+            Field(description=info["steps"].description),
         ),
         providers=(
             providers_schema(registry, sections),

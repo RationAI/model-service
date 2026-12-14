@@ -14,7 +14,7 @@ from fastapi.responses import JSONResponse
 
 from components import InvalidInvocation
 from model_service.contracts.failures import FailureCode, RunFailure, failure_status
-from model_service.http.errors import ApiErrorCode, http_error
+from model_service.http.errors import ApiErrorCode, error_envelope, http_error
 from model_service.pipeline_runner.models import ModelNotReady
 
 
@@ -78,11 +78,7 @@ async def invalid_request(
     """
     return JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-        content={
-            "detail": {
-                "code": FailureCode.INVALID_REQUEST,
-                "message": "pipeline run request is invalid",
-                "retryable": False,
-            }
-        },
+        content=error_envelope(
+            FailureCode.INVALID_REQUEST, "pipeline run request is invalid"
+        ),
     )

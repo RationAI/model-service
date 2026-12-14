@@ -61,12 +61,12 @@ def test_softmax_turns_each_rows_logits_into_probabilities() -> None:
     np.testing.assert_allclose(out, expected, rtol=1e-6)
 
 
-def test_softmax_spans_every_value_of_a_row() -> None:
-    logits = np.zeros((1, 4, 1, 1), dtype=np.float32)
+def test_softmax_normalises_over_channels_at_every_position() -> None:
+    logits = np.zeros((1, 2, 4, 4), dtype=np.float32)
 
     out = run_component(Softmax, logits)
 
-    np.testing.assert_allclose(out, np.full((1, 4, 1, 1), 0.25))
+    np.testing.assert_allclose(out, np.full((1, 2, 4, 4), 0.5))
 
 
 def test_class_scores_give_each_classifier_output_a_cell() -> None:

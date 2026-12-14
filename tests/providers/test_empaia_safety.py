@@ -60,21 +60,27 @@ def heatmap_success(artifact: Path) -> ProviderSuccess:
     )
 
 
+async def no_guard() -> None:
+    pass
+
+
 class ProviderSafetyTests(unittest.IsolatedAsyncioTestCase):
     async def test_unlisted_appservice_never_receives_the_credential(self) -> None:
         provider = EmpaiaProviderAdapter(
             unused_gateway_factory,  # type: ignore[arg-type]
-            allowed_api_urls=("https://empaia.example/app-api",),
+            allowed_api_urls=("https://empaia.example",),
             registry=REGISTRY,
         )
         for api_url in (
             "https://attacker.example",
-            "https://empaia.example/app-api-evil",
-            "https://empaia.example",
+            "https://empaia.example.evil",
+            "https://empaia.example/app-api",
         ):
             with (
                 self.subTest(api_url=api_url),
-                self.assertRaises(InvalidScheduleRequestError),
+                self.assertRaisesRegex(
+                    InvalidScheduleRequestError, "not an allowed App Service origin"
+                ),
             ):
                 await provider.prepare(
                     PipelineScheduleRequest(
@@ -140,8 +146,7 @@ class ProviderSafetyTests(unittest.IsolatedAsyncioTestCase):
             )
 
             await provider.finish(
-                JOB,
-                heatmap_success(artifact),
+                JOB, heatmap_success(artifact), before_mutation=no_guard
             )
 
             gateway.finalize.assert_awaited_once()
@@ -168,7 +173,9 @@ class ProviderSafetyTests(unittest.IsolatedAsyncioTestCase):
 
             with self.assertRaises(ProviderFinishFailureError):
                 await provider.finish(
-                    JOB, ProviderFailure(ExecutionError("model_failed", "it failed"))
+                    JOB,
+                    ProviderFailure(ExecutionError("model_failed", "it failed")),
+                    before_mutation=no_guard,
                 )
 
             self.assertFalse(job.exists())
@@ -193,8 +200,7 @@ class ProviderSafetyTests(unittest.IsolatedAsyncioTestCase):
             try:
                 with self.assertLogs("model_service", "WARNING"):
                     await provider.finish(
-                        JOB,
-                        heatmap_success(artifact),
+                        JOB, heatmap_success(artifact), before_mutation=no_guard
                     )
             finally:
                 artifact.parent.chmod(0o755)
@@ -222,8 +228,7 @@ class ProviderSafetyTests(unittest.IsolatedAsyncioTestCase):
 
             with self.assertRaises(ProviderFinishFailureError):
                 await provider.finish(
-                    JOB,
-                    heatmap_success(artifact),
+                    JOB, heatmap_success(artifact), before_mutation=no_guard
                 )
 
             self.assertTrue(artifact.exists())

@@ -268,9 +268,9 @@ def test_a_mask_input_then_a_thresholded_segmentation_limit_the_second_models_ti
     # Columns are 32 level-0 pixels wide, so a tile at x spans columns x / 32
     # .. + 4, which reach the block's columns 20..50 for x from 640 to 1408.
     # Rows are 2280 / 71 = 32.11 pixels tall: a tile at y spans rows
-    # int(y / 32.11) .. + 3, which reach the block's rows 10..30 for y from 384
-    # to 896 (the tile at 256 ends at row 9).
-    wanted = [(x, y) for y in range(384, 960, 128) for x in (640, 896, 1152, 1408)]
+    # y / 32.11 to (y + 128) / 32.11, which touch the block's rows 10..29 for
+    # y from 256 (it reaches row 11.96) to 896.
+    wanted = [(x, y) for y in range(256, 960, 128) for x in (640, 896, 1152, 1408)]
     assert [tuple(c) for c in table.coordinates] == wanted
     np.testing.assert_array_equal(
         table.features, np.array(wanted, np.float32)[:, np.newaxis]

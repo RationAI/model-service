@@ -98,7 +98,7 @@ Before each attempt the control plane asks the pipeline runner whether it is rea
 
 This repeats until a replica answers or the deadline passes. Each round is logged as `execution requeued` with the reason.
 
-A control plane that shuts down gracefully puts its processing runs back in the queue the same way, within five seconds, so a rolling update does not wait out `controlPlane.leaseSeconds`; the attempt is not counted. A pod that dies, and any provider finish it held, waits for the lease to expire.
+A control plane that shuts down gracefully puts its processing runs back in the queue the same way, within five seconds, so a rolling update does not wait out `controlPlane.leaseSeconds`; the attempt is not counted. A provider finish it held is cancelled but not released, since its write may have started; it waits for the lease to expire, and recovery then fails a publication that had begun writing. A pod that dies waits for the lease the same way.
 
 Keep `controlPlane.maximumBackoffSeconds` at most half of every deployment's `downscale_delay_s`, or a replica that came up for the run can be removed as idle before the run returns.
 

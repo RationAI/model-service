@@ -83,7 +83,9 @@ def open_scan(path: Path, name: str) -> Iterator[OpenSlide]:
         yield slide
 
 
-# What `closest_level` gives at worst on a pyramid that halves each level.
+# The most a level may be off the resolution asked for: what a pyramid that
+# halves each level gives at worst. A pyramid that steps by 4 may have no
+# level in range.
 MAX_LEVEL_MISMATCH = 1.5
 
 

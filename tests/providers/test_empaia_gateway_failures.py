@@ -19,6 +19,10 @@ from model_service.providers.empaia.app_service.http import (
 SCORE = primitive_body("score", "job-1", PrimitiveType.FLOAT, 0.75)
 
 
+async def no_guard() -> None:
+    pass
+
+
 class SdkGatewayContractTests(unittest.IsolatedAsyncioTestCase):
     async def test_an_unusable_acknowledgment_of_an_output_is_outcome_unknown(
         self,
@@ -45,6 +49,7 @@ class SdkGatewayContractTests(unittest.IsolatedAsyncioTestCase):
                     gateway = HttpEmpaiaGateway(
                         str(server.make_url("/")), "job", "token"
                     )
+                    gateway.set_before_mutation(no_guard)
                     self.addAsyncCleanup(gateway.close)
                     with self.assertRaises(EmpaiaGatewayError) as raised:
                         await gateway.post_output("score", SCORE)
@@ -74,6 +79,7 @@ class SdkGatewayContractTests(unittest.IsolatedAsyncioTestCase):
                     gateway = HttpEmpaiaGateway(
                         str(server.make_url("/")), "job", "token"
                     )
+                    gateway.set_before_mutation(no_guard)
                     self.addAsyncCleanup(gateway.close)
                     for operation, mutation in (
                         (gateway.get_configuration, False),
@@ -114,6 +120,7 @@ class SdkGatewayContractTests(unittest.IsolatedAsyncioTestCase):
         app.router.add_route("*", "/{path:.*}", throttle)
         async with TestServer(app) as server:
             gateway = HttpEmpaiaGateway(str(server.make_url("/")), "job", "token")
+            gateway.set_before_mutation(no_guard)
             self.addAsyncCleanup(gateway.close)
             with self.assertRaises(EmpaiaGatewayError) as raised:
                 await gateway.publish_pixelmap("heatmap", "slide", tiles)

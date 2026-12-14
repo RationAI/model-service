@@ -158,11 +158,11 @@ controlPlane:
       cpu: 1
       memory: 512Mi
 
-# EMPAIA is on when apiUrls lists an AppService. Empty (the default) refuses
+# EMPAIA is on when apiUrls lists an App Service origin. Empty (the default) refuses
 # every EMPAIA job and leaves out all EMPAIA env, volumes, DNS settings and
 # marketplace registration; the rest of this block is then ignored.
 empaia:
-  # AppService URLs that may receive EMPAIA job credentials.
+  # App Service origins (no path) that may receive EMPAIA job credentials.
   apiUrls: []
   workspaceRoot: /mnt/model-service-executions
   # Shared by the control plane and the pipeline runner: the runner writes job outputs

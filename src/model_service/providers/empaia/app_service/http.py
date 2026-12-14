@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from urllib.parse import urlsplit
 
 from aiohttp import ClientError, ClientResponseError, ContentTypeError
 from rationai.empaia import Client
@@ -39,6 +40,11 @@ if TYPE_CHECKING:
     from model_service.providers.empaia.settings import EmpaiaSettings
 
 
+async def _read_only() -> None:
+    """Refuse a write on a gateway no one installed a mutation guard on."""
+    raise RuntimeError("gateway opened read-only")
+
+
 class HttpEmpaiaGateway(EmpaiaGateway):
     """Access one EMPAIA job through the SDK client."""
 
@@ -62,18 +68,24 @@ class HttpEmpaiaGateway(EmpaiaGateway):
                 direct access.
 
         Raises:
-            EmpaiaGatewayError: If `api_url`, `job_id` or `credential` is empty; not
-                retryable.
+            EmpaiaGatewayError: If `api_url`, `job_id` or `credential` is empty, or
+                `api_url` has a path; not retryable.
         """
         if not api_url or not job_id or not credential:
             raise EmpaiaGatewayError(
                 "EMPAIA connection settings are incomplete",
                 retryable=False,
             )
+        # The SDK requests absolute paths, which would drop any path of the URL.
+        if urlsplit(api_url).path.strip("/"):
+            raise EmpaiaGatewayError(
+                "EMPAIA api_url must be an origin without a path",
+                retryable=False,
+            )
         self._job_id = job_id
         self._slide_root = slide_root
         self._client = Client(api_url, job_id, credential, timeout=timeout)
-        self._before_mutation: MutationGuard | None = None
+        self._before_mutation: MutationGuard = _read_only
 
     @property
     def job_id(self) -> str:
@@ -262,8 +274,7 @@ class HttpEmpaiaGateway(EmpaiaGateway):
         Raises:
             EmpaiaGatewayError: As `_call` classifies a failed request as a mutation.
         """
-        if self._before_mutation is not None:
-            await self._before_mutation()
+        await self._before_mutation()
         return await self._call(write(), mutation=True)
 
     async def _call[T](self, operation: Awaitable[T], *, mutation: bool = False) -> T:

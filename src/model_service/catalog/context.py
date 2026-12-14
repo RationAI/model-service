@@ -46,6 +46,16 @@ class OptionBinder(Protocol):
             The options, or None after recording what's wrong.
         """
 
+    def origin(self, path: YamlPath) -> YamlPath:
+        """Where a value found at `path` was written, if elsewhere.
+
+        Args:
+            path: A path in the resolved document.
+
+        Returns:
+            The path of the declaration the value came from, else `path`.
+        """
+
 
 class ResolveContext:
     """Resolves the parts of one document and collects its errors.
@@ -131,6 +141,8 @@ class ResolveContext:
             fits: What would fit instead.
             hint: How to fix it.
         """
+        if self.binder is not None and (origin := self.binder.origin(path)) != path:
+            path, hint = origin, "change the default"
         self.errors.append(
             CatalogError(self.file_of(path), render_path(path), what, fits, hint)
         )
@@ -330,6 +342,14 @@ class ResolveContext:
             )
             return
         name = value if isinstance(value, str) else "<name>"
+        if path and isinstance(path[-1], int):
+            self.error(
+                path,
+                f"`{value}` is not a mapping",
+                f"`- {{use: <name>, <option>: <value>, …}}` as an entry of `{slot.key}:`",
+                f"write `{{use: {name}}}`",
+            )
+            return
         self.error(
             path,
             f"`{value}` is not a mapping",

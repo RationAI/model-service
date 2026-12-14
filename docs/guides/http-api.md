@@ -29,7 +29,7 @@ kubectl port-forward -n <namespace> svc/<release>-control-plane 8080:8080
 export API=http://localhost:8080
 ```
 
-**Authentication is off by default.** Every request is accepted, so the network is the only guard. `src/model_service/http/auth.py` has two hooks for a deployment that needs more: an `Authenticator` that refuses with `401` `unauthenticated`, and an `Authorizer` that refuses with `403` `forbidden`. Each route is tagged with one action (`read_catalog`, `run`, `schedule`, `read_execution`, `cancel_execution`) the authorizer decides on. No chart value turns them on: enforcing them is a code change that passes an `Access` with your `Authenticator` and `Authorizer` to `create_app` in `build_control_plane` (`src/model_service/control_plane/app_factory.py`).
+**Authentication is off by default.** Every request is accepted, so the network is the only guard. `src/model_service/http/auth.py` has two hooks for a deployment that needs more: an `Authenticator` that refuses with `401` `unauthenticated`, and an `Authorizer` that refuses with `403` `forbidden`. Each route is tagged with one action (`read_catalog`, `run`, `schedule`, `read_execution`, `cancel_execution`) the authorizer decides on. No chart value turns them on: enforcing them is a code change that passes an `Access` with your `Authenticator` and `Authorizer` to `create_app` in `build_control_plane` (`src/model_service/control_plane/app_factory.py`). They guard the routes on this page. The `/v1/empaia/*` routes are for the EMPAIA Job Execution Service, which sends no credentials: keep them on the internal network, out of reach of callers.
 
 Every response carries an `X-Request-ID` header, the one you sent or a new one. It is in each of the request's log lines.
 
@@ -94,7 +94,7 @@ curl -X POST "$API/v1/pipelines/prostate-heatmap/schedule" \
 | `inputs` | yes | One entry per input the pipeline reads: `{"kind": "shared_path", "path": <relative path>}`. Every required input, and no other name. |
 | `input_access` | yes | Always `{"kind": "shared_storage", "state": {"root": <directory>}}`. |
 | `parameters` | no | Parameters that differ from the defaults, see [Step 5](#step-5-change-a-parameter). |
-| `output_path` | no | Where the output file goes, relative to the root. Left out, it is `<output name>.<format suffix>` at the root, for example `heatmap.npz`. |
+| `output_path` | no | Where the output file goes, relative to the root. It must end in the output format's suffix (`.npz` for a `score_grid`, `.h5` for an `embedding_table`), or the request is refused with `422`. Left out, it is `<output name>-<execution id>.<suffix>` at the root, for example `heatmap-3f2a....npz`; a synchronous run has no execution id, so a random one stands in. |
 | `requested_timeout_seconds` | no | A positive integer. The deadline is admission time plus this, six hours by default. A longer value is cut to 24 hours. |
 
 Any other key is refused. Rules for the paths:
@@ -215,7 +215,7 @@ import numpy as np
 
 grid = np.load("/mnt/data/out/a-heatmap.npz")
 scores = grid["values"]   # float32, (channels, rows, columns), 0..1
-scored = grid["scored"]   # bool, (rows, columns): False where no tile was analysed
+scored = ~np.isnan(scores[0])   # bool, (rows, columns): False where no tile was analysed
 print(scores.shape, float(scores[0][scored].mean()))
 ```
 
@@ -272,7 +272,7 @@ The `date` call is GNU `date`.
 
 ## Errors
 
-Every error of the `/v1` routes has one shape:
+Every error the `/v1` routes raise has one shape; an unknown route or a wrong method answers FastAPI's default `{"detail": "Not Found"}` or `{"detail": "Method Not Allowed"}`, and an unexpected failure answers a plain `500` without this envelope:
 
 ```json
 {

@@ -13,8 +13,8 @@ class Softmax(Transform):
     """Turns each item's logits into probabilities that sum to 1.
 
     `post: [{use: softmax}]` for a classifier exported without its softmax,
-    e.g. a linear classifier over embeddings. The softmax spans every value of an
-    item, so a `(channels, 1, 1)` score map works as well as `(channels,)`.
+    e.g. a linear classifier over embeddings. The softmax runs over the channel
+    axis, so `(channels,)` and a `(channels, height, width)` score map both work.
     """
 
     name = "softmax"
@@ -25,12 +25,10 @@ class Softmax(Transform):
         """Replace each item's logits with its probabilities.
 
         Args:
-            values: Logits of any shape per item.
+            values: Logits per item, channels first.
 
         Returns:
             Probabilities, in the same shape.
         """
-        flat = values.reshape(len(values), -1)
-        exp = np.exp(flat - flat.max(axis=1, keepdims=True))
-        probabilities = exp / exp.sum(axis=1, keepdims=True)
-        return probabilities.reshape(values.shape)
+        exp = np.exp(values - values.max(axis=1, keepdims=True))
+        return exp / exp.sum(axis=1, keepdims=True)

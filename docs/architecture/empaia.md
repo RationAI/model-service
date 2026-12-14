@@ -33,6 +33,8 @@ One pipeline becomes one app. Its description, the EAD, is generated from the bl
 
 **Image.** Instead of a container image the app names `http::<target>/pipelines/<pipeline id>`, where `<target>` is this deployment's name among JES's HTTP targets (`empaia.marketplace.jesTarget`). The target's URL in JES (its `JES_HTTP_TARGETS` setting) must be `http://<release>-control-plane.<namespace>.svc.cluster.local:8080/v1/empaia`. That entry is part of the EMPAIA installation, not of this chart.
 
+**Installation requirements.** The EMPAIA installation needs an App Service with RationAI's direct-access route (see [Slides](#slides)) and a JES with HTTP targets. Writing pixelmap tiles straight into pixelmapd's store (`empaia.pixelmapDirectWrite`) is optional.
+
 ## Registration
 
 With a marketplace configured (`empaia.marketplace.url`), the control plane registers the apps itself, in the background. One pass does three things:
@@ -81,7 +83,7 @@ JES posts three fields:
 
 Before anything is stored, the adapter:
 
-1. refuses an `app_api` that is not equal to, or below, a URL listed in `empaia.apiUrls`;
+1. refuses an `app_api` that is not an origin (no path) listed in `empaia.apiUrls`;
 2. refuses a pipeline that is not deployed or has no `providers.empaia`.
 
 A parameter value the pipeline does not accept refuses the job with 422.
@@ -98,7 +100,7 @@ The scheduler claims high-priority executions first. An optional input is taken 
 A job's value of a pipeline parameter is, later entries winning:
 
 1. the pipeline's `default`;
-2. the app's configuration in the installation (global and customer sections), for keys that are parameters of the pipeline;
+2. the app's configuration in the installation (global and customer sections), for keys that are parameters of the pipeline. The app's description declares no such keys, so this applies only where the installation accepts undeclared ones;
 3. in standalone mode, the value the user entered, for the parameters listed under `modes.standalone.parameters`.
 
 Other configuration keys are ignored and logged.
@@ -109,11 +111,11 @@ Shapes are in level-0 pixels of the slide.
 
 ### Slides
 
-Model Service does not download slides. The `wsi` converter links the slide service's file into the workspace, so the deployment mounts the installation's slide volume read-only at the path the slide service uses (`empaia.slideVolume`), in the control plane and in the workers.
+Model Service does not download slides. The `wsi` converter links the slide service's file into the workspace. It finds the file through the route `GET /v3/rationai/{job}/slides/{key}/direct-access`, which RationAI's extension of the App Service adds; on an App Service without it every job fails. The converter links the file instead of copying it, so the deployment mounts the installation's slide volume read-only at the path the slide service uses (`empaia.slideVolume`), in the control plane and in the workers.
 
 These are refused:
 
-- a slide for which the slide service gives no path;
+- a slide for which the slide service gives no path, or whose App Service has no direct-access route;
 - a path that, with links resolved, lies outside the slide volume's mount path;
 - a MIRAX slide whose data directory is a symbolic link.
 
@@ -133,7 +135,9 @@ Other value types have no publisher, so a pipeline whose output is an embedding 
 
 **A run that fails** is retried like any execution. When it fails for good or is cancelled, the control plane removes the job's workspace and reports the failure to the App Service.
 
-**A publication that fails** is retried only when the App Service answered 429; otherwise the execution fails with `empaia_finish_failed` or `provider_finish_outcome_unknown`, see [Troubleshooting](../guides/troubleshooting.md#empaia-jobs).
+**A publication that fails** is retried while nothing may have been written: a refused 429, or a failed read before the first write. Once a write may have landed, the execution fails with `empaia_finish_failed` or `provider_finish_outcome_unknown`, see [Troubleshooting](../guides/troubleshooting.md#empaia-jobs).
+
+A resent write can misreport one that already landed, so a failure after the first write is never retried.
 
 **Deadlines.** The execution's deadline never lies beyond the job token's expiry, since reporting a failure needs the token.
 

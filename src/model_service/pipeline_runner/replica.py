@@ -33,6 +33,7 @@ import asyncio
 import logging
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
+from uuid import uuid4
 
 from components import InvalidInvocation
 from model_service.catalog.pipelines import ResolvedPipelineInvalid, load_resolved
@@ -166,7 +167,9 @@ class PipelineReplica:
         access = await factory.create(invocation, request.execution_context)
         try:
             inputs = {name: access.input_path(name) for name in invocation.inputs}
-            destination = _destination(pipeline, invocation, access)
+            destination = _destination(
+                pipeline, invocation, access, request.execution_context.execution_id
+            )
             async with reporting_progress(
                 access.report_progress, interval_seconds=self._progress_interval_seconds
             ) as report_progress:
@@ -211,18 +214,12 @@ class PipelineReplica:
             handle = self._models(model_id, digest)
             async with wait:
                 running = await handle.describe()
-        except TimeoutError as error:
-            if not wait.expired():
-                raise RunFailure(
-                    code=FailureCode.MODEL_FAILED,
-                    safe_message=f"model {model_id!r} could not be reached",
-                    retryable=True,
-                ) from error
-            logger.warning("model %s has no replica ready; requeueing", model_id)
-            raise ModelNotReady(model_id) from error
         except ModelNotReady:
             raise
         except Exception as error:
+            if isinstance(error, TimeoutError) and wait.expired():
+                logger.warning("model %s has no replica ready; requeueing", model_id)
+                raise ModelNotReady(model_id) from error
             raise RunFailure(
                 code=FailureCode.MODEL_FAILED,
                 safe_message=f"model {model_id!r} could not be reached",
@@ -281,19 +278,25 @@ def _check_inputs(pipeline: Pipeline, names: Collection[str]) -> None:
 
 
 def _destination(
-    pipeline: Pipeline, invocation: Invocation, access: InputAccess
+    pipeline: Pipeline,
+    invocation: Invocation,
+    access: InputAccess,
+    execution_id: str | None,
 ) -> Path:
-    """Where the output goes: `output_path`, else `<output>.<format extension>` at the root.
+    """Where the output goes: `output_path`, else `<output>-<id>.<extension>` at the root.
 
     Args:
         pipeline: The pipeline.
         invocation: The run's invocation.
         access: The run's input access, which resolves the path.
+        execution_id: The execution's ID; a synchronous run has none, so a
+            random one names the file.
 
     Returns:
         The local path to write.
     """
     output = pipeline.output
     return access.output_path(
-        invocation.output_path or f"{output.name}.{output.format.extension}"
+        invocation.output_path
+        or f"{output.name}-{execution_id or uuid4().hex}.{output.format.extension}"
     )

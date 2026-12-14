@@ -46,6 +46,10 @@ def replying(make: Callable[[], web.Response]) -> Handler:
     return handle
 
 
+async def no_guard() -> None:
+    pass
+
+
 class HttpEmpaiaGatewayTests(unittest.IsolatedAsyncioTestCase):
     """Exercise AppService HTTP shapes, input materialization, and uncertain publication outcomes."""
 
@@ -99,6 +103,7 @@ class HttpEmpaiaGatewayTests(unittest.IsolatedAsyncioTestCase):
                     "job-1",
                     "credential",
                 )
+                gateway.set_before_mutation(no_guard)
                 try:
                     with self.assertRaises(EmpaiaGatewayError) as raised:
                         await RECTANGLE.materialize(
@@ -108,6 +113,11 @@ class HttpEmpaiaGatewayTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(list(Path(directory).iterdir()), [])
                 finally:
                     await gateway.close()
+
+    def test_an_api_url_with_a_path_is_refused(self) -> None:
+        with self.assertRaises(EmpaiaGatewayError) as raised:
+            HttpEmpaiaGateway("http://127.0.0.1:9/app-api", "job-1", "credential")
+        self.assertFalse(raised.exception.retryable)
 
     async def slide_error(
         self, handle: Handler, slide_root: Path | None = None
@@ -119,6 +129,7 @@ class HttpEmpaiaGatewayTests(unittest.IsolatedAsyncioTestCase):
             "credential",
             slide_root=slide_root,
         )
+        gateway.set_before_mutation(no_guard)
         try:
             with (
                 TemporaryDirectory() as directory,
@@ -202,6 +213,7 @@ class HttpEmpaiaGatewayTests(unittest.IsolatedAsyncioTestCase):
             "job-1",
             "credential",
         )
+        gateway.set_before_mutation(no_guard)
         try:
             with self.assertRaises(EmpaiaGatewayError):
                 await gateway.get_configuration()
@@ -216,6 +228,7 @@ class HttpEmpaiaGatewayTests(unittest.IsolatedAsyncioTestCase):
             "job-1",
             "credential",
         )
+        gateway.set_before_mutation(no_guard)
         try:
             self.assertEqual(await gateway.get_mode(), JobMode.PREPROCESSING)
             for _ in range(2):
@@ -262,6 +275,26 @@ class HttpEmpaiaGatewayTests(unittest.IsolatedAsyncioTestCase):
         finally:
             await gateway.close()
 
+    async def test_a_gateway_without_a_guard_refuses_writes_and_sends_nothing(
+        self,
+    ) -> None:
+        """Verify a gateway no guard was installed on refuses a write before any request."""
+        requests: list[str] = []
+
+        async def handle(request: web.Request) -> web.Response:
+            requests.append(request.path)
+            return web.Response(status=200)
+
+        gateway = HttpEmpaiaGateway(
+            await self.appservice(handle), "job-1", "credential"
+        )
+        try:
+            with self.assertRaisesRegex(RuntimeError, "read-only"):
+                await gateway.finalize()
+            self.assertEqual(requests, [])
+        finally:
+            await gateway.close()
+
     async def test_configuration_is_flattened_and_direct_input_is_linked(self) -> None:
         """Verify configuration is flattened and direct input is linked."""
         with TemporaryDirectory() as directory:
@@ -293,6 +326,7 @@ class HttpEmpaiaGatewayTests(unittest.IsolatedAsyncioTestCase):
                 "credential",
                 slide_root=Path(directory),
             )
+            gateway.set_before_mutation(no_guard)
             workspace = Path(directory) / "workspace"
             workspace.mkdir()
 
@@ -314,6 +348,7 @@ class HttpEmpaiaGatewayTests(unittest.IsolatedAsyncioTestCase):
             "job-1",
             "credential",
         )
+        gateway.set_before_mutation(no_guard)
         try:
             with self.assertRaises(EmpaiaGatewayError) as raised:
                 await gateway.post_output(
@@ -343,6 +378,7 @@ class HttpEmpaiaGatewayTests(unittest.IsolatedAsyncioTestCase):
             "job-1",
             "credential",
         )
+        gateway.set_before_mutation(no_guard)
 
         await gateway.post_output(
             "score", primitive_body("score", "job-1", PrimitiveType.FLOAT, 0.75)
@@ -397,6 +433,7 @@ class HttpEmpaiaGatewayTests(unittest.IsolatedAsyncioTestCase):
                 "job-1",
                 "credential",
             )
+            gateway.set_before_mutation(no_guard)
 
             destination = await RECTANGLE.materialize(
                 gateway, EmpaiaInput("region_of_interest", "slide"), Path(directory)
@@ -441,6 +478,7 @@ class HttpEmpaiaGatewayTests(unittest.IsolatedAsyncioTestCase):
                 "job-1",
                 "credential",
             )
+            gateway.set_before_mutation(no_guard)
             commit = await ContinuousPixelmap.from_options(
                 {"type": "continuous_pixelmap"}
             ).prepare(
@@ -465,6 +503,7 @@ class HttpEmpaiaGatewayTests(unittest.IsolatedAsyncioTestCase):
             "job-1",
             "credential",
         )
+        gateway.set_before_mutation(no_guard)
 
         with self.assertRaises(EmpaiaGatewayError) as raised:
             await gateway.get_configuration()

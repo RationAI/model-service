@@ -2,17 +2,32 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from model_service.contracts.invocation import (
+    SHARED_STORAGE,
     Deadline,
     InputAccessContext,
     Invocation,
     RunInput,
 )
 from model_service.contracts.json_values import JsonObject
+
+
+class SharedStorageAccess(BaseModel):
+    """Inputs read from, and outputs written to, a shared-storage root.
+
+    Attributes:
+        kind: Always `shared_storage`, the only access a caller can ask for.
+        state: The root, as `{"root": ...}`; the runner checks it.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    kind: Literal["shared_storage"]
+    state: JsonObject
 
 
 class RunRequest(BaseModel):
@@ -29,7 +44,7 @@ class RunRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     inputs: Annotated[dict[str, RunInput], Field(strict=True)]
-    input_access: InputAccessContext
+    input_access: SharedStorageAccess
     parameters: Annotated[
         JsonObject | None,
         Field(
@@ -52,7 +67,9 @@ class RunRequest(BaseModel):
         return Invocation(
             inputs=self.inputs,
             parameters=self.parameters,
-            input_access=self.input_access,
+            input_access=InputAccessContext(
+                kind=SHARED_STORAGE, state=dict(self.input_access.state)
+            ),
             deadline_at=deadline_at,
             output_path=self.output_path,
         )

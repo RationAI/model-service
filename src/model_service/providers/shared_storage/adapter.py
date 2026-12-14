@@ -24,7 +24,6 @@ from pydantic import ValidationError
 from components import InvalidInvocation
 from model_service.contracts.caller_request import RunRequest
 from model_service.contracts.invocation import (
-    SHARED_STORAGE,
     ExecutionContext,
     SharedPathInput,
 )
@@ -141,10 +140,6 @@ class SharedStorageProviderAdapter(ProviderAdapter):
             ) from error
         invocation = body.invocation(deadline_at)
         try:
-            if invocation.input_access.kind != SHARED_STORAGE:
-                raise InvalidInvocation(
-                    "scheduling requires shared_storage input access"
-                )
             access = await self._shared_storage.create(invocation, ExecutionContext())
             inputs = {
                 access.input_path(name)

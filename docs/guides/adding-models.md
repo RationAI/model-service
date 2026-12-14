@@ -8,17 +8,28 @@ If you are adding a new model from scratch, start here first. Once the model fil
 
 Export your model to ONNX before writing the model file. The `onnx` runtime loads the artifact with ONNX Runtime, optionally through TensorRT, and the model host batches requests for it. A timm model on PyTorch can skip this step and the next and use the `timm` runtime, as `virchow2` does.
 
-If you already have a conversion script, reuse it here. Make sure the exported graph accepts a batch dimension, because the model host will batch multiple requests together. The graph gets the batch your model file's `input` declares after its `pre` transforms: `uint8` RGB tiles `(N, 3, height, width)` unless `pre` changes them.
+If you already have a conversion script, reuse it here. Make sure the exported graph accepts a batch dimension, because the model host will batch multiple requests together. The graph gets the batch your model file's `input` declares after its `pre` transforms: `uint8` RGB tiles `(N, 3, height, width)` unless `pre` changes them. Export a wrapper whose `forward` converts that input to what the model expects (here `x.float() / 255`; use the model's own normalisation if it has one).
 
 ```python
 import torch
+
+class Exported(torch.nn.Module):
+  """The model behind the uint8 input the model host sends."""
+
+  def __init__(self, model: torch.nn.Module) -> None:
+    super().__init__()
+    self.model = model
+
+  def forward(self, x: torch.Tensor) -> torch.Tensor:
+    return self.model(x.float() / 255)
+
 
 model = Model()
 model.eval()
 
 torch.onnx.export(
-  model,
-  torch.randn(1, 3, 512, 512),
+  Exported(model),
+  torch.randint(0, 256, (1, 3, 512, 512), dtype=torch.uint8),
   "model.onnx",
   export_params=True,
   do_constant_folding=True,
@@ -111,7 +122,7 @@ Pin the weights, so the file names bytes that can't change:
 
 - An `image` is RGB with shape `[3, height, width]`. Its `dtype` is `uint8` unless you write `dtype: float32`.
 - `shape` leaves out the batch axis. Every size is a fixed positive number.
-- `mpp` is the resolution in microns per pixel, the one the model was trained at. Set it for a model that reads tiles: a pipeline then refuses to feed the model tiles cut at another resolution.
+- `mpp` is the resolution in microns per pixel, the one you feed the model, normally one it was trained at. Set it for a model that reads tiles: a pipeline then refuses to feed the model tiles cut at another resolution.
 
 **Output.** Every output is `float32`. There are two forms:
 
@@ -205,7 +216,7 @@ Pipelines take patches the same way, at `deploy/helm/environments/<environment>/
 uv run pytest tests/catalog
 ```
 
-One run reports every mistake in every file and every environment's patches. It does not download weights or run the model. A new file lacks the schema line that `uv run -m tools.generate` writes at its top, so `test_every_catalog_file_fits_the_schema_it_names` fails with a `KeyError` until you run it. When it passes, regenerate the schemas and `docs/reference/` and commit them with your file, as [Development Setup](development.md#check-your-change) describes.
+One run reports every mistake in every file and every environment's patches. It does not download weights or run the model. A new file lacks the schema line that `uv run -m tools.generate` writes at its top, so `test_every_catalog_file_fits_the_schema_it_names` fails with a hint until you run it. Run it before the tests, and commit the regenerated schemas and `docs/reference/` with your file, as [Development Setup](development.md#check-your-change) describes. The whole suite also needs a fake model function for the new model; the same section explains it.
 
 ## Next Step
 

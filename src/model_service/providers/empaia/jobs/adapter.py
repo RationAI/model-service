@@ -120,12 +120,12 @@ class EmpaiaProviderAdapter(ProviderAdapter):
         workspace_root: Path | None = None,
         catalog: Callable[[], Catalog] | None = None,
     ) -> None:
-        """Only `allowed_api_urls` origins or path prefixes receive job credentials; none, no job.
+        """Only the `allowed_api_urls` origins receive job credentials; none, no job.
 
         Args:
             gateway_factory: Creates the gateway of each job.
-            allowed_api_urls: App Service origins or path prefixes allowed to receive
-                job credentials.
+            allowed_api_urls: App Service origins (no path) allowed to receive job
+                credentials.
             registry: The components that publish the outputs.
             workspace_root: The root of the job workspaces finish removes; None
                 removes nothing.
@@ -182,8 +182,8 @@ class EmpaiaProviderAdapter(ProviderAdapter):
         each input's EAD type, and separates public job state
         from protected credentials and publications. Configuration keys
         that are no settings are dropped and logged, except the viewer's.
-        The job takes the inputs its mode declares in the EAD. Deadlines are
-        capped at credential expiry.
+        The job takes the inputs its mode declares in the EAD. The scheduler caps
+        the deadline at credential expiry.
 
         Args:
             request: The schedule request; its body is the EMPAIA schedule payload.
@@ -204,7 +204,7 @@ class EmpaiaProviderAdapter(ProviderAdapter):
         context = schedule_payload(request.body)
         if not allowed(context.api_url, self._allowed_api_urls):
             raise InvalidScheduleRequestError(
-                "EMPAIA api_url is not an allowed AppService"
+                "EMPAIA api_url is not an allowed App Service origin"
             )
         credential_expires_at = credential_expiry(context.credential)
         pipeline = self._pipeline(request.pipeline_id)
@@ -221,7 +221,6 @@ class EmpaiaProviderAdapter(ProviderAdapter):
                 )
             except EmpaiaGatewayError as error:
                 raise_preparation_error(error)
-        effective_deadline = min(deadline_at, credential_expires_at)
         invocation = Invocation(
             inputs={name: ProviderInput(name=name) for name in admitted.inputs},
             parameters=deepcopy(admitted.parameters),
@@ -234,7 +233,7 @@ class EmpaiaProviderAdapter(ProviderAdapter):
                     inputs=admitted.inputs,
                 ).model_dump(mode="json"),
             ),
-            deadline_at=effective_deadline,
+            deadline_at=deadline_at,
         )
         protected = AdmittedEmpaiaJobContext(
             api_url=context.api_url,
@@ -281,7 +280,7 @@ class EmpaiaProviderAdapter(ProviderAdapter):
         protected_context: dict[str, JsonValue],
         outcome: ProviderFinishOutcome,
         *,
-        before_mutation: BeforeMutation | None = None,
+        before_mutation: BeforeMutation,
     ) -> None:
         """Publish stored outputs and finalize, or report failure/cancellation.
 
@@ -318,7 +317,7 @@ class EmpaiaProviderAdapter(ProviderAdapter):
         self,
         context: AdmittedEmpaiaJobContext,
         outcome: ProviderSuccess,
-        before_mutation: BeforeMutation | None,
+        before_mutation: BeforeMutation,
     ) -> None:
         """Prepare every output, then write them and finalize the job.
 
@@ -345,7 +344,7 @@ class EmpaiaProviderAdapter(ProviderAdapter):
         self,
         context: AdmittedEmpaiaJobContext,
         message: str,
-        before_mutation: BeforeMutation | None,
+        before_mutation: BeforeMutation,
     ) -> None:
         """Report a failure or cancellation; the workspace goes first, unneeded.
 
@@ -360,7 +359,7 @@ class EmpaiaProviderAdapter(ProviderAdapter):
 
     @asynccontextmanager
     async def _finishing(
-        self, context: AdmittedEmpaiaJobContext, before_mutation: BeforeMutation | None
+        self, context: AdmittedEmpaiaJobContext, before_mutation: BeforeMutation
     ) -> AsyncIterator[tuple[EmpaiaGateway, _Writes]]:
         """A finish gateway whose failures become `ProviderFinishFailureError`.
 
@@ -377,8 +376,7 @@ class EmpaiaProviderAdapter(ProviderAdapter):
         """
         writes = _Writes()
         async with finish_gateway(self._gateway_factory, context) as gateway:
-            if before_mutation is not None:
-                gateway.set_before_mutation(before_mutation)
+            gateway.set_before_mutation(before_mutation)
             try:
                 yield gateway, writes
             except EmpaiaGatewayError as error:
@@ -442,14 +440,14 @@ async def _admit_pipeline(
         pipeline: The pipeline the app runs.
         configuration: The job's app configuration.
         mode: How the job was started.
-        gateway: The job's gateway, for parameters and input presence.
+        gateway: The job's gateway, for the standalone parameters.
         job_id: The EMPAIA job.
 
     Returns:
         The parameter values, inputs with their EAD types, and publications.
 
     Raises:
-        EmpaiaGatewayError: A parameter or input lookup failed.
+        EmpaiaGatewayError: A parameter lookup failed.
     """
     app = pipeline.offer(EMPAIA)
     assert app is not None

@@ -227,10 +227,12 @@
       "description": "Slides whose preprocessing runs the model's apps: one tissue and stain pair.",
       "properties": {
         "tissue": {
+          "description": "An EMPAIA tissue tag from `tags.csv`, e.g. `PROSTATE`, or `ANY`.",
           "title": "Tissue",
           "type": "string"
         },
         "stain": {
+          "description": "An EMPAIA stain tag from `tags.csv`, e.g. `H_AND_E`, or `ANY`.",
           "title": "Stain",
           "type": "string"
         }
@@ -262,6 +264,7 @@
           "additionalProperties": {
             "$ref": "#/$defs/ViewerInput"
           },
+          "description": "How each app input is shown, by EAD input key.",
           "title": "Inputs",
           "type": "object"
         },
@@ -269,6 +272,7 @@
           "additionalProperties": {
             "$ref": "#/$defs/ViewerOutput"
           },
+          "description": "How each app output is shown, by EAD output key.",
           "title": "Outputs",
           "type": "object"
         }
@@ -317,6 +321,7 @@
             }
           ],
           "default": null,
+          "description": "Parameters: show the field (true) or send the default unseen.",
           "title": "Prompt"
         },
         "step": {
@@ -330,6 +335,7 @@
             }
           ],
           "default": null,
+          "description": "Numbers: the stepper's increment.",
           "title": "Step"
         },
         "unit": {
@@ -343,6 +349,7 @@
             }
           ],
           "default": null,
+          "description": "Numbers: the unit shown beside the field.",
           "title": "Unit"
         },
         "multiline": {
@@ -355,6 +362,7 @@
             }
           ],
           "default": null,
+          "description": "Strings: a text area instead of one line.",
           "title": "Multiline"
         },
         "max_length": {
@@ -369,6 +377,7 @@
             }
           ],
           "default": null,
+          "description": "Strings: the longest accepted text.",
           "title": "Max Length"
         },
         "keep_visible": {
@@ -381,6 +390,7 @@
             }
           ],
           "default": null,
+          "description": "Drawn shapes: keep them on the slide after submitting.",
           "title": "Keep Visible"
         },
         "render": {
@@ -397,6 +407,7 @@
             }
           ],
           "default": null,
+          "description": "Slides: `background` or `none`.",
           "title": "Render"
         }
       },
@@ -450,6 +461,7 @@
             }
           ],
           "default": null,
+          "description": "How the output is drawn: `shader`, `background`, `metric` or `none`, as its type allows.",
           "title": "Render"
         },
         "visible": {
@@ -462,6 +474,7 @@
             }
           ],
           "default": null,
+          "description": "Whether an overlay is on when first shown.",
           "title": "Visible"
         },
         "shader": {
@@ -473,7 +486,8 @@
               "type": "null"
             }
           ],
-          "default": null
+          "default": null,
+          "description": "The overlay's xOpat shader."
         }
       },
       "title": "ViewerOutput",
@@ -484,6 +498,7 @@
       "description": "An xOpat shader for an output.",
       "properties": {
         "type": {
+          "description": "The shader, e.g. `heatmap` or `colormap`.",
           "minLength": 1,
           "title": "Type",
           "type": "string"
@@ -951,7 +966,6 @@
       "type": "object"
     },
     "steps": {
-      "default": null,
       "description": "Steps in order: `{use: <component>, …}` or `{model: <id>}`. The first step takes the run's slide.",
       "items": {
         "anyOf": [

@@ -41,7 +41,7 @@ from model_service.control_plane.scheduler.store.protected_context import (
 from model_service.control_plane.scheduler.store.repository import ExecutionRepository
 from model_service.control_plane.synchronous_runs import SynchronousPipelineService
 from model_service.http.auth import Access
-from model_service.http.errors import ApiErrorCode, http_error
+from model_service.http.errors import ApiErrorCode, error_envelope, http_error
 
 
 if TYPE_CHECKING:
@@ -142,13 +142,9 @@ def create_app(
         # Do not echo the body: it may contain provider credentials.
         return JSONResponse(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            content={
-                "detail": {
-                    "code": ApiErrorCode.INVALID_REQUEST,
-                    "message": _invalid_body_message(error),
-                    "retryable": False,
-                }
-            },
+            content=error_envelope(
+                ApiErrorCode.INVALID_REQUEST, _invalid_body_message(error)
+            ),
         )
 
     @app.get("/healthz")
@@ -367,7 +363,12 @@ def _invalid_body_message(error: RequestValidationError) -> str:
         idempotency-key: ...`.
     """
     # Pydantic's `msg` describes the rule; the rejected value is only in `input`.
-    problems = [f"{_where(item['loc'])}: {item['msg']}" for item in error.errors()[:5]]
+    problems = [
+        "body: not valid JSON"
+        if item["type"] == "json_invalid"
+        else f"{_where(item['loc'])}: {item['msg']}"
+        for item in error.errors()[:5]
+    ]
     if not problems:
         return "request is invalid"
     return f"request is invalid: {'; '.join(problems)}"

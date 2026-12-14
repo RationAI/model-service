@@ -187,6 +187,20 @@ def test_a_missing_component_and_a_bare_name_are_errors(root: Path) -> None:
     ]
 
 
+def test_a_bare_name_as_a_list_entry_is_not_pointed_at_a_mapping(root: Path) -> None:
+    write(
+        root,
+        "models/m1.yaml",
+        MODEL.replace("[{use: mean_intensity, channels: 2}]", "[mean_intensity]"),
+    )
+
+    assert errors(root)[0] == (
+        "catalog/models/m1.yaml:post[0]: `mean_intensity` is not a mapping. "
+        "`- {use: <name>, <option>: <value>, …}` as an entry of `post:`. "
+        "Hint: write `{use: mean_intensity}`"
+    )
+
+
 def test_an_environment_patch_overrides_only_what_it_names(root: Path) -> None:
     write(root, "models/m1.yaml", MODEL)
     write(

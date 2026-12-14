@@ -364,8 +364,8 @@ its sigmoid.
 Turns each item's logits into probabilities that sum to 1.
 
 `post: [{use: softmax}]` for a classifier exported without its softmax,
-e.g. a linear classifier over embeddings. The softmax spans every value of an
-item, so a `(channels, 1, 1)` score map works as well as `(channels,)`.
+e.g. a linear classifier over embeddings. The softmax runs over the channel
+axis, so `(channels,)` and a `(channels, height, width)` score map both work.
 
 - **Usable in:** model `pre:`, model `post:`, pipeline `steps:`
 - **Example:** `{use: softmax}`
@@ -560,11 +560,12 @@ is picked.
 Publishes a one-channel score grid as a continuous pixelmap on the app's slide.
 
 The SDK builds the pyramid from the grid: exactly what the model produced,
-in every slide level from the one it was computed at to the coarsest that
-keeps `MIN_PIXELS_PER_SCORE` pixels per score. Tiles are dense, so an
-unscored cell inside an uploaded tile reads 0, but a tile without a
-scored cell is not uploaded. EMPAIA pixelmaps carry one channel here, so
-a multi-channel grid is refused when the pipeline loads. The SDK declares
+in every slide level from the coarsest one that keeps
+`MIN_PIXELS_PER_SCORE` pixels per score down to the slide's coarsest
+level. Tiles are dense, so an unscored cell inside an uploaded tile reads
+0, but a tile without a scored cell is not uploaded. EMPAIA pixelmaps
+carry one channel here, so a multi-channel grid is refused when the
+pipeline loads. The SDK declares
 the pixelmap's range as [0, 1] and a grid with scores outside it is
 refused, so the grid must hold probabilities, not logits.
 

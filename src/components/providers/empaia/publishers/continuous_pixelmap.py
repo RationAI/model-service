@@ -40,11 +40,12 @@ class ContinuousPixelmap(Publisher):
     """Publishes a one-channel score grid as a continuous pixelmap on the app's slide.
 
     The SDK builds the pyramid from the grid: exactly what the model produced,
-    in every slide level from the one it was computed at to the coarsest that
-    keeps `MIN_PIXELS_PER_SCORE` pixels per score. Tiles are dense, so an
-    unscored cell inside an uploaded tile reads 0, but a tile without a
-    scored cell is not uploaded. EMPAIA pixelmaps carry one channel here, so
-    a multi-channel grid is refused when the pipeline loads. The SDK declares
+    in every slide level from the coarsest one that keeps
+    `MIN_PIXELS_PER_SCORE` pixels per score down to the slide's coarsest
+    level. Tiles are dense, so an unscored cell inside an uploaded tile reads
+    0, but a tile without a scored cell is not uploaded. EMPAIA pixelmaps
+    carry one channel here, so a multi-channel grid is refused when the
+    pipeline loads. The SDK declares
     the pixelmap's range as [0, 1] and a grid with scores outside it is
     refused, so the grid must hold probabilities, not logits.
     """
@@ -119,11 +120,17 @@ class ContinuousPixelmap(Publisher):
             raise EmpaiaGatewayError.invalid(
                 "EMPAIA pixelmaps of more than one channel are not supported"
             )
-        if not grid.scored.any():
+        scored_cells = grid.scored
+        if not scored_cells.any():
             raise EmpaiaGatewayError.invalid(
                 "the model scored no part of the slide, so there is no heatmap"
             )
-        scored = grid.values[0][grid.scored]
+        if grid.cell_size != int(grid.cell_size):
+            raise EmpaiaGatewayError.invalid(
+                "EMPAIA pixelmaps need a whole-pixel cell size; "
+                f"the grid's is {grid.cell_size}"
+            )
+        scored = grid.values[0][scored_cells]
         if not ((scored >= 0) & (scored <= 1)).all():
             raise EmpaiaGatewayError.invalid(
                 "the scores leave [0, 1], which a continuous pixelmap holds; "
@@ -136,14 +143,14 @@ class ContinuousPixelmap(Publisher):
             SlideLevel(index=index, width=level.extent.x, height=level.extent.y)
             for index, level in enumerate(slide.levels)
         )
-        # Matched by size: a downloaded slide's level 0 is one of EMPAIA's levels.
+        # The grid names its level by size, EMPAIA's levels by index.
         source = _matching_level(levels, *grid.level_size)
         target = _coarsest_level(levels, source, grid.cell_size)
         scores = ScalarImageOutput(
             values=grid.values[0],
-            valid_mask=grid.scored,
+            valid_mask=scored_cells,
             source_level=source.index,
-            cell_size=grid.cell_size,  # type: ignore[arg-type]
+            cell_size=int(grid.cell_size),
             legacy_target_level=source.index,
             pixelmap_target_level=target.index,
         )

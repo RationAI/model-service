@@ -93,12 +93,15 @@ def _iso_datetime(value: object) -> datetime:
         ValueError: The value is neither a datetime nor a valid ISO 8601
             string, or has no time zone.
     """
-    if isinstance(value, datetime):
-        parsed = value
-    elif isinstance(value, str):
-        parsed = datetime.fromisoformat(value)
-    else:
-        raise ValueError("deadline_at must be an ISO 8601 string")
+    try:
+        if isinstance(value, datetime):
+            parsed = value
+        elif isinstance(value, str):
+            parsed = datetime.fromisoformat(value)
+        else:
+            raise ValueError
+    except ValueError:
+        raise ValueError("deadline_at must be an ISO 8601 string") from None
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         raise ValueError("deadline_at needs a time zone, e.g. +00:00 or Z")
     return parsed
