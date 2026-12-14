@@ -20,19 +20,9 @@ files in `catalog/` built from **components** in `src/components/`.
 - Checking catalog files: `uv run pytest tests/catalog`. Before deploying a
   component or catalog change, run the whole suite: `uv run pytest`.
 
-The dated `docs/operations/` records describe earlier designs and the plans
-that replaced them. They are records, not instructions.
-
-Keep documentation aligned with changes. Record live validation separately from
-local test results, in a dated file under `docs/operations/`.
-
-Keep Git changes local; never push. Runtime operations need authorization for
-the active task, not merely a command copied from an old runbook. Preserve
-unrelated work.
-
-Use `uv` for Python and keep its cache in `.cache/uv`, never `/tmp`. Prepare
-`.venv` with `uv sync` when needed. Keep credential files and their contents out
-of documentation and tool output.
+Keep documentation aligned with changes. Run Python through `uv` (`uv sync`,
+`uv run`). Keep credential files and their contents out of documentation and
+tool output.
 
 ## Code shape
 
