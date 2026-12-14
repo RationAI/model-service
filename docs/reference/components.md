@@ -324,6 +324,22 @@ epithelium score.
 - **Gives:** `scores float32[1,h,w]`
 - **Code:** `src/components/transforms/score_map.py`
 
+### `score_pyramid` (item transform)
+
+Has a pipeline write its stitched score map as a pyramidal 8-bit TIFF.
+
+`steps: [tiles, <segmenter>, stitch, score_pyramid]` writes the map in
+the `score_pyramid` format, an image of the slide level that viewers open
+lazily, instead of a `score_grid`. The map must have one channel. The
+data is not touched: the map's value type changes, and the file is made
+from the map when the pipeline's output is written.
+
+- **Usable in:** pipeline `steps:`
+- **Example:** `{use: score_pyramid}`
+- **Takes:** `scores float32[1,?,?] (one item)`
+- **Gives:** `score_pyramid float32[...] (one item)`
+- **Code:** `src/components/transforms/score_pyramid.py`
+
 ### `score_threshold` (item transform)
 
 Turns a stitched score map into a limit on where the steps after it work.

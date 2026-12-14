@@ -960,6 +960,23 @@
       "title": "score_map (transform)",
       "type": "object"
     },
+    "transform_score_pyramid": {
+      "additionalProperties": false,
+      "description": "Has a pipeline write its stitched score map as a pyramidal 8-bit TIFF.",
+      "properties": {
+        "use": {
+          "const": "score_pyramid",
+          "description": "The transform `score_pyramid`.",
+          "title": "Use",
+          "type": "string"
+        }
+      },
+      "required": [
+        "use"
+      ],
+      "title": "score_pyramid (transform)",
+      "type": "object"
+    },
     "transform_score_threshold": {
       "additionalProperties": false,
       "description": "Turns a stitched score map into a limit on where the steps after it work.",
@@ -1080,6 +1097,7 @@
                 "resize": "#/$defs/transform_resize",
                 "roi": "#/$defs/transform_roi",
                 "score_map": "#/$defs/transform_score_map",
+                "score_pyramid": "#/$defs/transform_score_pyramid",
                 "score_threshold": "#/$defs/transform_score_threshold",
                 "sigmoid": "#/$defs/transform_sigmoid",
                 "softmax": "#/$defs/transform_softmax",
@@ -1120,6 +1138,9 @@
               },
               {
                 "$ref": "#/$defs/transform_score_map"
+              },
+              {
+                "$ref": "#/$defs/transform_score_pyramid"
               },
               {
                 "$ref": "#/$defs/transform_score_threshold"

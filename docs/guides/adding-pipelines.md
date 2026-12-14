@@ -103,6 +103,7 @@ A caller sends values by name in a run request's `parameters`, see [HTTP API](ht
 `output` is one snake_case name, such as `heatmap`, under which callers find the file in a run's result. The last step must give one item whose value type has a data format: a gather comes last, or a step after it that keeps one item.
 
 - `stitch` gives `scores`, written as a `score_grid` `.npz` file.
+- `stitch` and then `score_pyramid` give `score_pyramid`, written as a pyramidal 8-bit BigTIFF `.tif` that opens lazily in any TIFF viewer, such as QuPath or xOpat. `episeg-heatmap` ends this way, because its map has a score per pixel of the slide level.
 - `stack` gives `table`, written as an `embedding_table` `.h5` file.
 
 [Data Formats](../reference/formats.md) describes each file and how to read it.

@@ -27,7 +27,7 @@ import numpy as np
 from shapely.geometry import Polygon
 
 from components import TISSUE_MASK
-from components.value_types import regions
+from components.value_types import regions, score_pyramid
 from components.value_types import scores as score_grid
 from components.value_types import table as embedding_table
 from model_service.catalog.pipelines import resolve_run
@@ -131,6 +131,13 @@ def decode(path: Path, media_type: str) -> dict[str, np.ndarray]:
             "level_size": np.array(grid.level_size),
             "cell_size": np.array(grid.cell_size),
             "mpp": np.array(grid.mpp),
+        }
+    if media_type == score_pyramid.FORMAT.media_type:
+        pyramid = score_pyramid.read(path, media_type)
+        return {
+            "media_type": np.array(media_type),
+            "values": pyramid.values,
+            "mpp": np.array(pyramid.mpp),
         }
     if media_type == embedding_table.FORMAT.media_type:
         table = embedding_table.read(path, media_type)

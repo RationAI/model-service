@@ -339,7 +339,7 @@ Then upload `merged-unified-model.onnx` to MLflow. Your server needs enough RAM 
 - Registration is off (`empaia.marketplace.url` empty), or the control plane logs `EMPAIA app registration failed N time(s), retrying in 60 s: …`.
 - The log says `EMPAIA apps of the reloaded catalog are invalid, the previous ones stay: …`: A pipeline's generated app description or viewer configuration fails its schema.
 - 422 `EMPAIA api_url is not an allowed App Service origin`: The job's App Service URL (`app_api` in the job request) is not one of the origins in `empaia.apiUrls`.
-- 422 `EMPAIA api_url must be an origin without a path`: The job's App Service URL has a path; the App Service must be reachable at the root of its host.
+- 422 `EMPAIA api_url must be an origin without a path`: An entry of `empaia.apiUrls` has a path. List App Service origins only; the App Service must be reachable at the root of its host.
 - 422 `pipeline '<id>' is not offered in EMPAIA`: An earlier app points at a pipeline that is not deployed or has no `providers.empaia`.
 - 503 `scheduling_unavailable` with the message `EMPAIA AppService is temporarily unavailable`: The control plane cannot reach the App Service.
 - `EMPAIA slide is not on the slide volume model-service reads`, or `EMPAIA input is unavailable on shared storage`: The slide's path is outside the slide volume's mount path or missing in the pod, or the App Service offers no direct access to the slide (its direct-access route answers 404).

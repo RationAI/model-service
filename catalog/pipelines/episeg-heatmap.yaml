@@ -1,7 +1,8 @@
 # yaml-language-server: $schema=../.schemas/pipelines.schema.json
 # Tiles at the model's 1024 px and 0.468 µm/px, half a tile apart, each
 # tile's 1024 x 1024 score map averaged into the grid, an optional region
-# of interest.
+# of interest. The map is as large as the slide level, so it is written as a
+# pyramidal 8-bit TIFF that viewers open lazily, not as a score grid.
 summary: Scores each pixel of a slide's tissue for epithelium into a heatmap.
 parameters:
   stride_fraction: {default: 0.5}
@@ -16,4 +17,5 @@ steps:
     min_valid_fraction: {parameter: min_valid_fraction}
   - {model: episeg-1}
   - {use: stitch}
+  - {use: score_pyramid}
 output: heatmap

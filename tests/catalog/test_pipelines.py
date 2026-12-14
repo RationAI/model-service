@@ -326,6 +326,24 @@ def test_a_score_threshold_refuses_scores_that_are_not_one_stitched_map(
     )
 
 
+def test_a_score_pyramid_refuses_a_map_of_more_than_one_channel(root: Path) -> None:
+    write(root, "models/m2.yaml", model_file(output="type: scores, shape: [2, 1, 1]"))
+    write(
+        root,
+        "pipelines/a1.yaml",
+        f"""
+            steps: [{TILES}, {{model: m2}}, {{use: stitch}}, {{use: score_pyramid}}]
+            output: heatmap
+        """,
+    )
+
+    (error,) = errors(root)
+    assert error.startswith(
+        f"{PATH}:steps[3]: `score_pyramid` takes scores float32[1,?,?] (one item), "
+        "but `stitch` at steps[2] gives"
+    )
+
+
 def test_steps_that_are_no_list_are_refused(root: Path) -> None:
     write(
         root,

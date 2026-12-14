@@ -103,7 +103,6 @@ class HttpEmpaiaGatewayTests(unittest.IsolatedAsyncioTestCase):
                     "job-1",
                     "credential",
                 )
-                gateway.set_before_mutation(no_guard)
                 try:
                     with self.assertRaises(EmpaiaGatewayError) as raised:
                         await RECTANGLE.materialize(
@@ -129,7 +128,6 @@ class HttpEmpaiaGatewayTests(unittest.IsolatedAsyncioTestCase):
             "credential",
             slide_root=slide_root,
         )
-        gateway.set_before_mutation(no_guard)
         try:
             with (
                 TemporaryDirectory() as directory,
@@ -213,7 +211,6 @@ class HttpEmpaiaGatewayTests(unittest.IsolatedAsyncioTestCase):
             "job-1",
             "credential",
         )
-        gateway.set_before_mutation(no_guard)
         try:
             with self.assertRaises(EmpaiaGatewayError):
                 await gateway.get_configuration()
@@ -228,7 +225,6 @@ class HttpEmpaiaGatewayTests(unittest.IsolatedAsyncioTestCase):
             "job-1",
             "credential",
         )
-        gateway.set_before_mutation(no_guard)
         try:
             self.assertEqual(await gateway.get_mode(), JobMode.PREPROCESSING)
             for _ in range(2):
@@ -326,7 +322,6 @@ class HttpEmpaiaGatewayTests(unittest.IsolatedAsyncioTestCase):
                 "credential",
                 slide_root=Path(directory),
             )
-            gateway.set_before_mutation(no_guard)
             workspace = Path(directory) / "workspace"
             workspace.mkdir()
 
@@ -433,7 +428,6 @@ class HttpEmpaiaGatewayTests(unittest.IsolatedAsyncioTestCase):
                 "job-1",
                 "credential",
             )
-            gateway.set_before_mutation(no_guard)
 
             destination = await RECTANGLE.materialize(
                 gateway, EmpaiaInput("region_of_interest", "slide"), Path(directory)
@@ -503,7 +497,6 @@ class HttpEmpaiaGatewayTests(unittest.IsolatedAsyncioTestCase):
             "job-1",
             "credential",
         )
-        gateway.set_before_mutation(no_guard)
 
         with self.assertRaises(EmpaiaGatewayError) as raised:
             await gateway.get_configuration()

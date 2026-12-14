@@ -91,7 +91,7 @@ Pipelines run a model over a whole slide and write one file. They run through th
 | --- | --- | --- |
 | `prostate-heatmap` | `prostate-classifier-1` | `heatmap`, a [`score_grid`](reference/formats.md#score_grid) (`.npz`) |
 | `prostate-heatmap-mask` | `prostate-classifier-1` | `heatmap`, a `score_grid`. Takes the tissue mask as an input file. |
-| `episeg-heatmap` | `episeg-1` | `heatmap`, a `score_grid` with one score per pixel |
+| `episeg-heatmap` | `episeg-1` | `heatmap`, a [`score_pyramid`](reference/formats.md#score_pyramid) (`.tif`): one score per pixel as a pyramidal BigTIFF that opens lazily in any TIFF viewer |
 | `virchow2-embeddings` | `virchow2` | `embeddings`, an [`embedding_table`](reference/formats.md#embedding_table) (`.h5`) |
 | `prov-gigapath-embeddings` | `prov-gigapath` | `embeddings`, an `embedding_table` |
 

@@ -16,7 +16,7 @@
 
 ## Data
 
-- **data format**: A versioned file layout: `score_grid`, `embedding_table`, `regions`, `value`. See [Data Formats](reference/formats.md).
+- **data format**: A versioned file layout: `score_grid`, `score_pyramid`, `embedding_table`, `regions`, `value`. See [Data Formats](reference/formats.md).
 - **gather**: Collects many items into one: `stitch`, `stack`.
 - **grid**: Tile size and stride of a split. A gather uses it to put the results back.
 - **item**: One element of a value, such as a tile, with key, data and placement.

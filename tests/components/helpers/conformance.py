@@ -187,8 +187,8 @@ def _transform(transform: ItemTransform, work_dir: Path) -> list[str]:
         What failed.
     """
     takes = transform.takes.resolve(transform.options)
-    if takes.type == "slide" or transform.gives.type == "slide":
-        return _slide_transform(transform, takes, work_dir)
+    if "slide" in (takes.type, transform.gives.type) or takes.count == "one":
+        return _one_item_transform(transform, takes, work_dir)
     failures = []
     with RunContext(chain.fake_inputs(transform, work_dir)) as run:
         for n in (1, 3):
@@ -212,13 +212,14 @@ def _transform(transform: ItemTransform, work_dir: Path) -> list[str]:
     return failures
 
 
-def _slide_transform(
+def _one_item_transform(
     transform: ItemTransform, takes: Value, work_dir: Path
 ) -> list[str]:
-    """Check a transform on the run's slide maps one item to one that fits what it gives.
+    """Check a transform of one item maps it to one that fits what it gives.
 
     A transform that takes or gives the slide needs the run; it is given the slide
-    (or a fake item of what it takes) and the inputs it requires.
+    (or a fake item of what it takes) and the inputs it requires. One that takes
+    one item, such as a stitched map, is given one fake item.
 
     Args:
         transform: The transform, built from its example options.

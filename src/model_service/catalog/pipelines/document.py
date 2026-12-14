@@ -99,7 +99,12 @@ def build_pipeline(
     """
     fields = ctx.fields(Fields, document)
     binder = parameters.Binder(ctx, fields.parameters if fields else None, values)
-    steps = references.steps(ctx.binding(binder), document.get("steps"))
+    # A missing `steps` key is reported by the fields check alone.
+    steps = (
+        references.steps(ctx.binding(binder), document["steps"])
+        if "steps" in document
+        else None
+    )
     declared = binder.parameters()
     if fields is None or declared is None or steps is None or ctx.errors:
         return None

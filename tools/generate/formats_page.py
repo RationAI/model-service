@@ -5,7 +5,7 @@ from __future__ import annotations
 import importlib
 from typing import TYPE_CHECKING
 
-from components import Gather, slots
+from components import Chained, slots
 from components.value_types import VALUE_TYPES
 from tools.generate.markdown import GENERATED, code, docstring, facts
 
@@ -36,9 +36,12 @@ def formats_page(registry: Registry) -> str:
     typed = [(t.format, t) for t in VALUE_TYPES.values() if t.format is not None]
     for found, kind in sorted(typed, key=lambda pair: pair[0].name):
         makers = [
-            f"[`{c.name}`](components.md#{c.name}-{c.kind})"
+            f"[`{c.name}`](components.md#{c.name}-{c.noun().replace(' ', '-')})"
             for c in registry
-            if issubclass(c, Gather) and c.gives.type == kind.name
+            # A file holds one item: what gives one of the type makes it.
+            if issubclass(c, Chained)
+            and c.gives.type == kind.name
+            and c.gives.count == "one"
         ]
         readers = [
             f"[`{c.name}`](components.md#{c.name}-{c.kind}) as "
@@ -52,7 +55,7 @@ def formats_page(registry: Registry) -> str:
             ["File suffix", code(f".{found.extension}")],
             ["Value type", code(kind.name)],
             *(
-                [["Made by", ", ".join(makers) or "no gather yet"]]
+                [["Made by", ", ".join(makers) or "no component yet"]]
                 if kind.writer
                 else []
             ),

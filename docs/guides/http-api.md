@@ -94,7 +94,7 @@ curl -X POST "$API/v1/pipelines/prostate-heatmap/schedule" \
 | `inputs` | yes | One entry per input the pipeline reads: `{"kind": "shared_path", "path": <relative path>}`. Every required input, and no other name. |
 | `input_access` | yes | Always `{"kind": "shared_storage", "state": {"root": <directory>}}`. |
 | `parameters` | no | Parameters that differ from the defaults, see [Step 5](#step-5-change-a-parameter). |
-| `output_path` | no | Where the output file goes, relative to the root. It must end in the output format's suffix (`.npz` for a `score_grid`, `.h5` for an `embedding_table`), or the request is refused with `422`. Left out, it is `<output name>-<execution id>.<suffix>` at the root, for example `heatmap-3f2a....npz`; a synchronous run has no execution id, so a random one stands in. |
+| `output_path` | no | Where the output file goes, relative to the root. It must end in the output format's suffix (`.npz` for a `score_grid`, `.tif` for a `score_pyramid`, `.h5` for an `embedding_table`), or the request is refused with `422`. Left out, it is `<output name>-<execution id>.<suffix>` at the root, for example `heatmap-3f2a....npz`; a synchronous run has no execution id, so a random one stands in. |
 | `requested_timeout_seconds` | no | A positive integer. The deadline is admission time plus this, six hours by default. A longer value is cut to 24 hours. |
 
 Any other key is refused. Rules for the paths:
@@ -219,7 +219,7 @@ scored = ~np.isnan(scores[0])   # bool, (rows, columns): False where no tile was
 print(scores.shape, float(scores[0][scored].mean()))
 ```
 
-The embedding pipelines write an `embedding_table`, an HDF5 file. [Data Formats](../reference/formats.md) describes every array in both.
+`episeg-heatmap` writes a `score_pyramid`, a pyramidal BigTIFF that opens lazily in any TIFF viewer (QuPath, xOpat, OpenSlide, pyvips). The embedding pipelines write an `embedding_table`, an HDF5 file. [Data Formats](../reference/formats.md) describes each format.
 
 ---
 

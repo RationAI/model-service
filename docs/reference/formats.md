@@ -93,12 +93,38 @@ image of the slide's size is the grid scaled by `cell_size`. Several channels
 are allowed; a consumer that needs one (an EMPAIA continuous pixelmap) checks
 it itself. Written by the `stitch` gather that ends a pipeline.
 
+## `score_pyramid`
+
+- **Media type:** `application/vnd.rationai.score-pyramid+tiff; version=1`
+- **File suffix:** `.tif`
+- **Value type:** `score_pyramid`
+- **Made by:** [`score_pyramid`](components.md#score_pyramid-item-transform)
+- **Published to EMPAIA by:** no publisher yet
+- **Code:** `src/components/value_types/score_pyramid.py`
+
+`score_pyramid` v1: a one-channel score map as an 8-bit image of its slide level.
+
+Media type `application/vnd.rationai.score-pyramid+tiff; version=1`. A tiled,
+pyramidal BigTIFF (`.tif`), DEFLATE-compressed in 512 px tiles, as ratiopath's
+`write_big_tiff` saves masks:
+
+- the first page is the whole slide level the scores were computed at, one
+  uint8 band: a score of 0..1 times 255, truncated; a cell no tile scored is 0;
+- each page after it halves the one before, so a viewer reads only the
+  resolution and region it shows;
+- the resolution tags hold that level's pixels per millimetre (1000 / mpp).
+
+A map with cells coarser than the level's pixels is scaled up by repeating
+each cell, then cut to the level's size. The file opens lazily in any viewer
+that reads pyramidal TIFF (QuPath, xOpat, OpenSlide, pyvips). Written when a
+pipeline ends in `stitch` and then `score_pyramid`.
+
 ## `value`
 
 - **Media type:** `application/vnd.rationai.value+json; version=1`
 - **File suffix:** `.json`
 - **Value type:** `value`
-- **Made by:** no gather yet
+- **Made by:** no component yet
 - **Published to EMPAIA by:** [`primitive`](components.md#primitive-publisher) as `bool`, `float`, `integer`, `string`
 - **Code:** `src/components/value_types/value.py`
 

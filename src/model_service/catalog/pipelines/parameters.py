@@ -121,7 +121,7 @@ class Binder:
         self._caller = values or {}
         self._values = {
             **{name: p.default for name, p in (declared or {}).items()},
-            **(values or {}),
+            **self._caller,
         }
         self._named: set[str] = set()
         self._defaults: dict[YamlPath, YamlPath] = {}
