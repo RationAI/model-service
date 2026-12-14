@@ -115,11 +115,11 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(ExecutionErrorCode.RUN_OUTCOME_UNKNOWN, "run_outcome_unknown")
         self.assertEqual(
             score_grid.FORMAT.media_type,
-            "application/vnd.rationai.score-grid+npz; version=2",
+            "application/vnd.rationai.score-grid+npz; version=1",
         )
         self.assertEqual(
             embedding_table.FORMAT.media_type,
-            "application/vnd.rationai.embedding-table+hdf5; version=3",
+            "application/vnd.rationai.embedding-table+hdf5; version=1",
         )
 
     def test_run_request_keeps_its_field_names(self) -> None:

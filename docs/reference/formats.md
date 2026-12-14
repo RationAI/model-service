@@ -6,17 +6,17 @@ A data format is a named, versioned file shape that a value type is written in. 
 
 ## `embedding_table`
 
-- **Media type:** `application/vnd.rationai.embedding-table+hdf5; version=3`
+- **Media type:** `application/vnd.rationai.embedding-table+hdf5; version=1`
 - **File suffix:** `.h5`
 - **Value type:** `table`
 - **Made by:** [`stack`](components.md#stack-gather)
 - **Published to EMPAIA by:** no publisher yet
 - **Code:** `src/components/value_types/table.py`
 
-`embedding_table` v3: one feature row per tile of a slide level.
+`embedding_table` v1: one feature row per tile of a slide level.
 
-Media type `application/vnd.rationai.embedding-table+hdf5; version=3`. An
-HDF5 file (`.h5`), whose `schema_version` attribute is 3:
+Media type `application/vnd.rationai.embedding-table+hdf5; version=1`. An
+HDF5 file (`.h5`), whose `schema_version` attribute is 1:
 
 - `coordinates`: int64 (tiles, 2), each tile's top-left corner (x, y) in
   pixels of the slide level the tiles were read at;
@@ -24,7 +24,7 @@ HDF5 file (`.h5`), whose `schema_version` attribute is 3:
   i and holding one vector per summary, in `summary_names` order. A table
   with no tile (every tile was background) is (0, summaries, 0);
 - file attributes, the header:
-  - `schema_version`: 3;
+  - `schema_version`: 1;
   - `model_id`: the model that computed the features;
   - `summary_names`: the names of its summaries, e.g. `global`,
     `local_mean` (strings);
@@ -66,16 +66,16 @@ converters write it from the annotations a user drew.
 
 ## `score_grid`
 
-- **Media type:** `application/vnd.rationai.score-grid+npz; version=2`
+- **Media type:** `application/vnd.rationai.score-grid+npz; version=1`
 - **File suffix:** `.npz`
 - **Value type:** `scores`
 - **Made by:** [`stitch`](components.md#stitch-gather)
 - **Published to EMPAIA by:** [`continuous_pixelmap`](components.md#continuous_pixelmap-publisher) as `continuous_pixelmap`
 - **Code:** `src/components/value_types/scores.py`
 
-`score_grid` v2: scores, one per cell of a grid laid over a slide level.
+`score_grid` v1: scores, one per cell of a grid laid over a slide level.
 
-Media type `application/vnd.rationai.score-grid+npz; version=2`. A NumPy
+Media type `application/vnd.rationai.score-grid+npz; version=1`. A NumPy
 `.npz` archive holding what the model produced, at the resolution it produced
 it:
 

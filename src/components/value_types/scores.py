@@ -1,6 +1,6 @@
-"""`score_grid` v2: scores, one per cell of a grid laid over a slide level.
+"""`score_grid` v1: scores, one per cell of a grid laid over a slide level.
 
-Media type `application/vnd.rationai.score-grid+npz; version=2`. A NumPy
+Media type `application/vnd.rationai.score-grid+npz; version=1`. A NumPy
 `.npz` archive holding what the model produced, at the resolution it produced
 it:
 
@@ -43,7 +43,7 @@ if TYPE_CHECKING:
 
 FORMAT = Format(
     name="score_grid",
-    version=2,
+    version=1,
     extension="npz",
     type_name="score-grid",
     container="npz",
