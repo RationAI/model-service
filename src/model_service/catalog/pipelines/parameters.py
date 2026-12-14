@@ -86,13 +86,11 @@ class Parameter:
         default: The file's value, patched by the environment.
         value: The value this run uses: the default, or the caller's.
         schema: The JSON Schema of its values, the one its bound options share.
-        bindings: The options it sets, in file order.
     """
 
     default: Any
     value: Any
     schema: dict[str, Any] = field(compare=False)
-    bindings: tuple[Binding, ...]
 
 
 class Binder:
@@ -182,7 +180,7 @@ class Binder:
         return self._defaults.get(path, path)
 
     def parameters(self) -> dict[str, Parameter] | None:
-        """The declared parameters with their schemas and bindings.
+        """The declared parameters with their values and schemas.
 
         Returns:
             Each parameter by name, or None after an error: a parameter bound
@@ -201,12 +199,7 @@ class Binder:
                     self._mismatched(name, first, binding)
                     break
             else:
-                found[name] = Parameter(
-                    declared.default,
-                    self._values[name],
-                    schema,
-                    tuple(b for b, _ in bindings),
-                )
+                found[name] = Parameter(declared.default, self._values[name], schema)
         return None if self._ctx.errors else found
 
     def _mismatched(self, name: str, first: Binding, other: Binding) -> None:

@@ -184,32 +184,37 @@ class Marketplace:
 
 async def register_until_done(
     marketplace: Marketplace,
-    apps: Sequence[PipelineApp],
+    apps: Callable[[], Sequence[PipelineApp]],
     triggers: PreprocessingTriggers | None = None,
     *,
     retry_seconds: float = RETRY_SECONDS,
-) -> None:
+) -> Sequence[PipelineApp]:
     """Keep trying until every app and its triggers are registered; failures are logged, not raised.
 
     Any failure is logged and retried, so registration never ends unseen in
-    the background.
+    the background. Each attempt asks for the apps again, so a catalog reload
+    replaces apps the marketplace keeps refusing.
 
     Args:
         marketplace: The marketplace to register in.
-        apps: The apps to register.
+        apps: Gives the apps that should be registered now.
         triggers: The preprocessing triggers to align with the apps; None
             leaves triggers alone.
         retry_seconds: The wait between attempts.
+
+    Returns:
+        The apps the successful attempt registered.
     """
     failures = 0
     while True:
+        latest = apps()
         try:
-            await marketplace.register(apps)
+            await marketplace.register(latest)
             if triggers is not None:
-                await triggers.ensure(apps)
+                await triggers.ensure(latest)
             # Last, so owned triggers have left a retired app before it goes.
-            await marketplace.retire_absent(apps)
-            return
+            await marketplace.retire_absent(latest)
+            return latest
         except Exception as error:
             failures += 1
             logger.log(
@@ -232,9 +237,9 @@ async def register_as_apps_change(
 ) -> None:
     """Register the apps, and again each time they change, until cancelled.
 
-    One registration runs at a time: apps that change while it retries are
-    registered after it succeeds, so an older registration never retires
-    newer apps in this process.
+    One registration runs at a time, and each of its attempts takes the apps
+    as they are then, so an older registration never retires newer apps in
+    this process.
 
     Args:
         marketplace: The marketplace to register in.
@@ -246,12 +251,10 @@ async def register_as_apps_change(
     """
     registered: Sequence[PipelineApp] | None = None
     while True:
-        latest = apps()
-        if latest != registered:
-            await register_until_done(
-                marketplace, latest, triggers, retry_seconds=retry_seconds
+        if apps() != registered:
+            registered = await register_until_done(
+                marketplace, apps, triggers, retry_seconds=retry_seconds
             )
-            registered = latest
         await asyncio.sleep(poll_seconds)
 
 

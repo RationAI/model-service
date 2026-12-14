@@ -45,9 +45,9 @@ class ContinuousPixelmap(Publisher):
     level. Tiles are dense, so an unscored cell inside an uploaded tile reads
     0, but a tile without a scored cell is not uploaded. EMPAIA pixelmaps
     carry one channel here, so a multi-channel grid is refused when the
-    pipeline loads. The SDK declares
-    the pixelmap's range as [0, 1] and a grid with scores outside it is
-    refused, so the grid must hold probabilities, not logits.
+    pipeline loads. The SDK declares the pixelmap's range as [0, 1] and a
+    grid with scores outside it is refused, so the grid must hold
+    probabilities, not logits.
     """
 
     name = "continuous_pixelmap"
@@ -108,7 +108,8 @@ class ContinuousPixelmap(Publisher):
         Raises:
             EmpaiaGatewayError: Not retryable if the file is not a readable
                 score grid, has more than one channel, scores no part of the
-                slide, or scores outside [0, 1]; as the gateway raises it if reading slide info fails.
+                slide, or scores outside [0, 1]; as the gateway raises it if
+                reading slide info fails.
         """
         try:
             grid = await asyncio.to_thread(score_grid.read, artifact, media_type)

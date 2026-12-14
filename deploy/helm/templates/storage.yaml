@@ -26,5 +26,5 @@ spec:
   storageClassName: {{ .Values.storage.storageClassName | quote }}
   resources:
     requests:
-      storage: {{ .Values.storage.scratchSize }}
+      storage: {{ required "storage.scratchSize is required with storage.outputSize" .Values.storage.scratchSize }}
 {{- end }}

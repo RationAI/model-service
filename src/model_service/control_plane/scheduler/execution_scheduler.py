@@ -234,6 +234,7 @@ class ExecutionScheduler:
             # The rest of the request's log lines name the execution.
             EXECUTION_ID.set(existing.id)
             return ScheduleResult(self._view(existing), created=False)
+        # Fail fast on an unknown pipeline, before the provider prepares inputs.
         self._resolve_pipeline(request.pipeline_id, None)
         with _unavailable_as_scheduling(SCHEDULING_UNAVAILABLE):
             now = await self._repository.now()

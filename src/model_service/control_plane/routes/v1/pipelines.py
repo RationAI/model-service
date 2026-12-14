@@ -215,7 +215,8 @@ def create_router(
                 `model_contract_mismatch` when a model runs another
                 declaration than the one resolved here).
         """
-        return await run_synchronously(request, runner.run(pipeline_id, body))
+        invocation = body.invocation(body.deadline_at)
+        return await run_synchronously(request, runner.run(pipeline_id, invocation))
 
     @router.post(
         "/{pipeline_id}/schedule",

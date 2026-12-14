@@ -11,6 +11,13 @@ from pydantic import Field
 from components import Options, Transform, Value
 
 
+FILTERS = {
+    "bilinear": Image.Resampling.BILINEAR,
+    "bicubic": Image.Resampling.BICUBIC,
+    "nearest": Image.Resampling.NEAREST,
+}
+
+
 class ResizeOptions(Options):
     """Options of the `resize` transform.
 
@@ -70,7 +77,7 @@ class Resize(Transform):
         height, width = self._output_size(*tiles.shape[2:])
         if (height, width) == tiles.shape[2:]:
             return tiles
-        resample = getattr(Image.Resampling, self.options.interpolation.upper())
+        resample = FILTERS[self.options.interpolation]
         resized = [
             np.asarray(
                 Image.fromarray(np.ascontiguousarray(tile.transpose(1, 2, 0))).resize(

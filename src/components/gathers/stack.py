@@ -28,9 +28,9 @@ class Stack(Gather):
 
     `steps: [tiles, <encoder>, stack]`; as the last step it makes the
     pipeline's `embedding_table` file. Tiles arrive in key order, so the rows
-    follow the grid row by row, and tiles the split skipped have no row. A table with no tile is empty.
-    The item it gives holds a `TableFile`, the path to the finished file, not
-    the rows.
+    follow the grid row by row, and tiles the split skipped have no row. A
+    table with no tile is empty. The item it gives holds a `TableFile`, the
+    path to the finished file, not the rows.
     """
 
     name = "stack"

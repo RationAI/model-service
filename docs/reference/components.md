@@ -83,10 +83,10 @@ Runs an ONNX graph on ONNX Runtime, optionally through TensorRT.
 
 The graph takes the batch as the host gives it (the values the model
 takes, e.g. uint8 RGB tiles `(N, 3, tile_size, tile_size)`, unless `pre:`
-changes them) as its first
-input and returns its first output. Input and output names are read from
-the graph. The TensorRT engine cache lives in the model's cache
-directory, so a changed model never reuses a stale engine.
+changes them) as its first input and returns its first output. Input and
+output names are read from the graph. The TensorRT engine cache lives in
+the model's cache directory, so a changed model never reuses a stale
+engine.
 
 - **Usable in:** model `runtime:`
 - **Example:** `{use: onnx}`
@@ -458,9 +458,9 @@ Stacks each tile's embedding as a row of one table.
 
 `steps: [tiles, <encoder>, stack]`; as the last step it makes the
 pipeline's `embedding_table` file. Tiles arrive in key order, so the rows
-follow the grid row by row, and tiles the split skipped have no row. A table with no tile is empty.
-The item it gives holds a `TableFile`, the path to the finished file, not
-the rows.
+follow the grid row by row, and tiles the split skipped have no row. A
+table with no tile is empty. The item it gives holds a `TableFile`, the
+path to the finished file, not the rows.
 
 - **Usable in:** pipeline `steps:`
 - **Example:** `{use: stack}`
@@ -581,9 +581,9 @@ in every slide level from the coarsest one that keeps
 level. Tiles are dense, so an unscored cell inside an uploaded tile reads
 0, but a tile without a scored cell is not uploaded. EMPAIA pixelmaps
 carry one channel here, so a multi-channel grid is refused when the
-pipeline loads. The SDK declares
-the pixelmap's range as [0, 1] and a grid with scores outside it is
-refused, so the grid must hold probabilities, not logits.
+pipeline loads. The SDK declares the pixelmap's range as [0, 1] and a
+grid with scores outside it is refused, so the grid must hold
+probabilities, not logits.
 
 - **Usable in:** EMPAIA provider settings `outputs:`
 - **Example:** `{outputs: {<output>: {type: continuous_pixelmap}}}`

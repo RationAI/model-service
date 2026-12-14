@@ -11,8 +11,8 @@ from model_service.control_plane.pipeline_requests import prepared_run
 
 
 if TYPE_CHECKING:
+    from model_service.contracts.invocation import Invocation
     from model_service.contracts.result import RunResult
-    from model_service.control_plane.routes.v1.pipelines import ImmediatePipelineRequest
     from model_service.control_plane.scheduler.protocols import (
         PipelineDispatch,
         PipelineResolver,
@@ -35,10 +35,8 @@ class SynchronousPipelineService:
         self._resolve_pipeline = resolve_pipeline
         self._dispatch = dispatch
 
-    async def run(
-        self, pipeline_id: str, request: ImmediatePipelineRequest
-    ) -> RunResult:
-        """Resolve the pipeline with the request's parameters, check the request, run it.
+    async def run(self, pipeline_id: str, invocation: Invocation) -> RunResult:
+        """Resolve the pipeline with the invocation's parameters, check it, run it.
 
         The runner gets the resolved document, so it executes what was
         checked here even if the catalog changes meanwhile. The invocation's
@@ -46,7 +44,7 @@ class SynchronousPipelineService:
 
         Args:
             pipeline_id: The pipeline to run.
-            request: Inputs, parameters, output path and deadline.
+            invocation: Inputs, parameters, output path and deadline.
 
         Returns:
             Each output's file and media type.
@@ -61,9 +59,7 @@ class SynchronousPipelineService:
             UnknownOutcomeError: If it is unknown whether the run happened.
         """
         resolved, invocation = prepared_run(
-            self._resolve_pipeline,
-            pipeline_id,
-            request.invocation(request.deadline_at),
+            self._resolve_pipeline, pipeline_id, invocation
         )
         if invocation.deadline_at <= datetime.now(UTC):
             raise InvalidInvocation("deadline_at must be in the future")

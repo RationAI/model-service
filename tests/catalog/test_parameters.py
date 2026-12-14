@@ -298,11 +298,13 @@ def test_the_parameters_schema_describes_the_parameters_a_run_may_send(
             [
                 f"{FILE}:steps[0].stride_fraction.parameter: no parameter `strid`. "
                 "Parameters: stride. Hint: did you mean `stride`?",
-                f"{FILE}:parameters.stride: parameter `stride` is bound to no "
-                "option. Bind it with `<option>: {parameter: stride}` in a "
-                "step. Hint: bind it or remove it",
             ],
             id="a binding to an undeclared parameter",
+        ),
+        pytest.param(
+            STRIDE.replace("use: tiles", "use: tilez"),
+            [f"{FILE}:steps[0].use: no component `tilez`"],
+            id="a misspelt component whose options bind",
         ),
         pytest.param(
             STRIDE.replace("{default: 0.5}", "{default: 2}"),
@@ -367,12 +369,6 @@ def test_two_tiling_steps_bound_to_separate_parameters_are_set_separately(
 
     assert (stride(tuned, 0), stride(tuned, 4)) == (0.5, 0.25)
     assert tuned.parameter_values() == {"first": 0.5, "second": 0.25}
-    assert [
-        (n, [b.path for b in p.bindings]) for n, p in resolved.parameters.items()
-    ] == [
-        ("first", [("steps", 0)]),
-        ("second", [("steps", 4)]),
-    ]
 
 
 def test_two_tiling_steps_bound_to_one_parameter_are_set_together(
@@ -383,5 +379,3 @@ def test_two_tiling_steps_bound_to_one_parameter_are_set_together(
     tuned = resolved.with_parameters({"first": 0.25})
 
     assert (stride(tuned, 0), stride(tuned, 4)) == (0.25, 0.25)
-    (first,) = resolved.parameters.values()
-    assert [b.path for b in first.bindings] == [("steps", 0), ("steps", 4)]

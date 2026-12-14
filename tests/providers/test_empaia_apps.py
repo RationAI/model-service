@@ -9,7 +9,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import httpx
 import jsonschema
@@ -39,6 +39,10 @@ from model_service.providers.empaia.triggers import PreprocessingTriggers
 from tests.support.catalogs import load_catalog
 from tests.support.paths import RATIONAI_TEST
 from tests.support.pipeline_catalog import REGISTRY, model_file, write
+
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 CATALOG = Path(__file__).resolve().parents[2] / "catalog"
@@ -346,10 +350,10 @@ class RegistrationTests(unittest.IsolatedAsyncioTestCase):
             NoCredentials(),
             transport=httpx.MockTransport(answer),
         )
-        apps = [prostate_app()]
+        app = prostate_app()
 
         with self.assertLogs("model_service.providers.empaia.registration") as logs:
-            await register_until_done(marketplace, apps, retry_seconds=0)
+            await register_until_done(marketplace, lambda: [app], retry_seconds=0)
 
         self.assertEqual(answers, [])
         # Repeated failures are a setting, not an outage: errors from the third.
@@ -408,9 +412,11 @@ FOREIGN_APPS = [
 class FakeMarketplace:
     """The marketplace mock's portal-app routes, in memory, shared by every client."""
 
-    def __init__(self, *apps: dict[str, Any]) -> None:
+    def __init__(self, *apps: dict[str, Any], refuse: str = "") -> None:
         self.apps = {str(app["id"]): app for app in apps}
         self.deleted: list[str] = []
+        self.refuse = refuse
+        self.refused = 0
 
     def client(self) -> Marketplace:
         async def handle(request: httpx.Request) -> httpx.Response:
@@ -419,6 +425,9 @@ class FakeMarketplace:
             path = request.url.path.removeprefix("/v1")
             if request.method == "POST" and path == "/custom-mock/portal-apps":
                 body = json.loads(request.content)
+                if body["id"] == self.refuse:
+                    self.refused += 1
+                    return httpx.Response(422)
                 self.apps[body["id"]] = body
                 return httpx.Response(200)
             if request.method == "PUT" and path.startswith("/custom-mock/apps/"):
@@ -448,6 +457,14 @@ class FakeMarketplace:
         )
 
 
+async def eventually(condition: Callable[[], bool]) -> None:
+    """Wait up to 5 s for the condition, letting other tasks run."""
+    with contextlib.suppress(TimeoutError):
+        async with asyncio.timeout(5):
+            while not condition():
+                await asyncio.sleep(0)
+
+
 class ReconcileTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_renamed_app_replaces_the_old_and_foreign_apps_stay(
         self,
@@ -455,7 +472,7 @@ class ReconcileTests(unittest.IsolatedAsyncioTestCase):
         marketplace = FakeMarketplace(RETIRED_APP, *FOREIGN_APPS)
         app = prostate_app()
 
-        await register_until_done(marketplace.client(), [app], retry_seconds=0)
+        await register_until_done(marketplace.client(), lambda: [app], retry_seconds=0)
 
         self.assertEqual(
             sorted(marketplace.apps),
@@ -473,13 +490,17 @@ class ReconcileTests(unittest.IsolatedAsyncioTestCase):
             "model_service.providers.empaia.registration", level="WARNING"
         ):
             await asyncio.gather(
-                register_until_done(marketplace.client(), [app], retry_seconds=0),
-                register_until_done(marketplace.client(), [app], retry_seconds=0),
+                register_until_done(
+                    marketplace.client(), lambda: [app], retry_seconds=0
+                ),
+                register_until_done(
+                    marketplace.client(), lambda: [app], retry_seconds=0
+                ),
             )
         self.assertEqual(sorted(marketplace.apps), expected)
 
         # A replica restarting later replaces the app with itself, nothing more.
-        await register_until_done(marketplace.client(), [app], retry_seconds=0)
+        await register_until_done(marketplace.client(), lambda: [app], retry_seconds=0)
 
         self.assertEqual(sorted(marketplace.apps), expected)
         self.assertEqual(marketplace.deleted, ["retired"])
@@ -505,10 +526,7 @@ class ReconcileTests(unittest.IsolatedAsyncioTestCase):
                     *(app["id"] for app in FOREIGN_APPS),
                 ]
             )
-            with contextlib.suppress(TimeoutError):
-                async with asyncio.timeout(5):
-                    while sorted(marketplace.apps) != expected:
-                        await asyncio.sleep(0)
+            await eventually(lambda: sorted(marketplace.apps) == expected)
             self.assertEqual(sorted(marketplace.apps), expected)
 
         following = asyncio.create_task(
@@ -528,6 +546,33 @@ class ReconcileTests(unittest.IsolatedAsyncioTestCase):
             sorted(marketplace.deleted),
             sorted(app.portal_app_id for app in pipeline_apps(deployed)),
         )
+
+    async def test_a_reload_replaces_an_app_the_marketplace_keeps_refusing(
+        self,
+    ) -> None:
+        deployed = load_catalog(CATALOG)
+        with tempfile.TemporaryDirectory() as tmp:
+            refused = tmp_catalog(Path(tmp), "modes: {standalone: {}}")
+        (app,) = pipeline_apps(refused)
+        marketplace = FakeMarketplace(refuse=app.portal_app_id)
+        in_use = refused
+        apps = CatalogApps(lambda: in_use)
+        following = asyncio.create_task(
+            register_as_apps_change(
+                marketplace.client(), apps.current, poll_seconds=0, retry_seconds=0
+            )
+        )
+        expected = sorted(app.portal_app_id for app in pipeline_apps(deployed))
+        try:
+            with self.assertLogs("model_service.providers.empaia.registration"):
+                await eventually(lambda: marketplace.refused > 0)
+                # The author fixes the pipeline: the reload drops the refused app.
+                in_use = deployed
+                await eventually(lambda: sorted(marketplace.apps) == expected)
+        finally:
+            following.cancel()
+            await asyncio.gather(following, return_exceptions=True)
+        self.assertEqual(sorted(marketplace.apps), expected)
 
 
 class TriggerTests(unittest.IsolatedAsyncioTestCase):
@@ -610,7 +655,10 @@ class TriggerTests(unittest.IsolatedAsyncioTestCase):
         marketplace = FakeMarketplace(RETIRED_APP)
 
         await register_until_done(
-            marketplace.client(), [self.app, other], self.mds(ours), retry_seconds=0
+            marketplace.client(),
+            lambda: [self.app, other],
+            self.mds(ours),
+            retry_seconds=0,
         )
 
         self.assertEqual(

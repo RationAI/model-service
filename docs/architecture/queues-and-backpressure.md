@@ -30,7 +30,7 @@ When a request arrives at the HTTP Proxy (or via a Deployment Handle), it is rou
 - **Behavior**:
   - Controls the maximum number of requests allowed to wait for assignment.
   - If the queue is full, new requests are immediately rejected with a **503 Service Unavailable** error (or a `BackPressureError` in Python).
-  - Inside a pipeline run a refused call stops the run, and the execution goes back to `queued` without counting the attempt, as in [Cold Starts of Scheduled Runs](#cold-starts-of-scheduled-runs). The run starts over on the next try.
+  - Inside a pipeline run a refused call is made again after 0.5 s, doubling up to 5 s, without using one of the call's attempts; the run's deadline ends the wait. Only a refused `describe()` sends the execution back to `queued`, as in [Cold Starts of Scheduled Runs](#cold-starts-of-scheduled-runs).
 
 ### Why limit this?
 
@@ -114,4 +114,3 @@ A synchronous caller gets these refusals as a retryable `429` `pipeline_runner_b
 | **Several slides at once**     | Raise `serving.max_replicas` of the model, and the runner's seats.                                               |
 | **More scheduled runs**        | Raise the runner's `max_ongoing_requests` or `max_replicas`, and its `max_queued_requests` to match.              |
 | **Fewer cold starts**          | Set `serving.min_replicas: 1` for the model, at the cost of a GPU held while idle.                               |
-| **`model_failed` under load**  | If the runner's log shows Serve refused the calls, raise `serving.max_queued_requests` or lower the runner's seats. |

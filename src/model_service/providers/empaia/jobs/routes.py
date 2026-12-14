@@ -165,9 +165,7 @@ def _payload(body: EmpaiaExecutionRequest) -> dict[str, JsonValue]:
         api_url=body.app_api,
         job_id=body.job_id,
         credential=body.access_token,
-    ).model_dump(
-        mode="json", include={"installation_id", "api_url", "job_id", "credential"}
-    )
+    ).model_dump(mode="json")
 
 
 def remote_status(execution: ExecutionView) -> EmpaiaExecutionStatus:

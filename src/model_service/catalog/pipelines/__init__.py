@@ -17,7 +17,6 @@ from model_service.catalog.pipelines.document import (
 )
 from model_service.catalog.pipelines.output import PipelineOutput
 from model_service.catalog.pipelines.parameters import (
-    Binding,
     InvalidParameters,
     Parameter,
 )
@@ -32,7 +31,6 @@ from model_service.catalog.pipelines.steps import ModelStep, PipelineStep
 
 __all__ = [
     "FOLDER",
-    "Binding",
     "InvalidParameters",
     "ModelStep",
     "Parameter",

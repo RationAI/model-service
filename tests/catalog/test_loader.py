@@ -314,7 +314,7 @@ def test_files_that_cannot_be_read_as_documents_are_errors(
     assert errors(root) == [expected]
 
 
-def test_an_pipeline_calling_a_broken_model_gets_no_second_error(root: Path) -> None:
+def test_a_pipeline_calling_a_broken_model_gets_no_second_error(root: Path) -> None:
     write(root, "models/m1.yaml", MODEL)
     write(root, "models/broken.yaml", "input: {type: image, shape: [3, 8, 8]}\n")
     pipeline = """

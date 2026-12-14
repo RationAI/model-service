@@ -11,7 +11,8 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, Any, ClassVar
 
-from components import Commit, EmpaiaOutput, Publisher
+from components import Commit, EmpaiaOutput, PrimitiveType, Publisher
+from components.providers.empaia.publishers.primitive import primitive_body
 from components.value_types import value
 
 
@@ -62,8 +63,12 @@ class MyComponent(Publisher):
             The commit that writes it.
         """
         scalar = await asyncio.to_thread(value.read, artifact, media_type)
+        # The gateway posts an SDK request model, not a dict.
+        body = primitive_body(
+            item.name, gateway.job_id, PrimitiveType.STRING, str(scalar)
+        )
 
         async def commit() -> None:
-            await gateway.post_output(item.name, {"value": str(scalar)})
+            await gateway.post_output(item.name, body)
 
         return commit

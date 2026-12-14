@@ -100,7 +100,7 @@ rayGpuImage:
 
 # Volumes the chart creates (every claim survives an uninstall): PostgreSQL's
 # data, the model workers' TensorRT and Hugging Face caches, and, when
-# `outputSize` is set, shared outputs and scratch for runs.
+# `outputSize` is set, shared outputs and scratch for runs (`scratchSize`).
 storage:
   storageClassName: ""
   tensorrtCacheSize: 20Gi

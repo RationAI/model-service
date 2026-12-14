@@ -26,7 +26,7 @@
 - **transform**: Maps each item to one item. One that works on bare arrays also fits `pre` and `post`.
 - **validity band**: Where on the slide data is meaningful. Mask steps (`tissue_otsu`, `roi`, `mask_input`, `score_threshold`) narrow it, and `tiles` skips the rest.
 - **value**: What flows from step to step: value type, dtype, shape, resolution, and whether it is one item or many.
-- **value type**: `slide`, `image`, `scores`, `embedding`, `table`, `value` or `regions`.
+- **value type**: `slide`, `image`, `scores`, `score_pyramid`, `embedding`, `table`, `value` or `regions`.
 
 ## Running
 

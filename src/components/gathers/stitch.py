@@ -1,8 +1,9 @@
 """`stitch`: averages per-tile score maps into one map placed over a slide level.
 
 Ratiopath's memory-mapped `MaskBuilder` averages overlapping scores, sized
-and strided from the split's `Grid`. The result is one item backed by a temporary file, which the runner releases once the
-next step has read it, or after writing it when `stitch` ends the pipeline.
+and strided from the split's `Grid`. The result is one item backed by a
+temporary file, which the runner releases once the next step has read it, or
+after writing it when `stitch` ends the pipeline.
 """
 
 from __future__ import annotations

@@ -63,7 +63,7 @@ A pipeline run starts further out: Control Plane → Pipeline Runner, which then
 
 Why this layering:
 
-- Keep routing and control concerns in the head node.
+- Keep routing and the Ray Serve controller in the head node.
 - Keep model execution isolated in worker replicas.
 - Allow multiple models (CPU/GPU) to coexist under one gateway.
 - Keep admission, status and cancellation of pipeline runs outside Ray, so they keep working while Ray is down.
@@ -73,7 +73,7 @@ The main components are:
 1. **Ray Service (The Platform)**: The Kubernetes Custom Resource (CR) that defines the entire Ray cluster and the Serve application(s) running on top of it.
 2. **Ray Cluster**: The physical set of Kubernetes pods, consisting of a **Head Node** and multiple **Worker Nodes**.
 3. **Infrastructure Actors**:
-   - **Controller**: Manages the control plane, API calls, and autoscaling (does not handle requests).
+   - **Controller**: Manages Serve deployments and their replicas, and runs the autoscaler (does not handle requests).
    - **HTTP Proxy**: Ingress point that routes requests to applications.
 4. **Serve Application (The Service Boundary)**: A standalone version of your code, including all its deployments and logic. Defined by an import path.
 5. **Serve Deployment (The Functional Unit)**: A managed group of replicas. It defines scaling rules (`num_replicas`, `num_cpus`) and versioning.

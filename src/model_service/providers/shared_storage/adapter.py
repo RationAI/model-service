@@ -4,7 +4,7 @@ The caller's idempotency key identifies a submission. Scheduled attempts write
 below `.attempts/<execution>/` in the shared-storage root; finish moves the
 accepted attempt's artifacts to their requested paths and removes that
 directory, including failed and superseded attempts. Only the control plane
-imports this module; the pipeline runner loads provider.py alone.
+imports this module; the pipeline runner loads runner.py and access.py.
 """
 
 from __future__ import annotations

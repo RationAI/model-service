@@ -348,7 +348,7 @@ class ExecutionSchedulerTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual({r.pipeline["id"] for r in fake.pipelines}, {"a1", "a2"})
 
-    async def test_admission_rejects_an_pipeline_that_is_not_deployed(self) -> None:
+    async def test_admission_rejects_a_pipeline_that_is_not_deployed(self) -> None:
         repository = InMemoryExecutionRepository()
         scheduler, _ = self._scheduler_and_worker(
             repository, StubSharedStorageProvider(), FakeDispatch({})

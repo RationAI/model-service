@@ -16,7 +16,6 @@ import hashlib
 import json
 import logging
 from contextlib import asynccontextmanager
-from copy import deepcopy
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -223,7 +222,7 @@ class EmpaiaProviderAdapter(ProviderAdapter):
                 raise_preparation_error(error)
         invocation = Invocation(
             inputs={name: ProviderInput(name=name) for name in admitted.inputs},
-            parameters=deepcopy(admitted.parameters),
+            parameters=admitted.parameters,
             input_access=InputAccessContext(
                 kind=INPUT_ACCESS_KIND,
                 state=EmpaiaInputState(

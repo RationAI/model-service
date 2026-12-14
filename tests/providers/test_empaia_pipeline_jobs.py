@@ -356,7 +356,7 @@ async def test_the_same_job_posted_twice_runs_once(
         ("missing", 404, "unknown_pipeline"),
     ],
 )
-async def test_an_pipeline_not_offered_in_empaia_is_refused(
+async def test_a_pipeline_not_offered_in_empaia_is_refused(
     tmp_path: Path,
     catalog: Catalog,
     slide: Path,

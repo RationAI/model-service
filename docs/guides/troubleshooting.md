@@ -313,6 +313,8 @@ Then upload `merged-unified-model.onnx` to MLflow. Your server needs enough RAM 
 - `model_failed` (retried): Three model calls in a row failed, or the model's `describe()` could not be reached. Usually an out-of-memory kill or a crashed replica.
 - `model_contract_mismatch` (retried): The replica runs another model file or other weights than the execution was admitted with, checked before the run and on every tile, so a model changed mid-run fails the run instead of mixing versions. During a rollout this passes; it lasts for executions admitted before a change of the model's digest.
 - `invalid_model_output` (not retried): A tile's output broke the model's `output:` declaration. The replica logs `<id> returned <what>. Hint: <fix>`.
+- `input_unavailable`: An EMPAIA job's input could not be fetched from the App Service; the `message` gives the App Service's reason, and it is retried when that error is temporary.
+- `run_internal_error`: The runner failed: a file it could not read or write (retried), or an unexpected error, such as a model refusing the value the runner built (not retried). The runner's log has the traceback.
 - `run_deadline_exceeded`, `execution_deadline_exceeded`: The run or the execution ran out of time, most often waiting for a model that never became ready.
 - `run_outcome_unknown` (retried): The connection to the runner broke after the run was sent, typically when a worker pod is replaced, or the runner's answer could not be read.
 - `processing_attempts_exhausted`, `provider_finish_attempts_exhausted`: Attempts or deliveries were abandoned too often because their control-plane pod died or lost its lease.

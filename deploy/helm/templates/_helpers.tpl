@@ -239,7 +239,7 @@ catalog/models/ files `models` selects, patched for `environment`.
 
 {{/*
 The pipelines this release deploys, as JSON {id: document}: the
-catalog/pipelines/ files `pipelines` selects, patched for `environment`. An
+catalog/pipelines/ files `pipelines` selects, patched for `environment`. A
 pipeline whose `{model: <id>}` step names a model this release does not
 deploy fails the render, naming both.
 */}}

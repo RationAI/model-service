@@ -102,7 +102,7 @@ def test_pipelines_load_beside_the_models_they_call(tmp_path: Path) -> None:
     assert list(pipeline.models) == ["prostate-classifier-1"]
 
 
-def test_an_pipeline_naming_an_undeployed_model_names_it(
+def test_a_pipeline_naming_an_undeployed_model_names_it(
     tmp_path: Path,
 ) -> None:
     directory = mount(

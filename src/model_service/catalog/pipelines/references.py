@@ -52,8 +52,7 @@ class ComponentRef(BaseModel):
             The step, or None after an error.
         """
         value = {"use": self.use, **(self.model_extra or {})}
-        component = ctx.component(slots.STEPS, value, path)
-        return component
+        return ctx.component(slots.STEPS, value, path)
 
 
 class ModelRef(BaseModel):

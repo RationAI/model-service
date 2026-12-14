@@ -105,7 +105,9 @@ def build_pipeline(
         if "steps" in document
         else None
     )
-    declared = binder.parameters()
+    # A step that failed may hold a binding, so only resolved steps can show
+    # a parameter bound nowhere.
+    declared = None if steps is None else binder.parameters()
     if fields is None or declared is None or steps is None or ctx.errors:
         return None
     walk = chain.follow(ctx, chain.End(chain.SLIDE, "the run's slide"), "steps", steps)
