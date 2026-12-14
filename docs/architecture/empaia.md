@@ -123,7 +123,7 @@ A path that does not exist in the runner's pod is a retryable failure.
 
 When the run has succeeded, the control plane publishes its output file through the publisher recorded at admission:
 
-- `continuous_pixelmap` publishes a one-channel score grid as a pixelmap on the slide. The pixelmap's range is [0, 1] and the publisher clips scores to it, so the grid should hold probabilities, not logits.
+- `continuous_pixelmap` publishes a one-channel score grid as a pixelmap on the slide. The pixelmap's range is [0, 1] and the publisher refuses a grid with scores outside it, so the grid must hold probabilities, not logits.
 - `primitive` publishes a `value` file as one `bool`, `integer`, `float` or `string`.
 
 Other value types have no publisher, so a pipeline whose output is an embedding table, regions or a multi-channel score grid cannot be offered in EMPAIA. Publishing a new EAD type means writing a publisher ([Writing Components](../guides/writing-components.md#empaia-converters-and-publishers)).

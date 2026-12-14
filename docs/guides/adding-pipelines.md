@@ -86,7 +86,7 @@ A pipeline with only `tiles` sends every grid tile of the slide to the model, gl
 - `roi`: the regions the caller sends as the run input `region_of_interest`.
 - `score_threshold`: cells of a stitched score map at or above `threshold`.
 
-Put them before the `tiles` they should affect. Several combine, and a tile must pass every one. `min_valid_fraction` of `tiles` sets how much of a tile each mask must mark valid; at the default `0.0` any valid pixel is enough. A tile only needs to share some area with one `roi` region.
+Put them before the `tiles` they should affect. Several combine, and a tile must pass every one. `min_valid_fraction` of `tiles` sets how much of a tile each mask must mark valid; at the default `0.0` any valid pixel is enough. A tile only needs to share some area with one `roi` region. A mask file whose width-to-height ratio differs from the slide's by more than 2% is refused. A run refuses a slide with no level within 1.5x of the `mpp` it reads at, instead of reading another resolution.
 
 ### `parameters`
 

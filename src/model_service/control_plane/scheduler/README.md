@@ -49,6 +49,9 @@ cancel ────────────────────────�
 - A runner that isn't ready (`GET /pipelines/ready` within
   `RUNNER_READY_SECONDS`) or rejects with 429, e.g. a model without a replica
   yet, is retried without spending an attempt.
+- When the worker is cancelled at shutdown, a claim still in processing goes back to
+  the queue at once, within 5 s, with its attempt kept and the usual backoff. A
+  provider finish stays on its lease, since its mutation may have started.
 - A publication whose failure is final or whose outcome is unknown is not
   retried; the execution fails and the provider gets a failure report. A
   retryable failure with a known outcome is retried, up to
