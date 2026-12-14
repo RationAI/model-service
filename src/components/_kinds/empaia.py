@@ -91,9 +91,9 @@ class SlideLevel:
 class EmpaiaJobGateway(Protocol):
     """The App Service calls of one job that converters and publishers make.
 
-    Input reads (raw input data, the slide-volume path, the typed slide),
-    posting an output body and uploading a pixelmap pyramid. A new EMPAIA
-    type builds on these, so it needs no new call.
+    The calls are generic reads (raw input data, the slide-volume path, the
+    typed slide), a body post and a pixelmap upload. A type that writes
+    differently adds a gateway method.
     """
 
     @property

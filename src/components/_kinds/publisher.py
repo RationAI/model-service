@@ -34,7 +34,7 @@ class PublisherOptions(Options):
     """
 
     type: str = Field(
-        description="The EAD output type to publish as, e.g. `continuous_pixelmap`."
+        description="The EAD output type to publish as, one of those the publisher lists."
     )
 
 

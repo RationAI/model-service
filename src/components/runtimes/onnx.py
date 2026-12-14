@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
+import numpy as np
 from pydantic import Field
 
 from components import Options, Runtime
@@ -113,9 +114,11 @@ class Onnx(Runtime):
                 batch: The model's input batch.
 
             Returns:
-                The first output.
+                The first output, as float32.
             """
-            return session.run([output_name], {input_name: batch})[0]
+            return session.run([output_name], {input_name: batch})[0].astype(
+                np.float32, copy=False
+            )
 
         return run
 

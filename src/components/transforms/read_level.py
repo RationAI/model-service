@@ -32,6 +32,7 @@ class ReadLevelOptions(Options):
             description=(
                 "Microns per pixel to read the slide at: the closest slide level "
                 "is read whole, so choose a coarse one for a whole-slide model. "
+                "The model must declare that level's exact size. "
                 "A slide with no level within 1.5x of it is refused."
             ),
         ),
@@ -42,7 +43,9 @@ class ReadLevel(ItemTransform):
     """Reads the slide level closest to `mpp` as one RGB image.
 
     `steps: [read_level, <whole-slide model>]` gives a model the whole level
-    instead of tiles. The image is held in memory, so the level must fit: a
+    instead of tiles. The model must declare that level's exact size, so this
+    suits fixed-size slides until model inputs can have a free spatial size.
+    The image is held in memory, so the level must fit: a
     level above the size tissue detection allows is refused. The item is
     placed over that level at scale 1.
     """

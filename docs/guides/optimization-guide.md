@@ -51,7 +51,7 @@ trt_options = {
 }
 ```
 
-The input's name is read from the graph, `shape` is `input.shape`, and `max_size` is `batching.max_size`. The profile uses `input.shape`, not the shape after `pre:`, so a `pre:` transform that changes the shape (`resize`, `center_crop`) breaks the TensorRT profile.
+The input's name is read from the graph, `shape` is the shape after `pre:` (what the weights take), and `max_size` is `batching.max_size`. A `pre:` transform that changes the shape (`resize`, `center_crop`) is therefore safe.
 
 ### Key Parameters
 
@@ -61,7 +61,7 @@ The input's name is read from the graph, `shape` is `input.shape`, and `max_size
 | `fp16` | Use float16 precision | true | Set to false if the model does not tolerate it |
 | `workspace_gib` | GPU memory for kernel search | 8 | Increase for high-res models to find better kernels |
 | `optimization_level` | Build speed vs quality | 1 | Use 1 for fast development, 3–5 for production |
-| `input.shape`, `batching.max_size` | Batch size range | required | The shape profile follows from them |
+| The shape after `pre:`, `batching.max_size` | Batch size range | required | The shape profile follows from them |
 
 Engine caching is always on. Changing any of these, or anything else that changes the model's digest, builds a new engine in a new cache folder.
 

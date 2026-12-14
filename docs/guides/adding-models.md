@@ -134,6 +134,8 @@ output: {type: embedding, summaries: [global, local_mean], shape: [2, 1280]}
 - `scores` has shape `[channels, height, width]`. `[1, 1, 1]` is one score per tile and `[1, 1024, 1024]` is a score per pixel. `range` is optional; with `range: [0, 1]`, a model that returns logits fails on its first batch.
 - `embedding` has shape `[summaries, dim]` with one name per vector in `summaries`.
 
+A model takes an `image` or a `scores`/`embedding` array and gives `scores` or `embedding`. A new kind of model output is a core edit in `src/model_service/catalog/models/outputs.py`, not a component.
+
 The output's resolution follows from the input: its mpp is the input `mpp` times the input size over the output size.
 
 `post` must end in the value `output` declares. A classifier's graph returns `(classes,)` per tile, so the example has `post: [{use: class_scores}]`, which turns it into `(classes, 1, 1)`; a segmenter's `(height, width)` takes `score_map`, which gives `(1, height, width)`. A running replica checks every output: another shape, a value that is not finite or a score outside `range` fails the run with `invalid_model_output`.

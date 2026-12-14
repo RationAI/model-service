@@ -58,6 +58,8 @@ class MyComponent(Split):
             The open cut: how the slide was cut, every key, and the function
             loading tiles.
         """
+        # Raise InvalidInvocation(message) for a run input that can't be used: the
+        # caller sees its message; any other exception is a non-retryable internal error.
         size = self.options.tile_size
         slide = run.slide()
         level = run.level_placement(0)

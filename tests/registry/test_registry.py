@@ -35,6 +35,14 @@ def test_two_components_of_one_kind_with_one_name_fail_the_scan() -> None:
         Registry.scan("tests.support.broken_components.duplicate")
 
 
+def test_two_components_of_one_slot_with_one_name_fail_the_scan() -> None:
+    with pytest.raises(
+        RegistryError,
+        match=r"transform .*transforms\.twin and gather .*gathers\.twin share the name 'twin' and both fit `steps:`",
+    ):
+        Registry.scan("tests.support.broken_components.shared_slot")
+
+
 def test_a_component_in_another_kinds_folder_fails_the_scan() -> None:
     with pytest.raises(
         RegistryError,

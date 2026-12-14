@@ -85,7 +85,7 @@ class CenterCrop(Transform):
     options: CenterCropOptions
 ```
 
-- **`name`** is what catalog files write after `use:`. It is snake_case and unique within its kind.
+- **`name`** is what catalog files write after `use:`. It is snake_case and unique among components usable in the same place.
 - **`Options`** derives from `components.Options`, a pydantic model that refuses unknown keys, NaN and infinity. Every field needs `Field(description=…)`, which becomes the option's row in the reference. Constraints are checked when a catalog file loads. `self.options` is the validated instance.
 - **`example_options`** must validate against `Options`. The conformance suite builds the component from them and the reference shows them.
 - **`takes` and `gives`** declare the value as `Value(type, dtype, shape, count, resolution)`.
@@ -94,7 +94,8 @@ class CenterCrop(Transform):
     - `count` is `"many"` (the default) or `"one"`. A `Transform` follows whatever count comes before it.
     - `resolution` is microns per pixel where known. `None` in `gives` keeps the resolution taken when the type is kept.
 - **The class docstring** is the component's entry in the reference. Show the YAML that uses it.
-- **Heavy imports** (torch, ONNX Runtime, OpenSlide, pyvips) go inside methods. The control plane imports every component and runs without those libraries; Ruff enforces the list (`banned-module-level-imports` in `.ruff.toml`).
+- **Heavy imports** (torch, ONNX Runtime, OpenSlide, pyvips) go inside methods. The control plane imports every component and runs without those libraries; Ruff enforces the list (`banned-module-level-imports` in `.ruff.toml`). A new heavy library goes in three places: the matching extra in `pyproject.toml` (`models` for loaders and runtimes, `pipeline-runner` for steps), `banned-module-level-imports`, and the library list of `test_every_component_and_the_catalog_load_without_libraries_the_control_plane_does_not_install` in `tests/test_process_boundaries.py`.
+- **Unusable run inputs** raise `InvalidInvocation(message)` (from `components`). Its message reaches the caller; any other exception becomes a non-retryable internal error.
 
 A wrong name or folder fails at import; the rest of a declaration (option descriptions, value types, `example_options`) is checked by `tests/components/test_conformance.py`, so run it. An option needs nothing extra to be bound to a pipeline parameter.
 
@@ -187,7 +188,7 @@ VALUE_TYPE = ValueType(
 - A layout change bumps `version`.
 - The module docstring is the format's page in [Data Formats](../reference/formats.md).
 
-To produce a new kind of file, add the value type and a gather whose `gives` names it.
+To produce a new kind of file, add the value type and a gather whose `gives` names it. Transforms and gathers can use a new value type with no edit to `src/model_service/`, but a model's `input:` and `output:` cannot: a new model output kind is a core edit, see [Adding New Models](adding-models.md#input-and-output).
 
 ## EMPAIA Converters and Publishers
 

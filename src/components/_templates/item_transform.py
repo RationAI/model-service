@@ -56,6 +56,8 @@ class MyComponent(ItemTransform):
         Returns:
             The item with its band narrowed to <where it stays valid>.
         """
+        # Raise InvalidInvocation(message) for a run input that can't be used: the
+        # caller sees its message; any other exception is a non-retryable internal error.
         size = self.options.size
         # The top-left corner of level 0, one cell per level pixel: a tile
         # passes where its window overlaps valid cells, so keep cells no larger

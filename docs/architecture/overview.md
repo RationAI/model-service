@@ -79,7 +79,7 @@ The main components are:
 5. **Serve Deployment (The Functional Unit)**: A managed group of replicas. It defines scaling rules (`num_replicas`, `num_cpus`) and versioning.
 6. **Replica (The Execution Unit)**: A single Ray actor process running the deployment code inside a Worker Node.
 7. **Control Plane**: A FastAPI service outside Ray, with PostgreSQL. It serves the public API (`/v1/...`), holds the catalog, runs synchronous pipeline runs and schedules durable ones (executions). See [HTTP API](../guides/http-api.md).
-8. **Providers**: Decide where a run's inputs come from and where its result goes. **Shared storage** reads and writes files below allowed roots on a mounted volume. **EMPAIA** fetches inputs from the App Service and publishes results to it, see [EMPAIA Integration](empaia.md).
+8. **Providers**: Decide where a run's inputs come from and where its result goes. **Shared storage** reads and writes files below allowed roots on a mounted volume. **EMPAIA** fetches inputs from the App Service and publishes results to it, see [EMPAIA Integration](empaia.md). Converters and publishers are the EMPAIA provider's component kinds; another provider would add its own.
 
 ### Serve application vs Serve deployment
 

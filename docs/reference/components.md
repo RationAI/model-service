@@ -251,7 +251,9 @@ Prov-GigaPath's class token.
 Reads the slide level closest to `mpp` as one RGB image.
 
 `steps: [read_level, <whole-slide model>]` gives a model the whole level
-instead of tiles. The image is held in memory, so the level must fit: a
+instead of tiles. The model must declare that level's exact size, so this
+suits fixed-size slides until model inputs can have a free spatial size.
+The image is held in memory, so the level must fit: a
 level above the size tissue detection allows is refused. The item is
 placed over that level at scale 1.
 
@@ -263,7 +265,7 @@ placed over that level at scale 1.
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `mpp` | number > 0 | required | Microns per pixel to read the slide at: the closest slide level is read whole, so choose a coarse one for a whole-slide model. A slide with no level within 1.5x of it is refused. |
+| `mpp` | number > 0 | required | Microns per pixel to read the slide at: the closest slide level is read whole, so choose a coarse one for a whole-slide model. The model must declare that level's exact size. A slide with no level within 1.5x of it is refused. |
 
 ### `resize` (transform)
 
@@ -593,7 +595,7 @@ probabilities, not logits.
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `type` | string | required | The EAD output type to publish as, e.g. `continuous_pixelmap`. |
+| `type` | string | required | The EAD output type to publish as, one of those the publisher lists. |
 | `tile_size` | integer ≥ 256, ≤ 2048 | `512` | Pixelmap tile edge in pixels. |
 
 ### `primitive` (publisher)
@@ -612,4 +614,4 @@ anything is posted.
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `type` | string | required | The EAD output type to publish as, e.g. `continuous_pixelmap`. |
+| `type` | string | required | The EAD output type to publish as, one of those the publisher lists. |

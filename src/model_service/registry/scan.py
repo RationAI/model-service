@@ -11,6 +11,7 @@ import importlib
 import inspect
 import pkgutil
 from functools import cache
+from itertools import combinations
 from typing import TYPE_CHECKING
 
 from components import KINDS, Component
@@ -54,7 +55,8 @@ class Registry:
             The registry of every concrete component found.
 
         Raises:
-            RegistryError: If two components of one kind share a name, one
+            RegistryError: If two components of one kind, or two that fit
+                one slot, share a name, one
                 kept the name its template gave it, or a
                 component sits in a folder its kind does not belong to or
                 directly in `package`, where no scan would find it.
@@ -87,6 +89,14 @@ class Registry:
                     )
                     continue
                 found[key] = component
+        errors += [
+            f"{a.kind} {a.__module__} and {b.kind} {b.__module__} share the name "
+            f"{a.name!r} and both fit {slot}; rename one"
+            for a, b in combinations(found.values(), 2)
+            if a.name == b.name
+            for slot in a.slots
+            if slot in b.slots
+        ]
         errors += [
             f"{component.name} is a {component.kind} in {component.__module__}, "
             f"outside every folder that is scanned; move it to "
