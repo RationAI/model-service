@@ -33,10 +33,14 @@ def formats_page(registry: Registry) -> str:
         "A stored output carries its media type; a reader refuses a version it "
         "doesn't know. `regions` goes the other way: callers send it as an input.",
     ]
+
+    def link(c: type) -> str:
+        return f"[`{c.name}`](components.md#{c.name}-{c.noun().replace(' ', '-')})"
+
     typed = [(t.format, t) for t in VALUE_TYPES.values() if t.format is not None]
     for found, kind in sorted(typed, key=lambda pair: pair[0].name):
         makers = [
-            f"[`{c.name}`](components.md#{c.name}-{c.noun().replace(' ', '-')})"
+            link(c)
             for c in registry
             # A file holds one item: what gives one of the type makes it.
             if issubclass(c, Chained)
@@ -44,8 +48,7 @@ def formats_page(registry: Registry) -> str:
             and c.gives.count == "one"
         ]
         readers = [
-            f"[`{c.name}`](components.md#{c.name}-{c.kind}) as "
-            + ", ".join(map(code, sorted(c.emits)))
+            link(c) + " as " + ", ".join(map(code, sorted(c.emits)))
             for c in registry.usable_in(slots.EMPAIA_OUTPUTS)
             if c.reads_type == kind.name
         ]
