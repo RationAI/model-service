@@ -79,7 +79,7 @@ Start with the [Deployment Guide](guides/deployment-guide.md):
 
 ### Models
 
-- [Available Models](available-models.md): list of pre-configured models with endpoints and SDK patterns.
+- [Available Models](available-models.md): list of pre-configured models with their endpoints and input and output formats.
 
 ### Architecture
 

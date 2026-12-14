@@ -1,6 +1,6 @@
 # HTTP API
 
-This document describes the control plane's API: how to list what is deployed, start a pipeline run, follow it and read its output. Terms are in the [Glossary](../glossary.md). Raw inference on one tile goes to the model's own route instead, see [Available Models & Endpoints](../available-models.md).
+This document describes the control plane's API: how to list what is deployed, start a pipeline run, follow it and read its output. Terms are in the [Glossary](../glossary.md). Raw inference on one tile goes to the model's own route instead, see [Available Models & Endpoints](../available-models.md). From Python, the [RationAI SDK](https://github.com/RationAI/rationai-sdk-python) wraps these routes: `client.pipelines.run` or `schedule`, `client.executions.wait`, and `rationai.formats.read` for the output.
 
 ## Overview of Endpoints
 
