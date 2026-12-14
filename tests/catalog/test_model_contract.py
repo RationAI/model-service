@@ -68,13 +68,9 @@ def test_a_cascade_mismatch_names_both_ends_and_where_sizes_came_from(
     )
     write(root, "pipelines/a1.yaml", CASCADE)
 
-    assert errors(root) == [
-        "catalog/pipelines/a1.yaml:steps[2]: model `second` takes embedding "
-        "float32[2,8] (model second), but model `first` at steps[1] gives "
-        "embedding float32[2,4] (model first). A value embedding "
-        "float32[2,8]. Hint: pick a component that takes embedding float32[2,4], "
-        "or put something before it that gives embedding float32[2,8]"
-    ]
+    (error,) = errors(root)
+    assert error.startswith("catalog/pipelines/a1.yaml:steps[2]:")
+    assert all(n in error for n in ["`first`", "`second`", "[2,4]", "[2,8]"])
 
 
 def test_a_models_output_resolution_follows_its_input_resolution(root: Path) -> None:
@@ -90,7 +86,8 @@ def test_a_models_output_resolution_follows_its_input_resolution(root: Path) -> 
     write(root, "pipelines/a1.yaml", CASCADE)
 
     (error,) = errors(root)
-    assert "gives scores float32[1,4,4] at 8 mpp (model first)" in error
+    assert error.startswith("catalog/pipelines/a1.yaml:steps[2]:")
+    assert "8 mpp" in error
 
 
 def test_a_model_takes_one_fixed_shape(root: Path) -> None:

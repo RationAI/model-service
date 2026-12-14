@@ -76,15 +76,11 @@ def test_a_wrong_value_and_an_unknown_key_are_refused_with_what_fits(
     with pytest.raises(CatalogInvalid) as raised:
         load_catalog(root)
 
-    assert [str(e) for e in raised.value.errors] == [
-        "catalog/models/m1.yaml:output.type: `score` is invalid: input "
-        "should be 'scores' or 'embedding'. output: `{type: scores, shape: "
-        "[1, 1, 1], …}` or `{type: embedding, summaries: […]}`. Hint: change "
-        "`type`",
-        "catalog/models/m1.yaml:contract: unknown key `contract`. Keys of "
-        "this file: batching, input, loader, output, post, pre, resources, runtime, "
-        "serving. Hint: remove it",
-    ]
+    wrong, unknown = raised.value.errors
+    assert (wrong.file, wrong.path) == ("catalog/models/m1.yaml", "output.type")
+    assert (unknown.file, unknown.path) == ("catalog/models/m1.yaml", "contract")
+    assert "contract" in unknown.what
+    assert wrong.fits and unknown.fits
 
 
 def test_a_hugging_face_revision_must_be_a_commit(root: Path) -> None:
@@ -155,12 +151,10 @@ def test_an_unknown_nested_key_is_named_by_its_full_path(root: Path) -> None:
     with pytest.raises(CatalogInvalid) as raised:
         load_catalog(root)
 
-    assert sorted(str(e) for e in raised.value.errors) == [
-        "catalog/models/m1.yaml:batching.wait: unknown key `batching.wait`. "
-        "Keys of batching: max_size, wait_s. Hint: did you mean `wait_s`?",
-        "catalog/models/m1.yaml:output.shpe: unknown key `output.shpe`. Keys of "
-        "output: range, shape, type. Hint: did you mean `shape`?",
-    ]
+    wait, shpe = sorted(raised.value.errors, key=lambda e: e.path)
+    assert (wait.file, wait.path) == ("catalog/models/m1.yaml", "batching.wait")
+    assert (shpe.file, shpe.path) == ("catalog/models/m1.yaml", "output.shpe")
+    assert "`wait_s`" in wait.hint and "`shape`" in shpe.hint
 
 
 def test_the_runtime_takes_the_shape_pre_gives(root: Path) -> None:

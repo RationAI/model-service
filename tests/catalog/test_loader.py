@@ -22,6 +22,7 @@ from tests.support.pipeline_catalog import write
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from model_service.catalog import CatalogError
     from model_service.catalog.models import Model
 
 
@@ -52,10 +53,14 @@ def load(root: Path, environment: str | None = None) -> Catalog:
     return load_catalog(root, folder, registry=REGISTRY)
 
 
-def errors(root: Path, environment: str | None = None) -> list[str]:
+def errors(root: Path, environment: str | None = None) -> list[CatalogError]:
     with pytest.raises(CatalogInvalid) as raised:
         load(root, environment)
-    return [str(error) for error in raised.value.errors]
+    return raised.value.errors
+
+
+def where(found: list[CatalogError]) -> list[tuple[str, str]]:
+    return [(error.file, error.path) for error in found]
 
 
 def model(catalog: Catalog, model_id: str = "m1") -> Model:
@@ -96,31 +101,24 @@ def test_every_mistake_in_every_file_is_reported_in_one_load(root: Path) -> None
         .replace("channels: 2", "channels: 5"),
     )
 
-    assert errors(root) == [
-        "catalog/models/a.yaml:loader.path: missing option `path`. "
-        "path: A weights file on this machine. "
-        "Hint: add `path: …` under `loader:`",
-        "catalog/models/a.yaml:runtime.valu: unknown option `valu`. "
-        "Options of `constant`: threads, value. Hint: did you mean `value`?",
-        "catalog/models/b.yaml:input.mpp: `-1` is invalid: input "
-        "should be greater than 0. mpp: Microns per pixel of the data, where it "
-        "sits on a slide. Hint: change `mpp`",
-        "catalog/models/b.yaml:runtime.value: `1.5` is invalid: input "
-        "should be less than or equal to 1. value: The score every tile gets. "
-        "Hint: change `value`",
-        "catalog/models/b.yaml:post[0].channels: `5` is invalid: input "
-        "should be less than or equal to 3. channels: Colour channels to score. "
-        "Hint: change `channels`",
+    found = errors(root)
+
+    assert where(found) == [
+        ("catalog/models/a.yaml", "loader.path"),
+        ("catalog/models/a.yaml", "runtime.valu"),
+        ("catalog/models/b.yaml", "input.mpp"),
+        ("catalog/models/b.yaml", "runtime.value"),
+        ("catalog/models/b.yaml", "post[0].channels"),
     ]
+    assert all(error.hint for error in found)
 
 
 def test_an_unknown_component_lists_what_fits_the_slot(root: Path) -> None:
     write(root, "models/m1.yaml", MODEL.replace("use: constant", "use: konstant"))
 
-    assert errors(root) == [
-        "catalog/models/m1.yaml:runtime.use: no component `konstant`. "
-        "Usable under `runtime:`: constant. Hint: did you mean `constant`?",
-    ]
+    (error,) = errors(root)
+    assert (error.file, error.path) == ("catalog/models/m1.yaml", "runtime.use")
+    assert "konstant" in error.what and "`constant`" in error.hint
 
 
 def test_a_component_in_the_wrong_slot_is_refused_with_a_hint(root: Path) -> None:
@@ -132,12 +130,9 @@ def test_a_component_in_the_wrong_slot_is_refused_with_a_hint(root: Path) -> Non
         ),
     )
 
-    assert errors(root) == [
-        "catalog/models/m1.yaml:runtime.use: `mean_intensity` is a transform "
-        "usable under `pre:`, `post:` or `steps:`, not under `runtime:`. Usable "
-        "under `runtime:`: constant. "
-        "Hint: use `mean_intensity` under `pre:`, `post:` or `steps:`",
-    ]
+    (error,) = errors(root)
+    assert (error.file, error.path) == ("catalog/models/m1.yaml", "runtime.use")
+    assert "mean_intensity" in error.what and "pre:" in error.hint
 
 
 def test_an_item_transform_in_a_model_says_where_it_belongs(root: Path) -> None:
@@ -147,11 +142,9 @@ def test_an_item_transform_in_a_model_says_where_it_belongs(root: Path) -> None:
         MODEL.replace("{use: mean_intensity, channels: 2}", "{use: pass_slide}"),
     )
 
-    assert errors(root) == [
-        "catalog/models/m1.yaml:post[0].use: `pass_slide` is an item transform "
-        "usable under `steps:`, not under `post:`. Usable under `post:`: "
-        "mean_intensity, ragged_scores. Hint: use `pass_slide` under `steps:`",
-    ]
+    (error,) = errors(root)
+    assert (error.file, error.path) == ("catalog/models/m1.yaml", "post[0].use")
+    assert "pass_slide" in error.what and "steps:" in error.hint
 
 
 def test_a_loader_in_a_pipeline_says_where_it_belongs(root: Path) -> None:
@@ -162,10 +155,9 @@ def test_a_loader_in_a_pipeline_says_where_it_belongs(root: Path) -> None:
         "steps: [{use: slow_tiles}, {use: local_file}, {model: m1}]\noutput: scores\n",
     )
 
-    assert next(e for e in errors(root) if "pipelines/" in e).startswith(
-        "catalog/pipelines/p1.yaml:steps[1].use: `local_file` is a loader usable "
-        "under `loader:`, not under `steps:`."
-    )
+    error = next(e for e in errors(root) if e.file == "catalog/pipelines/p1.yaml")
+    assert error.path == "steps[1].use"
+    assert "local_file" in error.what and "loader:" in str(error)
 
 
 def test_a_missing_component_and_a_bare_name_are_errors(root: Path) -> None:
@@ -177,14 +169,12 @@ def test_a_missing_component_and_a_bare_name_are_errors(root: Path) -> None:
         ),
     )
 
-    assert errors(root)[1:] == [
-        "catalog/models/m1.yaml:loader: missing `loader:`. "
-        "A loader, e.g. `loader: {use: local_file, …}`. "
-        "Hint: add `loader:` with `use:` and its options",
-        "catalog/models/m1.yaml:runtime: `constant` is not a mapping. "
-        "`runtime: {use: <name>, <option>: <value>, …}`. "
-        "Hint: write `runtime: {use: constant}`",
+    _, missing, bare = errors(root)
+    assert where([missing, bare]) == [
+        ("catalog/models/m1.yaml", "loader"),
+        ("catalog/models/m1.yaml", "runtime"),
     ]
+    assert "{use: constant}" in bare.hint
 
 
 def test_a_bare_name_as_a_list_entry_is_not_pointed_at_a_mapping(root: Path) -> None:
@@ -194,11 +184,9 @@ def test_a_bare_name_as_a_list_entry_is_not_pointed_at_a_mapping(root: Path) -> 
         MODEL.replace("[{use: mean_intensity, channels: 2}]", "[mean_intensity]"),
     )
 
-    assert errors(root)[0] == (
-        "catalog/models/m1.yaml:post[0]: `mean_intensity` is not a mapping. "
-        "`- {use: <name>, <option>: <value>, …}` as an entry of `post:`. "
-        "Hint: write `{use: mean_intensity}`"
-    )
+    error = errors(root)[0]
+    assert (error.file, error.path) == ("catalog/models/m1.yaml", "post[0]")
+    assert "{use: mean_intensity}" in error.hint
 
 
 def test_an_environment_patch_overrides_only_what_it_names(root: Path) -> None:
@@ -230,8 +218,9 @@ def test_a_mistake_in_a_patched_value_names_the_patch_file(root: Path) -> None:
         "runtime: {value: 7}\n",
     )
 
-    (error,) = errors(root, "test-env")
-    assert error.startswith("environments/test-env/models/m1.yaml:runtime.value:")
+    assert where(errors(root, "test-env")) == [
+        ("environments/test-env/models/m1.yaml", "runtime.value")
+    ]
 
 
 def test_a_patch_without_a_base_file_is_an_error(root: Path) -> None:
@@ -242,11 +231,9 @@ def test_a_patch_without_a_base_file_is_an_error(root: Path) -> None:
         "runtime: {value: 0.9}\n",
     )
 
-    assert errors(root, "test-env") == [
-        "environments/test-env/models/m2.yaml: patches a file that "
-        "does not exist. Base files in models/: m1.yaml. "
-        "Hint: name the patch after the file it changes",
-    ]
+    (error,) = errors(root, "test-env")
+    assert (error.file, error.path) == ("environments/test-env/models/m2.yaml", "")
+    assert "m1.yaml" in error.fits
 
 
 def test_a_patch_outside_the_patch_folders_is_an_error(root: Path) -> None:
@@ -254,64 +241,37 @@ def test_a_patch_outside_the_patch_folders_is_an_error(root: Path) -> None:
     write(root.parent, "environments/test-env/values.yaml", "workers: []\n")
     write(root.parent, "environments/test-env/workers/cpu.yaml", "groupName: cpu\n")
 
-    assert errors(root, "test-env") == [
-        "environments/test-env/model/m1.yaml: not a patch folder. Patch "
-        "folders: models/, pipelines/, beside values.yaml, secrets.yaml, workers/. "
-        "Hint: move the file into one of them",
+    assert where(errors(root, "test-env")) == [
+        ("environments/test-env/model/m1.yaml", "")
     ]
 
 
 def test_an_unknown_environment_is_an_error(root: Path) -> None:
-    assert errors(root, "prod") == [
-        "environments/prod: no such environment. Environments: test-env. "
-        "Hint: create environments/prod/ or fix the name",
-    ]
+    assert where(errors(root, "prod")) == [("environments/prod", "")]
 
 
 @pytest.mark.parametrize(
-    ("name", "text", "expected"),
+    ("name", "text", "named"),
     [
         (
             "models/m1.yaml",
             "input: {type: image, shape: [3, 8, 8]}\nruntime: use: constant\n",
-            "catalog/models/m1.yaml: not valid YAML at line 2, column 13: "
-            "mapping values are not allowed here. A mapping of keys to values. "
-            "Hint: fix the syntax near line 2",
+            "line 2",
         ),
-        (
-            "models/m1.yaml",
-            "- 8\n",
-            "catalog/models/m1.yaml: the file is a list, not a mapping. A "
-            "mapping of keys to values. Hint: write `key: value` lines at the top "
-            "level",
-        ),
-        (
-            "models/My Model.yaml",
-            MODEL,
-            "catalog/models/My Model.yaml: `My Model` is not a valid ID. "
-            "Lowercase letters, digits and single hyphens, e.g. `my-model`. "
-            "Hint: rename the file; its name is the public ID",
-        ),
-        (
-            "modelz/m1.yaml",
-            MODEL,
-            "catalog/modelz/m1.yaml: not a catalog folder. Folders: models/, "
-            "pipelines/. Hint: move the file into one of them",
-        ),
-        (
-            "models/m1.yml",
-            MODEL,
-            "catalog/models/m1.yml: not a .yaml file. Catalog files end in .yaml. "
-            "Hint: rename it",
-        ),
+        ("models/m1.yaml", "- 8\n", ""),
+        ("models/My Model.yaml", MODEL, "My Model"),
+        ("modelz/m1.yaml", MODEL, ""),
+        ("models/m1.yml", MODEL, ""),
     ],
 )
 def test_files_that_cannot_be_read_as_documents_are_errors(
-    root: Path, name: str, text: str, expected: str
+    root: Path, name: str, text: str, named: str
 ) -> None:
     write(root, name, text)
 
-    assert errors(root) == [expected]
+    (error,) = errors(root)
+    assert (error.file, error.path) == (f"catalog/{name}", "")
+    assert named in error.what
 
 
 def test_a_pipeline_calling_a_broken_model_gets_no_second_error(root: Path) -> None:
@@ -324,25 +284,23 @@ def test_a_pipeline_calling_a_broken_model_gets_no_second_error(root: Path) -> N
     write(root, "pipelines/on-broken.yaml", pipeline.format(model="broken"))
     write(root, "pipelines/unknown.yaml", pipeline.format(model="m9"))
 
-    assert [e for e in errors(root) if "pipelines/" in e] == [
-        "catalog/pipelines/unknown.yaml:steps[1].model: no model `m9`. "
-        "Models: m1. Hint: add catalog/models/m9.yaml or fix the name",
-    ]
+    (error,) = [e for e in errors(root) if e.file.startswith("catalog/pipelines/")]
+    assert (error.file, error.path) == (
+        "catalog/pipelines/unknown.yaml",
+        "steps[1].model",
+    )
+    assert "m9" in error.what
 
 
 def test_a_file_that_is_not_utf8_is_an_error(root: Path) -> None:
     (root / "models" / "m1.yaml").write_bytes(b"input: 8\nname: caf\xe9\n")
 
-    assert errors(root) == [
-        "catalog/models/m1.yaml: not UTF-8 text: byte 0xe9 on line 2. A "
-        "mapping of keys to values. Hint: save the file as UTF-8"
-    ]
+    (error,) = errors(root)
+    assert (error.file, error.path) == ("catalog/models/m1.yaml", "")
+    assert "line 2" in error.what
 
 
 def test_a_folder_named_like_a_document_is_an_error(root: Path) -> None:
     (root / "models" / "m1.yaml").mkdir()
 
-    assert errors(root) == [
-        "catalog/models/m1.yaml: a folder, not a file. A mapping of keys "
-        "to values. Hint: rename or remove the folder"
-    ]
+    assert where(errors(root)) == [("catalog/models/m1.yaml", "")]

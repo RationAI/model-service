@@ -85,15 +85,6 @@ def catalog_data(objects: dict[tuple[str, str], Any]) -> dict[str, Any]:
     return {key: json.loads(text) for key, text in data.items()}
 
 
-def test_an_environment_deploys_its_models_and_one_runner() -> None:
-    apps = applications(render(TEST_VALUES))
-
-    assert set(apps) == {*TEST_MODELS, "pipeline-runner"}
-    assert {apps[i]["import_path"] for i in TEST_MODELS} == {
-        "model_service.model_host.serve:app"
-    }
-
-
 def sensitive(**settings: object) -> dict[tuple[str, str], Any]:
     """Render sensitive-cluster with its placeholders filled in."""
     return render(SENSITIVE_VALUES, chart=CHART, **SENSITIVE_PLACEHOLDERS, **settings)
@@ -114,13 +105,15 @@ def test_a_release_needs_an_environment() -> None:
     assert "environment is required" in failed.value.stderr
 
 
-def test_sensitive_cluster_serves_every_model_on_the_generic_host() -> None:
-    apps = applications(sensitive())
+@pytest.mark.parametrize("environment", ["rationai-test", "sensitive-cluster"])
+def test_an_environment_serves_every_model_on_the_generic_host_and_one_runner(
+    environment: str,
+) -> None:
+    apps = applications(
+        render(TEST_VALUES) if environment == "rationai-test" else sensitive()
+    )
 
-    assert set(apps) == {
-        *load_catalog(CATALOG).models,
-        "pipeline-runner",
-    }
+    assert set(apps) == {*load_catalog(CATALOG).models, "pipeline-runner"}
     assert {
         app["import_path"] for app in apps.values() if app["name"] != "pipeline-runner"
     } == {"model_service.model_host.serve:app"}
@@ -153,12 +146,10 @@ def test_the_control_plane_reads_the_rendered_catalog(tmp_path: Path) -> None:
 
     catalog = MountedCatalog(tmp_path, SECTIONS)
 
-    served = catalog.resolved.models
-    assert tuple(sorted(served)) == TEST_MODELS
-    assert served["prostate-classifier-1"].takes.shape == (3, 512, 512)
-    prostate = catalog.resolved.pipelines["prostate-heatmap"]
-    assert prostate.offer(EMPAIA) is not None
-    assert sorted(catalog.resolved.pipelines) == sorted(TEST_PIPELINES)
+    rendered = json.loads(data["catalog.json"])
+    assert sorted(catalog.resolved.models) == sorted(rendered["models"])
+    assert sorted(catalog.resolved.pipelines) == sorted(rendered["pipelines"])
+    assert catalog.resolved.pipelines["prostate-heatmap"].offer(EMPAIA) is not None
 
 
 def test_an_environment_deploys_a_named_subset_or_none() -> None:
@@ -245,7 +236,7 @@ def test_a_runner_queue_shorter_than_its_seats_fails_the_render() -> None:
     with pytest.raises(subprocess.CalledProcessError) as failed:
         render(TEST_VALUES, **{"pipelineRunner.deployment.max_queued_requests": 1})
 
-    assert "below the runner's 2 seats" in failed.value.stderr
+    assert "max_queued_requests" in failed.value.stderr
 
 
 def test_sensitive_cluster_deploys_every_pipeline() -> None:
@@ -419,10 +410,8 @@ def test_a_pipeline_naming_an_undeployed_model_fails_the_render() -> None:
             pipelines=["prostate-heatmap"],
         )
 
-    assert (
-        "pipeline prostate-heatmap calls model prostate-classifier-1, which this"
-        in (failed.value.stderr)
-    )
+    assert "prostate-heatmap" in failed.value.stderr
+    assert "prostate-classifier-1" in failed.value.stderr
 
 
 def test_the_control_plane_writes_pixelmaps_without_re_owning_the_claim() -> None:

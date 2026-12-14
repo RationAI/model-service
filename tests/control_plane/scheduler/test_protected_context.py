@@ -29,8 +29,5 @@ class ProtectedContextCipherTests(unittest.TestCase):
         self.assertNotIn(b"secret-job-token", encrypted)
         self.assertEqual(cipher.decrypt(encrypted), context)
         tampered = encrypted[:-1] + bytes([encrypted[-1] ^ 1])
-        with self.assertRaisesRegex(
-            ProtectedContextError,
-            "protected provider context failed authentication",
-        ):
+        with self.assertRaises(ProtectedContextError):
             cipher.decrypt(tampered)

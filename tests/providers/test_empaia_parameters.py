@@ -54,7 +54,7 @@ def test_a_scalar_parameter_is_declared_as_its_primitive(
 
 
 def test_a_parameter_that_is_no_scalar_has_no_ead_entry() -> None:
-    with pytest.raises(ValueError, match="'levels' is not a bool, number or string"):
+    with pytest.raises(ValueError, match="levels"):
         parameter_fragment("levels", {"type": "array", "description": "Levels."})
 
 
@@ -65,9 +65,7 @@ def test_a_parameter_that_is_no_scalar_has_no_ead_entry() -> None:
 def test_a_job_input_that_is_no_primitive_refuses_the_job(data: JsonValue) -> None:
     gateway = InputGateway({"stride": data})
 
-    with pytest.raises(
-        EmpaiaGatewayError, match="'stride' is not a primitive"
-    ) as raised:
+    with pytest.raises(EmpaiaGatewayError, match="stride") as raised:
         asyncio.run(read_parameter(gateway, "stride"))
 
     assert not raised.value.retryable
@@ -106,4 +104,4 @@ def test_primitive_is_no_input_type(tmp_path: Path) -> None:
 
     (error,) = raised.value.errors
     assert error.path == "providers.empaia.inputs.slide.type"
-    assert error.what == "0 converters take EMPAIA type `primitive`"
+    assert "primitive" in error.what

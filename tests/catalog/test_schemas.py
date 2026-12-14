@@ -70,7 +70,7 @@ def test_every_catalog_file_fits_the_schema_it_names(path: Path) -> None:
         (
             "pipelines.schema.json",
             {
-                "steps": [{"use": "tiles", "stride": 0.5}],
+                "steps": [{"use": "tiles", "tile_size": 64, "mpp": 0.5, "stride": 0.5}],
                 "output": "heatmap",
             },
         ),
@@ -112,8 +112,8 @@ def test_a_pipeline_without_steps_is_flagged_but_a_patch_may_omit_them() -> None
 @pytest.mark.parametrize(
     "change",
     [
-        {"steps": [{"use": "tiles", "stride_fraction": {"parameter": 1}}]},
-        {"steps": [{"use": "tiles", "stride_fraction": {"name": "stride"}}]},
+        {"steps": pipeline_document(stride_fraction={"parameter": 1})["steps"]},
+        {"steps": pipeline_document(stride_fraction={"name": "stride"})["steps"]},
         {"steps": [{"foo": "bar"}]},
         {"output": "Bad-Name"},
         {"output": {"use": "stitch"}},

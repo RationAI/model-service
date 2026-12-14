@@ -98,38 +98,29 @@ async def test_pipelines_list_inputs_outputs_parameters_and_models() -> None:
     ) as client:
         response = await client.get("/v1/pipelines")
 
+    pipeline = CATALOG.pipelines["prostate-heatmap"]
+    output = pipeline.output
     assert response.status_code == 200
+    assert {a["id"] for a in response.json()} == set(CATALOG.pipelines)
     (listed,) = [a for a in response.json() if a["id"] == "prostate-heatmap"]
-    parameters = listed.pop("parameters")
-    providers = listed.pop("providers")
     assert listed == {
         "id": "prostate-heatmap",
-        "summary": "Scores each tile of a prostate slide into a heatmap.",
-        "inputs": {
-            "slide": {"required": True},
-            "region_of_interest": {"required": False},
-        },
+        "summary": pipeline.summary,
+        "inputs": {name: {"required": r} for name, r in pipeline.inputs.items()},
         "outputs": {
-            "heatmap": {
-                "format": "score_grid",
-                "media_type": "application/vnd.rationai.score-grid+npz; version=1",
+            output.name: {
+                "format": output.format.name,
+                "media_type": output.format.media_type,
             }
         },
-        "models": ["prostate-classifier-1"],
+        "parameters": {
+            name: {"schema": p.schema, "default": p.default}
+            for name, p in pipeline.parameters.items()
+        },
+        "models": list(pipeline.models),
+        "providers": pipeline.declaration["providers"],
     }
-    assert providers["empaia"]["name"] == "Prostate cancer heatmap"
-    assert providers["empaia"]["outputs"] == {
-        "heatmap": {"type": "continuous_pixelmap"}
-    }
-    assert {name: p["default"] for name, p in parameters.items()} == {
-        "min_valid_fraction": 0.0,
-        "stride_fraction": 0.5,
-    }
-    stride = parameters["stride_fraction"]["schema"]
-    assert stride["type"] == "number"
-    assert (stride["minimum"], stride["maximum"]) == (0.0625, 1)
-    assert stride["description"].startswith("How far apart tiles are")
-    assert "default" not in stride
+    assert all("default" not in p["schema"] for p in listed["parameters"].values())
 
 
 async def test_a_run_sends_the_pipeline_resolved_with_its_parameters() -> None:
@@ -244,7 +235,7 @@ async def test_malformed_json_is_refused_without_echoing_the_body() -> None:
         )
 
     assert response.status_code == 422
-    assert "body: not valid JSON" in response.json()["detail"]["message"]
+    assert response.json()["detail"]["code"] == "invalid_request"
     assert "secret" not in response.text
 
 
@@ -326,13 +317,11 @@ async def test_models_list_models_with_declarations_and_pipelines() -> None:
         404,
         "unknown_model",
     )
-    assert "prostate-heatmap" in prostate["pipelines"]
-    assert prostate["declaration"]["input"] == {
-        "type": "image",
-        "shape": [3, 512, 512],
-        "mpp": 0.468,
-    }
-    # The environment's patch is part of the declaration.
-    assert prostate["declaration"]["loader"]["uri"].startswith("mlflow-artifacts:/169/")
-    assert prostate["digest"] == served["prostate-classifier-1"].digest
-    assert "virchow2-embeddings" in by_id["virchow2"]["pipelines"]
+    for model_id, view in by_id.items():
+        # The served declaration is the one the environment's patch produced.
+        assert view["declaration"] == served[model_id].declaration
+        assert view["digest"] == served[model_id].digest
+        assert view["pipelines"] == [
+            p.id for p in CATALOG.pipelines.values() if model_id in p.models
+        ]
+    assert prostate["pipelines"]

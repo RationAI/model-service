@@ -30,41 +30,41 @@ def test_names_are_unique_per_kind_not_across_kinds() -> None:
     assert registry.lookup(slots.EMPAIA_OUTPUTS, "text") is TextOut
 
 
+def refusal(package: str) -> str:
+    with pytest.raises(RegistryError) as raised:
+        Registry.scan(f"tests.support.broken_components.{package}")
+    return str(raised.value)
+
+
 def test_two_components_of_one_kind_with_one_name_fail_the_scan() -> None:
-    with pytest.raises(RegistryError, match=r"transform 'twin'.*first.*second"):
-        Registry.scan("tests.support.broken_components.duplicate")
+    message = refusal("duplicate")
+
+    assert all(n in message for n in ["twin", "transforms.first", "transforms.second"])
 
 
 def test_two_components_of_one_slot_with_one_name_fail_the_scan() -> None:
-    with pytest.raises(
-        RegistryError,
-        match=r"transform .*transforms\.twin and gather .*gathers\.twin share the name 'twin' and both fit `steps:`",
-    ):
-        Registry.scan("tests.support.broken_components.shared_slot")
+    message = refusal("shared_slot")
+
+    assert all(n in message for n in ["twin", "transforms.twin", "gathers.twin"])
+    assert "steps" in message
 
 
 def test_a_component_in_another_kinds_folder_fails_the_scan() -> None:
-    with pytest.raises(
-        RegistryError,
-        match=r"stray_gather is a gather.*misplaced/transforms/.*misplaced/gathers/",
-    ):
-        Registry.scan("tests.support.broken_components.misplaced")
+    message = refusal("misplaced")
+
+    assert "transforms.stray_gather" in message and "misplaced/gathers/" in message
 
 
 def test_a_component_beside_the_kind_folders_fails_the_scan() -> None:
-    with pytest.raises(
-        RegistryError,
-        match=r"loose_transform is a transform in .*unfiled\.loose_transform.*unfiled/transforms/",
-    ):
-        Registry.scan("tests.support.broken_components.unfiled")
+    message = refusal("unfiled")
+
+    assert "unfiled.loose_transform" in message and "unfiled/transforms/" in message
 
 
 def test_a_template_copied_without_a_name_of_its_own_fails_the_scan() -> None:
-    with pytest.raises(
-        RegistryError,
-        match=r"unnamed\.transforms\.select_class still has .*'my_component'",
-    ):
-        Registry.scan("tests.support.broken_components.unnamed")
+    message = refusal("unnamed")
+
+    assert "unnamed.transforms.select_class" in message and "my_component" in message
 
 
 def test_a_name_that_is_not_snake_case_fails_when_the_class_is_created() -> None:

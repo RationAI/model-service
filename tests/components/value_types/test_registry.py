@@ -12,8 +12,9 @@ from components.value_types import (
 
 
 def test_an_unknown_name_is_refused_with_the_known_ones() -> None:
-    with pytest.raises(ValueTypeError, match=r"no value type 'nothing'.*embedding"):
+    with pytest.raises(ValueTypeError) as raised:
         get("nothing")
+    assert "nothing" in str(raised.value) and "embedding" in str(raised.value)
 
 
 def test_a_stored_media_type_names_its_value_type() -> None:

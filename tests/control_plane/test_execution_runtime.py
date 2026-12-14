@@ -117,7 +117,8 @@ class ExecutionRuntimeTests(RuntimeTestCase):
     async def test_construction_loads_catalog_without_contacting_the_database(
         self,
     ) -> None:
-        app = self.control_plane()
+        storage = LifecycleStorage()
+        app = self.control_plane(storage)
         async with AsyncClient(
             transport=ASGITransport(app=app), base_url="http://model-service"
         ) as client:
@@ -127,6 +128,8 @@ class ExecutionRuntimeTests(RuntimeTestCase):
             [model["id"] for model in models.json()],
             ["prostate-classifier-1", "virchow2"],
         )
+        self.assertFalse(storage.initialized)
+        self.assertFalse(storage.used.is_set())
 
     def test_an_unreadable_or_invalid_catalog_prevents_startup(self) -> None:
         self.catalog_path.write_text("{not json", encoding="utf-8")

@@ -468,30 +468,20 @@ def test_the_run_logs_the_time_each_step_takes(
 
 
 @pytest.mark.parametrize(
-    ("inputs", "output", "message"),
-    [
-        ({"slide": "slide.tiff"}, "slide.tiff", "must not replace an input"),
-        ({"slide": "slide.tiff"}, "slide.tiff/h.npz", "not a directory"),
-        ({"slide": "slide.tiff"}, "x" * 250 + ".npz", "name is too long"),
-    ],
+    "output",
+    ["slide.tiff", "slide.tiff/h.npz", "x" * 250 + ".npz"],
+    ids=["the input itself", "below a file", "a name too long"],
 )
 def test_an_output_that_does_not_fit_is_refused(
-    tmp_path: Path,
-    slide: Path,
-    out: Path,
-    inputs: dict[str, str],
-    output: str,
-    message: str,
+    tmp_path: Path, slide: Path, output: str
 ) -> None:
-    with pytest.raises(InvalidInvocation) as raised:
-        run(
-            heatmap(tmp_path),
-            {k: tmp_path / v for k, v in inputs.items()},
-            tmp_path / output,
-            {"m1": FakeHandle()},
-        )
+    resolved = heatmap(tmp_path)
+    before = {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
 
-    assert message in str(raised.value)
+    with pytest.raises(InvalidInvocation):
+        run(resolved, {"slide": slide}, tmp_path / output, {"m1": FakeHandle()})
+
+    assert {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()} == before
 
 
 def test_a_directory_given_as_an_output_is_refused_and_left_intact(

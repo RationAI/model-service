@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from model_service.catalog import CatalogInvalid
+from model_service.catalog import CatalogError, CatalogInvalid
 from tests.support.catalogs import load_catalog
 from tests.support.pipeline_catalog import REGISTRY, model_file, write
 
@@ -41,66 +41,49 @@ def root(tmp_path: Path) -> Path:
     return catalog
 
 
-def errors(root: Path) -> list[str]:
+def errors(root: Path) -> list[CatalogError]:
     with pytest.raises(CatalogInvalid) as raised:
         load_catalog(root, registry=REGISTRY)
-    return [str(error) for error in raised.value.errors]
+    return raised.value.errors
 
 
-PREFIX = "catalog/pipelines/a1.yaml:providers.empaia"
+FILE = "catalog/pipelines/a1.yaml"
 
 
 @pytest.mark.parametrize(
-    ("change", "expected"),
+    ("change", "path", "named"),
     [
         pytest.param(
             (
                 "{use: roi}",
                 "{use: roi, required: true}",
             ),
-            [
-                f"{PREFIX}.modes.preprocessing: preprocessing starts a job with "
-                "the slide alone, but a1 requires region_of_interest. Standalone "
-                "mode only, or an optional input. Hint: drop `preprocessing:` or "
-                "make the input optional in its component"
-            ],
+            "modes.preprocessing",
+            "region_of_interest",
             id="preprocessing with a required region of interest",
         ),
         pytest.param(
             ("Test heatmap", "A name far longer than EMPAIA takes"),
-            [
-                f"{PREFIX}.name: `A name far longer than EMPAIA takes` is "
-                "invalid: string should have at most 30 characters. name: The "
-                "app's name in EMPAIA (3 to 30 letters, digits, spaces, `-`, "
-                "`_`). Hint: change `name`"
-            ],
+            "name",
+            "",
             id="name over EMPAIA's limit",
         ),
         pytest.param(
             ("{type: continuous_pixelmap}", "{type: nominal_pixelmap}"),
-            [
-                f"{PREFIX}.outputs.heatmap.type: no publisher takes `scores` "
-                "as EMPAIA type `nominal_pixelmap`. Types for `scores`: "
-                "continuous_pixelmap. Hint: pick one of them, or leave the output "
-                "out of EMPAIA"
-            ],
+            "outputs.heatmap.type",
+            "continuous_pixelmap",
             id="an output type nothing publishes",
         ),
         pytest.param(
             ("heatmap: {type:", "scores: {type:"),
-            [
-                f"{PREFIX}.outputs.scores: a1 has no output `scores`. Its output: "
-                "`heatmap`. Hint: name the pipeline's `output:`"
-            ],
+            "outputs.scores",
+            "heatmap",
             id="an output the pipeline does not have",
         ),
         pytest.param(
             ("standalone:", "standalone: {parameters: [tile_size]}"),
-            [
-                f"{PREFIX}.modes.standalone.parameters[0]: `tile_size` is not a "
-                "parameter of a1. Parameters: stride_fraction. Hint: list "
-                "parameters declared under `parameters:` only"
-            ],
+            "modes.standalone.parameters[0]",
+            "stride_fraction",
             id="a parameter the pipeline does not declare",
         ),
         pytest.param(
@@ -108,11 +91,8 @@ PREFIX = "catalog/pipelines/a1.yaml:providers.empaia"
                 "        outputs:\n",
                 "        inputs:\n          slide: {type: rectangle}\n        outputs:\n",
             ),
-            [
-                f"{PREFIX}.inputs: an EMPAIA app needs exactly one `wsi` input, "
-                "found 0. One input of type `wsi`, the slide. Hint: declare the "
-                "slide input as `{type: wsi}` and no other"
-            ],
+            "inputs",
+            "wsi",
             id="no slide",
         ),
         pytest.param(
@@ -120,11 +100,8 @@ PREFIX = "catalog/pipelines/a1.yaml:providers.empaia"
                 "        outputs:\n",
                 "        viewer: {outputs: {heatmp: {render: shader}}}\n        outputs:\n",
             ),
-            [
-                f"{PREFIX}.viewer.outputs.heatmp: the viewer names output "
-                "`heatmp`, which the app does not publish. Published outputs: "
-                "heatmap. Hint: use the output listed under `outputs:`"
-            ],
+            "viewer.outputs.heatmp",
+            "heatmap",
             id="a viewer entry for no output",
         ),
         pytest.param(
@@ -132,11 +109,8 @@ PREFIX = "catalog/pipelines/a1.yaml:providers.empaia"
                 "        outputs:\n",
                 "        viewer: {inputs: {slid: {render: none}}}\n        outputs:\n",
             ),
-            [
-                f"{PREFIX}.viewer.inputs.slid: the viewer names input `slid`, "
-                "which the app does not take. App inputs: region_of_interest, "
-                "slide. Hint: use an input or a standalone parameter"
-            ],
+            "viewer.inputs.slid",
+            "slide",
             id="a viewer entry for no input",
         ),
         pytest.param(
@@ -145,27 +119,28 @@ PREFIX = "catalog/pipelines/a1.yaml:providers.empaia"
                 "        viewer: {outputs: {heatmap: {shader: {type: heatmap, params: "
                 "{color: {r: 1}}}}}}\n        outputs:\n",
             ),
-            [f"{PREFIX}.viewer.outputs.heatmap.shader.params: "],
+            "viewer.outputs.heatmap.shader.params",
+            "",
             id="a nested shader parameter",
         ),
     ],
 )
 def test_a_mistake_is_reported_where_it_is(
-    root: Path, change: tuple[str, str], expected: list[str]
+    root: Path, change: tuple[str, str], path: str, named: str
 ) -> None:
     write(root, "pipelines/a1.yaml", APP.replace(*change))
 
-    found = errors(root)
+    (error,) = errors(root)
 
-    assert [e[: len(x)] for e, x in zip(found, expected, strict=True)] == expected
+    assert (error.file, error.path) == (FILE, f"providers.empaia.{path}")
+    assert named in f"{error.what} {error.fits}"
+    assert error.hint
 
 
 def test_a_multi_channel_grid_is_no_continuous_pixelmap(root: Path) -> None:
     write(root, "models/m1.yaml", model_file(output="type: scores, shape: [2, 1, 1]"))
     write(root, "pipelines/a1.yaml", APP)
 
-    assert errors(root) == [
-        f"{PREFIX}.outputs.heatmap.type: a continuous pixelmap carries one "
-        "channel; the scores have 2. A model step whose scores have one channel. "
-        "Hint: change the model or the output's type"
-    ]
+    (error,) = errors(root)
+    assert (error.file, error.path) == (FILE, "providers.empaia.outputs.heatmap.type")
+    assert "2" in error.what

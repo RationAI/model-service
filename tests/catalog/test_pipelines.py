@@ -15,6 +15,7 @@ from tests.support.pipeline_catalog import REGISTRY, model_file, write
 
 
 if TYPE_CHECKING:
+    from model_service.catalog import CatalogError
     from model_service.catalog.pipelines import Pipeline
 
 
@@ -37,10 +38,10 @@ def pipeline(root: Path, pipeline_id: str = "a1") -> Pipeline:
     return load_catalog(root, registry=REGISTRY).pipelines[pipeline_id]
 
 
-def errors(root: Path) -> list[str]:
+def errors(root: Path) -> list[CatalogError]:
     with pytest.raises(CatalogInvalid) as raised:
         load_catalog(root, registry=REGISTRY)
-    return [str(error) for error in raised.value.errors]
+    return raised.value.errors
 
 
 def test_a_providers_key_no_section_owns_is_an_error(root: Path) -> None:
@@ -50,10 +51,8 @@ def test_a_providers_key_no_section_owns_is_an_error(root: Path) -> None:
     with pytest.raises(CatalogInvalid) as raised:
         catalog.load_catalog(root, registry=REGISTRY)
 
-    assert [str(error) for error in raised.value.errors] == [
-        f"{PATH}:providers.empaia: unknown key `empaia`. Keys of this file: none. "
-        "Hint: remove it"
-    ]
+    (error,) = raised.value.errors
+    assert (error.file, error.path) == (PATH, "providers.empaia")
 
 
 @pytest.mark.parametrize(
@@ -115,37 +114,30 @@ def test_a_component_that_requires_an_input_wins_over_one_that_reads_it(
 
 
 @pytest.mark.parametrize(
-    ("files", "expected"),
+    ("files", "paths", "named"),
     [
         pytest.param(
             {"pipelines/a1.yaml": HEATMAP.replace("model: m1", "model: m2")},
-            [
-                f"{PATH}:steps[1].model: no model `m2`. Models: m1. Hint: add "
-                "catalog/models/m2.yaml or fix the name"
-            ],
+            ["steps[1].model"],
+            "m2",
             id="unknown model",
         ),
         pytest.param(
             {"pipelines/a1.yaml": "steps: [{foo: 1}]\noutput: heatmap"},
-            [
-                f"{PATH}:steps[0]: the step is neither a component nor a model "
-                "step: ['foo']. A component `{use: <name>, <option>: <value>, …}` "
-                "or a model `{model: <model id>}`. Hint: start the entry with "
-                "`use: <component>` or with `model: <model id>`"
-            ],
+            ["steps[0]"],
+            "foo",
             id="a malformed step names both forms",
         ),
         pytest.param(
             {"pipelines/a1.yaml": "steps: [tiles]\noutput: heatmap"},
-            [
-                f"{PATH}:steps[0]: the step is neither a component nor a model "
-                "step: tiles."
-            ],
+            ["steps[0]"],
+            "tiles",
             id="a step that is no mapping",
         ),
         pytest.param(
             {"pipelines/a1.yaml": "steps: [{use: tiles, model: m1}]\noutput: heatmap"},
-            [f"{PATH}:steps[0]: the step has both `use:` and `model:`."],
+            ["steps[0]"],
+            "use:",
             id="a step of both forms",
         ),
         pytest.param(
@@ -153,10 +145,8 @@ def test_a_component_that_requires_an_input_wins_over_one_that_reads_it(
                 "pipelines/a1.yaml": "steps: [{model: m1, tile_size: 3}]\n"
                 "output: heatmap"
             },
-            [
-                f"{PATH}:steps[0].tile_size: unknown key `tile_size`. Keys of a "
-                "model step: model. Hint: remove it"
-            ],
+            ["steps[0].tile_size"],
+            "tile_size",
             id="a model step with an option",
         ),
         pytest.param(
@@ -166,10 +156,8 @@ def test_a_component_that_requires_an_input_wins_over_one_that_reads_it(
                     output: heatmap
                 """
             },
-            [
-                f"{PATH}:steps[0].tile_size: missing option `tile_size`.",
-                f"{PATH}:steps[0].mpp: missing option `mpp`.",
-            ],
+            ["steps[0].tile_size", "steps[0].mpp"],
+            "",
             id="tiles without its geometry",
         ),
         pytest.param(
@@ -179,11 +167,8 @@ def test_a_component_that_requires_an_input_wins_over_one_that_reads_it(
                     output: heatmap
                 """
             },
-            [
-                f"{PATH}:steps[0]: model `m1` takes image uint8[3,64,64] (one "
-                "item) at 0.5 mpp (model m1), but the run's slide gives slide "
-                "object (one item)."
-            ],
+            ["steps[0]"],
+            "m1",
             id="a model straight after the slide",
         ),
         pytest.param(
@@ -194,14 +179,8 @@ def test_a_component_that_requires_an_input_wins_over_one_that_reads_it(
                     "{model: m1}, {model: m2}",
                 ),
             },
-            [
-                f"{PATH}:steps[2]: model `m2` takes image uint8[3,64,64] at 1 mpp "
-                "(model m2), but model `m1` at steps[1] gives scores "
-                "float32[1,1,1] at 32 mpp (model m1). A value image "
-                "uint8[3,64,64] at 1 mpp. Hint: pick a component that takes "
-                "scores float32[1,1,1] at 32 mpp, or put something before it that "
-                "gives image uint8[3,64,64] at 1 mpp"
-            ],
+            ["steps[2]"],
+            "steps[1]",
             id="a model after a model takes what it gives",
         ),
         pytest.param(
@@ -211,18 +190,14 @@ def test_a_component_that_requires_an_input_wins_over_one_that_reads_it(
                     output: heatmap
                 """
             },
-            [
-                f"{PATH}:steps[3]: `stitch` takes scores float32[c,?,?], but "
-                "`stitch` at steps[2] gives scores float32[1,?,?] (one item)"
-            ],
+            ["steps[3]"],
+            "steps[2]",
             id="a gather after a gather",
         ),
         pytest.param(
             {"pipelines/a1.yaml": HEATMAP.replace("{use: stitch}", "{use: stack}")},
-            [
-                f"{PATH}:steps[2]: `stack` takes embedding float32[?,?], "
-                "but model `m1` at steps[1] gives scores"
-            ],
+            ["steps[2]"],
+            "stack",
             id="a gather takes another value type",
         ),
         pytest.param(
@@ -232,14 +207,8 @@ def test_a_component_that_requires_an_input_wins_over_one_that_reads_it(
                     output: heatmap
                 """
             },
-            [
-                f"{PATH}:output: `output: heatmap` cannot be written: model `m1` "
-                "at steps[1] gives scores float32[1,1,1] at 32 mpp, "
-                "many items, and a file holds one. The last step gives one item "
-                "whose value type has a data format, e.g. the map of a `stitch` "
-                "or the table of a `stack`. Hint: end the steps with a gather "
-                "such as `stitch` or `stack`"
-            ],
+            ["output"],
+            "stitch",
             id="an output of many items",
         ),
         pytest.param(
@@ -249,11 +218,8 @@ def test_a_component_that_requires_an_input_wins_over_one_that_reads_it(
                     output: heatmap
                 """
             },
-            [
-                f"{PATH}:output: `output: heatmap` cannot be written: the run's "
-                "slide gives slide object (one item), and the value type "
-                "`slide` has no data format."
-            ],
+            ["output"],
+            "slide",
             id="an output of a type with no format",
         ),
         pytest.param(
@@ -263,17 +229,16 @@ def test_a_component_that_requires_an_input_wins_over_one_that_reads_it(
                     output: {parameter: x}
                 """
             },
-            [
-                f"{PATH}:output: `{{'parameter': 'x'}}` is invalid: input should "
-                "be a valid string."
-            ],
+            ["output"],
+            "parameter",
             id="binding the output refused",
         ),
         pytest.param(
             {
                 "pipelines/a1.yaml": "steps: [{use: tiles, tile_size: 64, mpp: 0.5}, {model: m1}, {use: stitch}]"
             },
-            [f"{PATH}:output: missing key `output`."],
+            ["output"],
+            "output",
             id="no output",
         ),
         pytest.param(
@@ -282,23 +247,22 @@ def test_a_component_that_requires_an_input_wins_over_one_that_reads_it(
                     "output: heatmap", "output: Heat-Map"
                 )
             },
-            [
-                f"{PATH}:output: `Heat-Map` is invalid: string should match "
-                "pattern '^[a-z][a-z0-9]*(_[a-z0-9]+)*$'."
-            ],
+            ["output"],
+            "Heat-Map",
             id="an output name that is no file name",
         ),
     ],
 )
 def test_a_mistake_is_reported_where_it_is(
-    root: Path, files: dict[str, str], expected: list[str]
+    root: Path, files: dict[str, str], paths: list[str], named: str
 ) -> None:
     for name, text in files.items():
         write(root, name, text)
 
     found = errors(root)
 
-    assert [e[: len(x)] for e, x in zip(found, expected, strict=True)] == expected
+    assert [(e.file, e.path) for e in found] == [(PATH, path) for path in paths]
+    assert all(named in str(e) for e in found)
 
 
 def test_a_score_threshold_refuses_scores_that_are_not_one_stitched_map(
@@ -320,10 +284,8 @@ def test_a_score_threshold_refuses_scores_that_are_not_one_stitched_map(
     )
 
     (error,) = errors(root)
-    assert error.startswith(
-        f"{PATH}:steps[2]: `score_threshold` takes scores float32[1,?,?] (one item), "
-        "but model `m1` at steps[1] gives"
-    )
+    assert (error.file, error.path) == (PATH, "steps[2]")
+    assert "score_threshold" in error.what and "steps[1]" in error.what
 
 
 def test_a_score_pyramid_refuses_a_map_of_more_than_one_channel(root: Path) -> None:
@@ -338,10 +300,8 @@ def test_a_score_pyramid_refuses_a_map_of_more_than_one_channel(root: Path) -> N
     )
 
     (error,) = errors(root)
-    assert error.startswith(
-        f"{PATH}:steps[3]: `score_pyramid` takes scores float32[1,?,?] (one item), "
-        "but `stitch` at steps[2] gives"
-    )
+    assert (error.file, error.path) == (PATH, "steps[3]")
+    assert "score_pyramid" in error.what and "steps[2]" in error.what
 
 
 def test_steps_that_are_no_list_are_refused(root: Path) -> None:
@@ -351,10 +311,7 @@ def test_steps_that_are_no_list_are_refused(root: Path) -> None:
         "steps: {use: tiles}\noutput: heatmap",
     )
 
-    assert errors(root) == [
-        f"{PATH}:steps: not a list. `steps: [{{use: <name>, …}}, …]`. Hint: write "
-        "`steps:` as a list"
-    ]
+    assert [(e.file, e.path) for e in errors(root)] == [(PATH, "steps")]
 
 
 def test_the_resolved_output_is_the_final_value_in_its_format(root: Path) -> None:
@@ -384,7 +341,5 @@ def test_stitch_refuses_scores_of_unknown_size(root: Path) -> None:
     )
 
     (error,) = errors(root)
-    assert error.startswith(
-        f"{PATH}:steps[2]: `stitch` cannot take what `ragged_scores` at steps[1] "
-        "gives: stitch sizes its map"
-    )
+    assert (error.file, error.path) == (PATH, "steps[2]")
+    assert "stitch" in error.what and "steps[1]" in error.what

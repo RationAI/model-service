@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import unittest
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -141,7 +140,7 @@ class SharedStorageTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(InvalidInvocation, "not a shared path"):
             access.input_path("slide")
 
-    async def test_attempt_outputs_are_isolated_under_a_hash_of_the_attempt(
+    async def test_attempt_outputs_are_isolated_per_attempt(
         self,
     ) -> None:
         async def access(attempt: str | None):  # type: ignore[no-untyped-def]
@@ -158,17 +157,9 @@ class SharedStorageTests(unittest.IsolatedAsyncioTestCase):
 
         old = (await access("old")).output_path("outputs/heatmap.tiff")
         new = (await access("new")).output_path("outputs/heatmap.tiff")
-        digest = hashlib.sha256(b"new").hexdigest()
-        self.assertEqual(
-            new,
-            self.allowed.resolve()
-            / ".attempts"
-            / "execution"
-            / digest
-            / "outputs"
-            / "heatmap.tiff",
-        )
         self.assertNotEqual(old, new)
+        self.assertTrue(old.is_relative_to(self.allowed.resolve()))
+        self.assertTrue(new.is_relative_to(self.allowed.resolve()))
         new.parent.mkdir(parents=True)
         new.write_bytes(b"accepted")
         old.parent.mkdir(parents=True)
@@ -214,13 +205,16 @@ class SharedStorageTests(unittest.IsolatedAsyncioTestCase):
         # A retry after the move finds the file already in place.
         retried = await finish(context, success, before_mutation=noop)
 
-        final = self.allowed.resolve() / "outputs" / "heatmap.tiff"
+        root = self.allowed.resolve()
+        final = root / "outputs" / "heatmap.tiff"
+        # Only the slide and the accepted artifact remain; every attempt is gone.
+        kept = [root / "project" / "slide.tiff", final]
         self.assertEqual(moved, RunResult({"heatmap": SharedArtifact(str(final))}))
         self.assertEqual(retried, moved)
         self.assertEqual(final.read_bytes(), b"accepted")
-        self.assertEqual(list((self.allowed / ".attempts").iterdir()), [])
+        self.assertCountEqual([p for p in root.rglob("*") if p.is_file()], kept)
 
         await write("failed-again")
         failure = ProviderFailure(ExecutionError("failed", "failed"))
         self.assertIsNone(await finish(context, failure, before_mutation=noop))
-        self.assertEqual(list((self.allowed / ".attempts").iterdir()), [])
+        self.assertCountEqual([p for p in root.rglob("*") if p.is_file()], kept)

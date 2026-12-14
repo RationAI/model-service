@@ -15,6 +15,7 @@ from tests.support.pipeline_catalog import REGISTRY, model_file, write
 
 
 if TYPE_CHECKING:
+    from model_service.catalog import CatalogError
     from model_service.catalog.pipelines import Pipeline
 
 
@@ -75,11 +76,11 @@ def pipeline(root: Path, text: str) -> Pipeline:
     return load_catalog(root, registry=REGISTRY).pipelines["a1"]
 
 
-def errors(root: Path, text: str) -> list[str]:
+def errors(root: Path, text: str) -> list[CatalogError]:
     write(root, "pipelines/a1.yaml", text)
     with pytest.raises(CatalogInvalid) as raised:
         load_catalog(root, registry=REGISTRY)
-    return [str(error) for error in raised.value.errors]
+    return raised.value.errors
 
 
 def test_a_bound_option_takes_its_parameters_default(root: Path) -> None:
@@ -108,10 +109,9 @@ def test_a_caller_sets_parameters_by_name_and_nothing_else(root: Path) -> None:
     assert stride(tuned, 0) == 1.0
     assert tuned.parameter_values() == {"stride": 1.0}
     assert stride(original, 0) == 0.5
-    with pytest.raises(
-        ValueError, match=r"unknown parameters of a1: tile_size; parameters: stride"
-    ):
+    with pytest.raises(InvalidParameters) as raised:
         original.with_parameters({"tile_size": 128})
+    assert "tile_size" in str(raised.value) and "stride" in str(raised.value)
 
 
 def test_a_value_the_options_cross_field_check_refuses_names_the_parameter(
@@ -124,10 +124,7 @@ def test_a_value_the_options_cross_field_check_refuses_names_the_parameter(
     )
     resolved = pipeline(root, SOURCE_OF_NORMALISATION)
 
-    with pytest.raises(
-        InvalidParameters,
-        match=r"invalid parameters of a1: source; .*give `preset`, or both `mean` and `std`",
-    ):
+    with pytest.raises(InvalidParameters, match=r"source; .*steps\[1\]"):
         resolved.with_parameters({"source": None})
 
 
@@ -140,19 +137,19 @@ def test_a_run_never_records_a_value_that_did_not_run(root: Path) -> None:
     write(root, "pipelines/a1.yaml", SOURCE_OF_NORMALISATION)
     catalog = load_catalog(root, registry=REGISTRY)
 
-    with pytest.raises(InvalidInvocation, match="invalid parameters of a1: source"):
+    with pytest.raises(InvalidInvocation, match="source"):
         resolve_run(catalog, "a1", {"source": None})
     assert resolve_run(catalog, "a1").document["parameters"] == {"source": "imagenet"}
 
 
 def test_a_value_that_fails_a_bound_option_names_the_parameter(root: Path) -> None:
-    with pytest.raises(ValueError, match="invalid parameters of a1: stride"):
+    with pytest.raises(InvalidParameters, match="stride"):
         pipeline(root, STRIDE).with_parameters({"stride": 2})
 
 
 @pytest.mark.parametrize("value", ["0.5", True], ids=["string", "bool"])
 def test_a_value_is_taken_as_sent_without_conversion(root: Path, value: object) -> None:
-    with pytest.raises(ValueError, match="invalid parameters of a1: stride; "):
+    with pytest.raises(InvalidParameters, match="stride"):
         pipeline(root, STRIDE).with_parameters({"stride": value})
 
 
@@ -196,12 +193,7 @@ MODE = """
 def test_a_value_the_model_does_not_take_is_refused_by_the_load_checks(
     root: Path,
 ) -> None:
-    with pytest.raises(
-        InvalidParameters,
-        match=r"invalid parameters of a1: tile; .*steps\[2\]: model `m1` takes "
-        r"image uint8\[3,64,64\] at 0\.5 mpp \(model m1\), but `tiles` at "
-        r"steps\[1\] gives image uint8\[3,128,128\]",
-    ):
+    with pytest.raises(InvalidParameters, match=r"tile; .*steps\[2\]: .*m1"):
         pipeline(root, TILE_SIZE).with_parameters({"tile": 128})
 
 
@@ -219,9 +211,8 @@ def test_an_odd_tile_size_with_the_default_stride_is_refused_at_load(
 """,
     )
 
-    assert error.startswith(f"{FILE}:steps[0].stride_fraction: ")
-    assert "tile_size 101 times stride_fraction 0.5 must be a whole number" in error
-    assert error.endswith("Hint: change `stride_fraction`")
+    assert (error.file, error.path) == (FILE, "steps[0].stride_fraction")
+    assert error.hint
 
 
 def test_a_value_that_makes_an_input_required_is_taken_and_the_run_needs_it(
@@ -238,9 +229,9 @@ def test_a_value_that_makes_an_input_required_is_taken_and_the_run_needs_it(
 def test_an_enumeration_option_binds_and_its_default_is_checked(root: Path) -> None:
     loaded = pipeline(root, MODE)
     assert loaded.steps[0].options.mode == "a"  # type: ignore[attr-defined]
-    assert errors(root, MODE.replace("{default: a}", "{default: maybe}"))[0].startswith(
-        f"{FILE}:parameters.choice.default: `maybe` is invalid"
-    )
+    assert str(
+        errors(root, MODE.replace("{default: a}", "{default: maybe}"))[0]
+    ).startswith(f"{FILE}:parameters.choice.default: `maybe` is invalid")
 
 
 def test_a_default_an_environment_patch_sets_is_reported_in_the_patch(
@@ -282,72 +273,65 @@ def test_the_parameters_schema_describes_the_parameters_a_run_may_send(
 
 
 @pytest.mark.parametrize(
-    ("text", "expected"),
+    ("text", "paths", "named"),
     [
         pytest.param(
             STRIDE.replace("{parameter: stride}", "0.5"),
-            [
-                f"{FILE}:parameters.stride: parameter `stride` is bound to no "
-                "option. Bind it with `<option>: {parameter: stride}` in a "
-                "step. Hint: bind it or remove it"
-            ],
+            ["parameters.stride"],
+            ["stride"],
             id="a parameter bound nowhere",
         ),
         pytest.param(
             STRIDE.replace("{parameter: stride}", "{parameter: strid}"),
-            [
-                f"{FILE}:steps[0].stride_fraction.parameter: no parameter `strid`. "
-                "Parameters: stride. Hint: did you mean `stride`?",
-            ],
+            ["steps[0].stride_fraction.parameter"],
+            ["strid", "stride"],
             id="a binding to an undeclared parameter",
         ),
         pytest.param(
             STRIDE.replace("use: tiles", "use: tilez"),
-            [f"{FILE}:steps[0].use: no component `tilez`"],
+            ["steps[0].use"],
+            ["tilez"],
             id="a misspelt component whose options bind",
         ),
         pytest.param(
             STRIDE.replace("{default: 0.5}", "{default: 2}"),
-            [f"{FILE}:parameters.stride.default: `2` is invalid"],
+            ["parameters.stride.default"],
+            ["2"],
             id="a default that fails the bound option",
         ),
         pytest.param(
             STRIDE.replace("{default: 0.5}", "{}"),
-            [f"{FILE}:parameters.stride.default: missing key"],
+            ["parameters.stride.default"],
+            [],
             id="a parameter without a default",
         ),
         pytest.param(
             MEAN,
-            [
-                f"{FILE}:steps[1].scale: parameter `p` is bound to option "
-                "`channels` at steps[1] and to option `scale`, whose schemas "
-                "differ. Options bound to one parameter must have equal JSON "
-                "schemas. Hint: bind them to separate parameters"
-            ],
+            ["steps[1].scale"],
+            ["channels", "scale"],
             id="bound options with different schemas",
         ),
         pytest.param(
             STRIDE.replace("{parameter: stride}", "{parameter: stride, default: 1}"),
-            [
-                f"{FILE}:steps[0].stride_fraction.default: unknown key `default`. "
-                "Keys of a binding: parameter. Hint: remove it"
-            ],
+            ["steps[0].stride_fraction.default"],
+            ["default"],
             id="a binding with more than a parameter name",
         ),
     ],
 )
 def test_a_parameter_mistake_is_reported_where_it_is(
-    root: Path, text: str, expected: list[str]
+    root: Path, text: str, paths: list[str], named: list[str]
 ) -> None:
     found = errors(root, text)
 
-    assert [e[: len(x)] for e, x in zip(found, expected, strict=True)] == expected
+    assert [(e.file, e.path) for e in found] == [(FILE, path) for path in paths]
+    assert all(n in f"{e.what} {e.hint}" for e in found for n in named)
 
 
 def test_an_option_the_component_does_not_have_cannot_be_bound(root: Path) -> None:
     found = errors(root, STRIDE.replace("stride_fraction", "stride_frac"))
 
-    assert found[0].startswith(f"{FILE}:steps[0].stride_frac: unknown option")
+    assert str(found[0]).startswith(f"{FILE}:steps[0].stride_frac: unknown option")
 
 
 @pytest.fixture

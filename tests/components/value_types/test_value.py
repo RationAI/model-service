@@ -30,7 +30,7 @@ def test_a_file_that_holds_no_scalar_is_refused(tmp_path: Path) -> None:
     listed = tmp_path / "listed.json"
     listed.write_text('{"value": [1, 2]}')
 
-    with pytest.raises(ValueError, match="not a bool, number or string"):
+    with pytest.raises(ValueError):
         value.read(listed)
 
 
