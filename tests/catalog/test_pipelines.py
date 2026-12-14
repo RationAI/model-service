@@ -137,7 +137,7 @@ def test_a_component_that_requires_an_input_wins_over_one_that_reads_it(
         pytest.param(
             {"pipelines/a1.yaml": "steps: [{use: tiles, model: m1}]\noutput: heatmap"},
             ["steps[0]"],
-            "use:",
+            "`model:`",
             id="a step of both forms",
         ),
         pytest.param(
@@ -208,7 +208,7 @@ def test_a_component_that_requires_an_input_wins_over_one_that_reads_it(
                 """
             },
             ["output"],
-            "stitch",
+            "many items",
             id="an output of many items",
         ),
         pytest.param(
@@ -262,7 +262,7 @@ def test_a_mistake_is_reported_where_it_is(
     found = errors(root)
 
     assert [(e.file, e.path) for e in found] == [(PATH, path) for path in paths]
-    assert all(named in str(e) for e in found)
+    assert all(named in e.what for e in found)
 
 
 def test_a_score_threshold_refuses_scores_that_are_not_one_stitched_map(

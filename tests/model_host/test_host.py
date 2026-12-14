@@ -314,7 +314,7 @@ def test_a_raw_request_that_is_not_the_declared_input_is_refused(
     ("graph", "blocks", "named"),
     [
         ({"sigmoid": False, "shift": 2}, {}, "sigmoid"),
-        ({"sigmoid": False, "shift": math.inf}, {}, "m1"),
+        ({"sigmoid": False, "shift": math.nan}, {}, "m1"),
         ({}, {"post": [], "output": {"type": "scores", "shape": [1, 2, 2]}}, "m1"),
     ],
     ids=["logits", "infinite", "shape"],

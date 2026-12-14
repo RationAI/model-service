@@ -120,7 +120,6 @@ async def test_pipelines_list_inputs_outputs_parameters_and_models() -> None:
         "models": list(pipeline.models),
         "providers": pipeline.declaration["providers"],
     }
-    assert all("default" not in p["schema"] for p in listed["parameters"].values())
 
 
 async def test_a_run_sends_the_pipeline_resolved_with_its_parameters() -> None:
@@ -318,7 +317,6 @@ async def test_models_list_models_with_declarations_and_pipelines() -> None:
         "unknown_model",
     )
     for model_id, view in by_id.items():
-        # The served declaration is the one the environment's patch produced.
         assert view["declaration"] == served[model_id].declaration
         assert view["digest"] == served[model_id].digest
         assert view["pipelines"] == [

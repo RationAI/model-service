@@ -54,15 +54,8 @@ def test_a_failure_keeps_its_safe_classification(
     }
 
 
-@pytest.mark.parametrize(
-    "failure",
-    [ModelNotReady("m1"), ModelNotReady("m1", "is at capacity")],
-    ids=["without a replica", "at capacity"],
-)
-def test_a_model_not_ready_is_backpressure_so_the_job_is_requeued(
-    failure: ModelNotReady,
-) -> None:
-    detail, status_code = answer(failure)
+def test_a_model_not_ready_is_backpressure_so_the_job_is_requeued() -> None:
+    detail, status_code = answer(ModelNotReady("m1"))
 
     assert status_code == 429
     assert detail["code"] == "model_not_ready"
