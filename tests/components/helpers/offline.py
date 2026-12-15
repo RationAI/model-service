@@ -107,7 +107,7 @@ def timm_vit(directory: Path) -> TinyWeights:
     folder.mkdir()
     model = timm.create_model("test_vit", num_classes=0)
     save_file(model.state_dict(), str(folder / "model.safetensors"))
-    size = tuple(model.pretrained_cfg["input_size"])  # type: ignore[index]
+    size = tuple(model.pretrained_cfg["input_size"])  # type: ignore[index, unused-ignore]  # untyped without timm
     (folder / "config.json").write_text(
         json.dumps(
             {

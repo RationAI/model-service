@@ -76,11 +76,16 @@ gpu = [
 
 [dependency-groups]
 dev = [
+    # Typed bases and decorators mypy needs without the extras (CI syncs none).
+    "fastapi>=0.115.0",
     "mypy>=1.18.2",
     "onnx>=1.17",
+    "pydantic-settings>=2.10.0,<3",
     "pytest>=8.3",
     "pyyaml>=6.0.2",
+    "ray[serve]>=2.58.0",
     "ruff>=0.14.6",
+    "sqlalchemy[asyncio]>=2.0.36,<2.1",
     "tifffile>=2026.4.11",
 ]
 docs = ["mkdocs>=1.6.0", "mkdocs-material>=9.6.0", "pymdown-extensions>=10.0"]
