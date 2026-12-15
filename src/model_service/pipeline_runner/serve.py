@@ -23,14 +23,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from fastapi import FastAPI, status
-from fastapi.exceptions import RequestValidationError
 from ray import serve
 
 from model_service.contracts.failures import ErrorResponse
 from model_service.contracts.pipeline_http import PipelineRunRequest
 from model_service.contracts.result import RunResult
 from model_service.http.errors import ApiErrorCode, http_error
-from model_service.pipeline_runner.http_errors import answer_http, invalid_request
+from model_service.pipeline_runner.http_errors import install_error_handlers
 from model_service.pipeline_runner.logs import configure_replica_logging
 from model_service.pipeline_runner.replica import PipelineReplica
 from model_service.pipeline_runner.settings import ReplicaSettings
@@ -48,7 +47,7 @@ if TYPE_CHECKING:
 
 
 fastapi = FastAPI()
-fastapi.add_exception_handler(RequestValidationError, invalid_request)  # type: ignore[arg-type]
+install_error_handlers(fastapi)
 
 
 @serve.deployment(name="PipelineRunner")
@@ -107,10 +106,9 @@ class PipelineRunnerDeployment:
             Each output's file and media type.
 
         Raises:
-            HTTPException: 503 before the first reconfigure, or the error
-                envelope `answer_http` maps the failure to.
+            HTTPException: 503 before the first reconfigure.
         """
-        return await answer_http(self._configured().run(body))
+        return await self._configured().run(body)
 
     def _configured(self) -> PipelineReplica:
         """The replica core, once `reconfigure` has built it.

@@ -26,7 +26,7 @@ from model_service.contracts.invocation import (
 )
 from model_service.contracts.pipeline_http import PipelineRunRequest
 from model_service.control_plane.scheduler.dispatch import HTTPPipelineDispatch
-from model_service.pipeline_runner.http_errors import answer_http
+from model_service.pipeline_runner.http_errors import install_error_handlers
 from model_service.pipeline_runner.replica import PipelineReplica
 from model_service.pipeline_runner.settings import ReplicaSettings
 from model_service.providers.empaia.jobs.inputs import EmpaiaInputAccessFactory
@@ -233,6 +233,7 @@ class EmpaiaInputAccessTests(unittest.IsolatedAsyncioTestCase):
                 },
             )
             runner = FastAPI()
+            install_error_handlers(runner)
 
             @runner.get("/pipelines/ready")
             async def ready() -> dict[str, bool]:
@@ -241,7 +242,7 @@ class EmpaiaInputAccessTests(unittest.IsolatedAsyncioTestCase):
             @runner.post("/pipelines/", response_model=None)
             async def endpoint(body: PipelineRunRequest):  # type: ignore[no-untyped-def]
                 seen_requests.append(body)
-                return await answer_http(core.run(body))
+                return await core.run(body)
 
             request = slide_job()
             before = INVOCATION.dump_python(request, mode="json")

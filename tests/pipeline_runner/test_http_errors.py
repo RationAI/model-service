@@ -2,25 +2,28 @@
 
 from __future__ import annotations
 
-import asyncio
-from typing import Never, cast
+from typing import Never
 
 import pytest
-from fastapi import HTTPException
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
 from components import InvalidInvocation
 from model_service.contracts.failures import FailureCode, RunFailure
-from model_service.pipeline_runner.http_errors import answer_http
+from model_service.pipeline_runner.http_errors import install_error_handlers
 from model_service.pipeline_runner.models import ModelNotReady
 
 
 def answer(failure: Exception) -> tuple[dict[str, object], int]:
+    app = FastAPI()
+    install_error_handlers(app)
+
+    @app.post("/run", response_model=None)
     async def run() -> Never:
         raise failure
 
-    with pytest.raises(HTTPException) as raised:
-        asyncio.run(answer_http(run()))
-    return cast("dict[str, object]", raised.value.detail), raised.value.status_code
+    response = TestClient(app).post("/run")
+    return response.json()["detail"], response.status_code
 
 
 def test_an_invalid_invocation_is_a_permanent_client_error() -> None:

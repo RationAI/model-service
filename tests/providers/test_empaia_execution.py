@@ -37,7 +37,7 @@ from model_service.control_plane.scheduler.execution_scheduler import ExecutionS
 from model_service.control_plane.scheduler.internal_state import RetryPolicy
 from model_service.control_plane.scheduler.running_work import ActiveWorkRegistry
 from model_service.control_plane.scheduler.worker import ExecutionWorker
-from model_service.pipeline_runner.http_errors import answer_http
+from model_service.pipeline_runner.http_errors import install_error_handlers
 from model_service.pipeline_runner.replica import PipelineReplica
 from model_service.pipeline_runner.settings import ReplicaSettings
 from model_service.providers.empaia.app_service.gateway import (
@@ -180,6 +180,7 @@ class Runs:
 def over_http(core: PipelineReplica) -> HTTPPipelineDispatch:
     """Dispatch to the runner through its HTTP error envelope, as in production."""
     runner = FastAPI()
+    install_error_handlers(runner)
 
     @runner.get("/pipelines/ready")
     async def ready() -> dict[str, bool]:
@@ -187,7 +188,7 @@ def over_http(core: PipelineReplica) -> HTTPPipelineDispatch:
 
     @runner.post("/pipelines/", response_model=None)
     async def run(body: PipelineRunRequest):  # type: ignore[no-untyped-def]
-        return await answer_http(core.run(body))
+        return await core.run(body)
 
     client = httpx.AsyncClient(
         transport=httpx.ASGITransport(app=runner), base_url="http://ray"

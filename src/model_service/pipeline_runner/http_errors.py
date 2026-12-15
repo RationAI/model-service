@@ -1,4 +1,4 @@
-"""Answer a run request and map exceptions to the runner's HTTP error envelope.
+"""The runner's exception handlers: failures become its HTTP error envelope.
 
 The envelope and the failure codes are contracts/failures.py's; the envelope
 is built by model_service/http/errors.py.
@@ -8,77 +8,97 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from fastapi import Request, status
+from fastapi import status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from components import InvalidInvocation
 from model_service.contracts.failures import FailureCode, RunFailure, failure_status
-from model_service.http.errors import ApiErrorCode, error_envelope, http_error
+from model_service.http.errors import ApiErrorCode, error_envelope
 from model_service.pipeline_runner.models import ModelNotReady
 
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable
-
-    from model_service.contracts.result import RunResult
+    from fastapi import FastAPI, Request
 
 
-async def answer_http(run: Awaitable[RunResult]) -> RunResult:
-    """Await a run and translate its exceptions into the safe error envelope.
+def install_error_handlers(app: FastAPI) -> None:
+    """Answer the runner's failures in the envelope the control plane's dispatch reads.
+
+    A malformed request and an invalid invocation answer 422, a model with no
+    replica ready 429 (the job goes back to the queue at no cost), and a run
+    failure the status `failure_status` gives: 503 retryable, 504 deadline,
+    502 invalid model output, 500 otherwise.
 
     Args:
-        run: The run of one request.
-
-    Returns:
-        The run's result.
-
-    Raises:
-        HTTPException: 422 for an invalid invocation, 429 for a model with no
-            replica ready (the job goes back to the queue at no cost), and for
-            a run failure the status `failure_status` gives: 503 retryable,
-            504 deadline, 502 invalid model output, 500 otherwise.
+        app: The runner's FastAPI app.
     """
-    try:
-        return await run
-    except InvalidInvocation as exc:
-        raise http_error(
-            status.HTTP_422_UNPROCESSABLE_CONTENT,
-            FailureCode.INVALID_REQUEST,
-            str(exc),
-            retryable=False,
-        ) from exc
-    except ModelNotReady as exc:
-        raise http_error(
-            status.HTTP_429_TOO_MANY_REQUESTS,
-            ApiErrorCode.MODEL_NOT_READY,
-            str(exc),
-            retryable=True,
-        ) from exc
-    except RunFailure as exc:
-        raise http_error(
-            failure_status(exc.code, exc.retryable),
-            exc.code,
-            exc.safe_message,
-            retryable=exc.retryable,
-        ) from exc
+    # FastAPI types every handler as taking Exception; each takes its own type.
+    app.add_exception_handler(RequestValidationError, _invalid_request)  # type: ignore[arg-type]
+    app.add_exception_handler(InvalidInvocation, _invalid_invocation)  # type: ignore[arg-type]
+    app.add_exception_handler(ModelNotReady, _model_not_ready)  # type: ignore[arg-type]
+    app.add_exception_handler(RunFailure, _run_failure)  # type: ignore[arg-type]
 
 
-async def invalid_request(
+async def _invalid_request(
     _request: Request, _error: RequestValidationError
 ) -> JSONResponse:
-    """Answer a malformed request without echoing it, since it may hold credentials.
+    """Refuse a malformed request without echoing it, since it may hold credentials."""
+    return _answer(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        FailureCode.INVALID_REQUEST,
+        "pipeline run request is invalid",
+        retryable=False,
+    )
+
+
+async def _invalid_invocation(
+    _request: Request, error: InvalidInvocation
+) -> JSONResponse:
+    """Refuse a run whose inputs, access or parameters don't fit the pipeline."""
+    return _answer(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        FailureCode.INVALID_REQUEST,
+        str(error),
+        retryable=False,
+    )
+
+
+async def _model_not_ready(_request: Request, error: ModelNotReady) -> JSONResponse:
+    """Send the job back to the queue: a model can't take it now."""
+    return _answer(
+        status.HTTP_429_TOO_MANY_REQUESTS,
+        ApiErrorCode.MODEL_NOT_READY,
+        str(error),
+        retryable=True,
+    )
+
+
+async def _run_failure(_request: Request, error: RunFailure) -> JSONResponse:
+    """Answer a run failure with its code, safe message and retry decision."""
+    return _answer(
+        failure_status(error.code, error.retryable),
+        error.code,
+        error.safe_message,
+        retryable=error.retryable,
+    )
+
+
+def _answer(
+    status_code: int, code: str, message: str, *, retryable: bool
+) -> JSONResponse:
+    """Build an error response in the envelope.
 
     Args:
-        _request: The rejected request.
-        _error: The validation error.
+        status_code: The HTTP status.
+        code: The error code.
+        message: A message safe to show the caller.
+        retryable: Whether the caller may retry the same request.
 
     Returns:
-        A 422 response with the `invalid_request` envelope.
+        The response.
     """
     return JSONResponse(
-        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-        content=error_envelope(
-            FailureCode.INVALID_REQUEST, "pipeline run request is invalid"
-        ),
+        status_code=status_code,
+        content=error_envelope(code, message, retryable=retryable),
     )
