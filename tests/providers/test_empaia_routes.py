@@ -73,7 +73,7 @@ class ScriptedScheduler:
 
 def client(scheduler: ScriptedScheduler) -> AsyncClient:
     app = create_app(
-        scheduler,  # type: ignore[arg-type]
+        scheduler,
         catalog=lambda: Catalog(),
         provider_routes=[create_router],
     )
@@ -166,7 +166,7 @@ class EmpaiaRouteTests(unittest.IsolatedAsyncioTestCase):
                 raise AuthenticationError
 
         app = create_app(
-            ScriptedScheduler(view(ExecutionStatus.QUEUED)),  # type: ignore[arg-type]
+            ScriptedScheduler(view(ExecutionStatus.QUEUED)),
             catalog=lambda: Catalog(),
             access=Access(authenticator=Nobody()),
             provider_routes=[create_router],

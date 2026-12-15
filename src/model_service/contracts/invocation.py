@@ -99,7 +99,7 @@ def _iso_datetime(value: object) -> datetime:
         elif isinstance(value, str):
             parsed = datetime.fromisoformat(value)
         else:
-            raise ValueError
+            raise ValueError  # noqa: TRY004 - pydantic turns only ValueError into a validation error
     except ValueError:
         raise ValueError("deadline_at must be an ISO 8601 string") from None
     if parsed.tzinfo is None or parsed.utcoffset() is None:

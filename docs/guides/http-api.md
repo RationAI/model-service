@@ -179,11 +179,16 @@ import requests
 API = "http://localhost:8080"
 ids = []
 for name in ["a", "b", "c"]:
-    body = {"inputs": {"slide": {"kind": "shared_path", "path": f"slides/{name}.mrxs"}},
-            "input_access": {"kind": "shared_storage", "state": {"root": "/mnt/data"}},
-            "output_path": f"out/{name}-heatmap.npz"}
-    reply = requests.post(f"{API}/v1/pipelines/prostate-heatmap/schedule", json=body,
-                          headers={"Idempotency-Key": str(uuid.uuid4())})
+    body = {
+        "inputs": {"slide": {"kind": "shared_path", "path": f"slides/{name}.mrxs"}},
+        "input_access": {"kind": "shared_storage", "state": {"root": "/mnt/data"}},
+        "output_path": f"out/{name}-heatmap.npz",
+    }
+    reply = requests.post(
+        f"{API}/v1/pipelines/prostate-heatmap/schedule",
+        json=body,
+        headers={"Idempotency-Key": str(uuid.uuid4())},
+    )
     ids.append(reply.json()["execution"]["id"])
 while True:
     executions = requests.post(f"{API}/v1/executions/lookup", json={"ids": ids}).json()
@@ -214,8 +219,8 @@ The file appears at `output_path` once the run has succeeded. The path in `resul
 import numpy as np
 
 grid = np.load("/mnt/data/out/a-heatmap.npz")
-scores = grid["values"]   # float32, (channels, rows, columns), 0..1
-scored = ~np.isnan(scores[0])   # bool, (rows, columns): False where no tile was analysed
+scores = grid["values"]  # float32, (channels, rows, columns), 0..1
+scored = ~np.isnan(scores[0])  # bool, (rows, columns): False where no tile was analysed
 print(scores.shape, float(scores[0][scored].mean()))
 ```
 

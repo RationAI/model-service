@@ -264,13 +264,6 @@ def admitted(**outputs: dict[str, Any]) -> dict[str, Any]:
     return {**CONTEXT, "publications": {"slide": "slide", "outputs": outputs}}
 
 
-def heatmap_file(directory: str, name: str = "heatmap.npz") -> Path:
-    path = Path(directory) / name
-    values = np.full((1, 4, 6), 0.5, np.float32)
-    score_grid.write(path, grid(values, np.ones((4, 6), bool)))
-    return path
-
-
 async def no_guard() -> None:
     pass
 

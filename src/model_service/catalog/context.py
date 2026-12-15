@@ -18,7 +18,8 @@ from model_service.catalog.validation import problems
 
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence, Set
+    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Set as AbstractSet
 
     from pydantic import BaseModel
 
@@ -72,7 +73,7 @@ class ResolveContext:
         file_of: Callable[[YamlPath], str],
         document_id: str = "",
         models: Mapping[str, Model] | None = None,
-        failed_models: Set[str] = frozenset(),
+        failed_models: AbstractSet[str] = frozenset(),
         binder: OptionBinder | None = None,
         sections: Sequence[PipelineSection[Any]] = (),
     ) -> None:

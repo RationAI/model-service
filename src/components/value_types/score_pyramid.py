@@ -106,7 +106,7 @@ def write_item(path: Path, item: Items) -> None:
     ((scores,),), (placement,) = item.values, item.placements
     cells = pyvips.Image.new_from_array(scores)
     # NaN, a cell no tile scored, is the one value unequal to itself.
-    scored = (cells == cells).ifthenelse(cells, 0)
+    scored = (cells == cells).ifthenelse(cells, 0)  # noqa: PLR0124
     # Rounded: 1 / (1 / cell) can miss a whole cell size by an ulp.
     cell_size = round(1 / placement.scale, 9)
     width, height = placement.level_size

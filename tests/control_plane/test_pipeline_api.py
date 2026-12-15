@@ -299,7 +299,7 @@ async def test_the_runners_failures_reach_the_caller_safely(
 
 async def test_models_list_models_with_declarations_and_pipelines() -> None:
     served = CATALOG.models
-    app = create_app(NoScheduler(), catalog=lambda: CATALOG)  # type: ignore[arg-type]
+    app = create_app(NoScheduler(), catalog=lambda: CATALOG)
     async with AsyncClient(
         transport=ASGITransport(app=app), base_url="http://model-service"
     ) as client:

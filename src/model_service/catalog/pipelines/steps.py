@@ -88,7 +88,7 @@ class ModelStep:
             incoming: The value at the end of the chain so far; unused.
             producer: The model before it; unused.
         """
-        return None
+        return
 
     def producer_after(self, producer: Producer | None) -> Producer:
         """The model makes the items after it.

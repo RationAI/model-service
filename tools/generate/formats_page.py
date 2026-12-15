@@ -5,7 +5,7 @@ from __future__ import annotations
 import importlib
 from typing import TYPE_CHECKING
 
-from components import Chained, slots
+from components import Chained, Component, slots
 from components.value_types import VALUE_TYPES
 from tools.generate.markdown import GENERATED, code, docstring, facts
 
@@ -26,15 +26,17 @@ def formats_page(registry: Registry) -> str:
     parts = [
         GENERATED,
         "# Data formats",
-        "A data format is a named, versioned file shape that a value type is "
-        "written in. A pipeline writes its final value in one, publishers read one, "
-        "and callers open them with the value type's module under "
-        "`src/components/value_types/` or the RationAI SDK's `rationai.formats`. "
-        "A stored output carries its media type; a reader refuses a version it "
-        "doesn't know. `regions` goes the other way: callers send it as an input.",
+        (
+            "A data format is a named, versioned file shape that a value type is "
+            "written in. A pipeline writes its final value in one, publishers read one, "
+            "and callers open them with the value type's module under "
+            "`src/components/value_types/` or the RationAI SDK's `rationai.formats`. "
+            "A stored output carries its media type; a reader refuses a version it "
+            "doesn't know. `regions` goes the other way: callers send it as an input."
+        ),
     ]
 
-    def link(c: type) -> str:
+    def link(c: type[Component]) -> str:
         return f"[`{c.name}`](components.md#{c.name}-{c.noun().replace(' ', '-')})"
 
     typed = [(t.format, t) for t in VALUE_TYPES.values() if t.format is not None]

@@ -266,8 +266,10 @@ def _band_kept(transform: ItemTransform, item: Items, out: Items) -> list[str]:
     if transform.gives.type == "slide" or out.validity is item.validity:
         return []
     return [
-        "gave another band than it was given; only a transform that gives the slide "
-        "may change it"
+        (
+            "gave another band than it was given; only a transform that gives the slide "
+            "may change it"
+        )
     ]
 
 
@@ -425,8 +427,10 @@ def _publisher(publisher: Publisher, work_dir: Path) -> list[str]:
     if sample is None:
         return [
             *failures,
-            f"tests.components.helpers.empaia.SAMPLES has no `{kind.format.name}` "
-            "file to publish; add a writer for the format",
+            (
+                f"tests.components.helpers.empaia.SAMPLES has no `{kind.format.name}` "
+                "file to publish; add a writer for the format"
+            ),
         ]
     artifact, media_type = sample
     gateway = FakeGateway(work_dir)

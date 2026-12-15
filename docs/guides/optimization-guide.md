@@ -38,16 +38,16 @@ The `onnx` runtime (`src/components/runtimes/onnx.py`) turns these into ONNX Run
 
 ```python
 trt_options = {
-  "device_id": 0,                                         # GPU device index
-  "trt_fp16_enable": fp16,                                # Use float16 for faster inference
-  "trt_engine_cache_enable": True,                        # Cache compiled engines to disk
-  "trt_engine_cache_path": cache_dir,                     # <cacheRoot>/<id>/<first 12 hex digits of the digest>
-  "trt_timing_cache_enable": True,                        # Cache kernel timing info for faster rebuilds
-  "trt_max_workspace_size": workspace_gib * 1024**3,      # Workspace for kernel search
-  "trt_builder_optimization_level": optimization_level,   # 1=fast build, 5=slow but highly optimized
-  "trt_profile_min_shapes": f"{input}:1x{shape}",         # Minimum input shape for batching
-  "trt_profile_max_shapes": f"{input}:{max_size}x{shape}",  # Maximum input shape for batching
-  "trt_profile_opt_shapes": f"{input}:{max_size}x{shape}",  # Expected typical shape for optimization
+    "device_id": 0,  # GPU device index
+    "trt_fp16_enable": fp16,  # Use float16 for faster inference
+    "trt_engine_cache_enable": True,  # Cache compiled engines to disk
+    "trt_engine_cache_path": cache_dir,  # <cacheRoot>/<id>/<first 12 hex digits of the digest>
+    "trt_timing_cache_enable": True,  # Cache kernel timing info for faster rebuilds
+    "trt_max_workspace_size": workspace_gib * 1024**3,  # Workspace for kernel search
+    "trt_builder_optimization_level": optimization_level,  # 1=fast build, 5=slow but highly optimized
+    "trt_profile_min_shapes": f"{input}:1x{shape}",  # Minimum input shape for batching
+    "trt_profile_max_shapes": f"{input}:{max_size}x{shape}",  # Maximum input shape for batching
+    "trt_profile_opt_shapes": f"{input}:{max_size}x{shape}",  # Expected typical shape for optimization
 }
 ```
 
@@ -112,10 +112,10 @@ The first deployment or after cache cleanup, TensorRT will take **1–5 minutes*
 The `onnx` runtime uses this provider order:
 
 ```python
-providers=[
-  ("TensorrtExecutionProvider", trt_options),  # only with tensorrt: true
-  "CUDAExecutionProvider",
-  "CPUExecutionProvider",
+providers = [
+    ("TensorrtExecutionProvider", trt_options),  # only with tensorrt: true
+    "CUDAExecutionProvider",
+    "CPUExecutionProvider",
 ]
 ```
 
@@ -156,6 +156,7 @@ If the model was exported as float16 in ONNX:
 
 ```python
 import onnx
+
 model = onnx.load("model_fp16.onnx")
 # model graph already uses float16 initializers and ops
 ```
@@ -250,14 +251,18 @@ import onnxruntime as ort
 sess_options = ort.SessionOptions()
 
 # Threading
-sess_options.intra_op_num_threads = threads  # runtime.threads in the model file, default 1
-sess_options.inter_op_num_threads = 1        # Batching happens outside the session
+sess_options.intra_op_num_threads = (
+    threads  # runtime.threads in the model file, default 1
+)
+sess_options.inter_op_num_threads = 1  # Batching happens outside the session
 
 # Graph optimization
 sess_options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
 
 # Execution mode
-sess_options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL  # Sequential = less overhead for small batches
+sess_options.execution_mode = (
+    ort.ExecutionMode.ORT_SEQUENTIAL
+)  # Sequential = less overhead for small batches
 ```
 
 Only `threads` is a model-file option. The others are fixed.

@@ -100,7 +100,7 @@ class AllowAll(Authorizer):
         self, principal: Principal, action: Action, execution_id: str | None
     ) -> None:
         """Allow every action."""
-        return None
+        return
 
 
 @dataclass(frozen=True, slots=True)

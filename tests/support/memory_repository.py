@@ -113,7 +113,7 @@ class _MemoryUnit(StorageUnit):
 
     async def lock_claims(self) -> None:
         """Do nothing: units never interleave."""
-        return None  # The storage lock already serializes every unit.
+        return  # The storage lock already serializes every unit.
 
     async def insert(self, execution: ExecutionRecord, sealed_context: bytes) -> bool:
         """Add the execution unless its provider and key are taken."""

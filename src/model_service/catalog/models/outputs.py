@@ -191,7 +191,7 @@ class EmbeddingOutput(Block):
         Returns:
             None.
         """
-        return None
+        return
 
     def shape_mismatch(self, shape: tuple[int, ...]) -> OutputMismatch:
         """Describe one tile's features that have another shape than declared.

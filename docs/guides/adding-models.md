@@ -13,32 +13,33 @@ If you already have a conversion script, reuse it here. Make sure the exported g
 ```python
 import torch
 
+
 class Exported(torch.nn.Module):
-  """The model behind the uint8 input the model host sends."""
+    """The model behind the uint8 input the model host sends."""
 
-  def __init__(self, model: torch.nn.Module) -> None:
-    super().__init__()
-    self.model = model
+    def __init__(self, model: torch.nn.Module) -> None:
+        super().__init__()
+        self.model = model
 
-  def forward(self, x: torch.Tensor) -> torch.Tensor:
-    return self.model(x.float() / 255)
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.model(x.float() / 255)
 
 
 model = Model()
 model.eval()
 
 torch.onnx.export(
-  Exported(model),
-  torch.randint(0, 256, (1, 3, 512, 512), dtype=torch.uint8),
-  "model.onnx",
-  export_params=True,
-  do_constant_folding=True,
-  input_names=["input"],
-  output_names=["output"],
-  dynamic_axes={
-    "input": {0: "batch_size"},
-    "output": {0: "batch_size"},
-  },
+    Exported(model),
+    torch.randint(0, 256, (1, 3, 512, 512), dtype=torch.uint8),
+    "model.onnx",
+    export_params=True,
+    do_constant_folding=True,
+    input_names=["input"],
+    output_names=["output"],
+    dynamic_axes={
+        "input": {0: "batch_size"},
+        "output": {0: "batch_size"},
+    },
 )
 ```
 
@@ -56,7 +57,7 @@ After export, upload the ONNX artifact to MLflow.
 import mlflow
 
 with mlflow.start_run():
-  mlflow.log_artifact("model.onnx", artifact_path="model")
+    mlflow.log_artifact("model.onnx", artifact_path="model")
 ```
 
 The model file's `loader` names this artifact, see [`loader` and `runtime`](#loader-and-runtime). The tracking server comes from `MLFLOW_TRACKING_URI`, which each deployment environment sets once.

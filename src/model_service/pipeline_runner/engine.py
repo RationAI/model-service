@@ -103,7 +103,7 @@ async def run_plan(
     inputs: Mapping[str, Path],
     output: Path,
     *,
-    concurrency: Concurrency = Concurrency(),  # noqa: B008 - frozen dataclass
+    concurrency: Concurrency = Concurrency(),
     report_progress: Callable[[float], None] = ignore_progress,
 ) -> Path:
     """Run a plan and write its output, or nothing.

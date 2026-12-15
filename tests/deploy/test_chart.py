@@ -234,7 +234,11 @@ def test_the_runner_takes_the_runs_the_control_plane_sends_it() -> None:
 
 def test_a_runner_queue_shorter_than_its_seats_fails_the_render() -> None:
     with pytest.raises(subprocess.CalledProcessError) as failed:
-        render(TEST_VALUES, **{"pipelineRunner.deployment.max_queued_requests": 1})
+        render(
+            TEST_VALUES,
+            chart=CHART,
+            **{"pipelineRunner.deployment.max_queued_requests": 1},
+        )
 
     assert "max_queued_requests" in failed.value.stderr
 

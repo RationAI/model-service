@@ -70,7 +70,7 @@ def read(path: Path, media_type: str = FORMAT.media_type) -> Scalar:
     stored = json.loads(path.read_text(encoding="utf-8"))
     scalar = stored.get("value") if isinstance(stored, dict) else None
     if not isinstance(scalar, bool | int | float | str):
-        raise ValueError("`value` is not a bool, number or string")
+        raise ValueError("`value` is not a bool, number or string")  # noqa: TRY004 - bad file content
     return scalar
 
 

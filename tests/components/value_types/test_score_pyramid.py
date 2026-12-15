@@ -28,7 +28,7 @@ def test_a_score_map_is_written_as_a_pyramid_of_its_level(tmp_path: Path) -> Non
     with tifffile.TiffFile(path) as tiff:
         assert tiff.is_bigtiff
         assert [page.shape for page in tiff.pages] == [(400, 600), (200, 300)]
-        first = tiff.pages[0]
+        first = tiff.pages.first
         assert (
             first.is_tiled and first.compression == tifffile.COMPRESSION.ADOBE_DEFLATE
         )

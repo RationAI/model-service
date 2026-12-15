@@ -47,11 +47,13 @@ def components_page(registry: Registry) -> str:
     parts = [
         GENERATED,
         "# Components",
-        "A catalog file names a component with `{use: <name>, …options}`; "
-        "EMPAIA converters and publishers are picked by `type:` instead. A "
-        "component's kind decides where it may be named, and its folder under "
-        "`src/components/` says the same. To write one, see "
-        "[Write a component](../guides/writing-components.md).",
+        (
+            "A catalog file names a component with `{use: <name>, …options}`; "
+            "EMPAIA converters and publishers are picked by `type:` instead. A "
+            "component's kind decides where it may be named, and its folder under "
+            "`src/components/` says the same. To write one, see "
+            "[Write a component](../guides/writing-components.md)."
+        ),
         table(
             ["Kind", "Usable in", "Folder"],
             [

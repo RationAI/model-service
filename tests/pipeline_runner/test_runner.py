@@ -398,7 +398,10 @@ def test_a_busy_model_is_called_again_after_a_growing_wait(
     model = Busy()
     call = model_call(heatmap(tmp_path).pipeline.models["m1"], model, wait)
 
-    output = asyncio.run(call(np.zeros((1, 3, 64, 64), dtype=np.uint8)))
+    async def run() -> np.ndarray:
+        return await call(np.zeros((1, 3, 64, 64), dtype=np.uint8))
+
+    output = asyncio.run(run())
 
     assert output.shape[0] == 1
     assert waits == [BUSY_FIRST_WAIT_SECONDS, 2 * BUSY_FIRST_WAIT_SECONDS]

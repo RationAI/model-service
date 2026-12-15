@@ -46,7 +46,7 @@ Before you commit, run the whole suite, the linter and the type checker:
 uv run pytest
 uv run ruff check
 uv run ruff format
-uv run mypy src
+uv run mypy .
 ```
 
 The whole suite needs more than the catalog file for a new one. A new pipeline needs a `Case` in `tests/support/golden.py`, with fixtures recorded by `uv run python -m tests.support.golden <case>` (`test_every_pipeline_has_a_case` fails without it). A new model needs a fake model function in `CATALOG_MODELS` in `tests/components/helpers/handles.py`. A new data format needs a branch in `golden.decode`.

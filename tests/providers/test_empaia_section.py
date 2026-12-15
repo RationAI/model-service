@@ -116,8 +116,10 @@ FILE = "catalog/pipelines/a1.yaml"
         pytest.param(
             (
                 "        outputs:\n",
-                "        viewer: {outputs: {heatmap: {shader: {type: heatmap, params: "
-                "{color: {r: 1}}}}}}\n        outputs:\n",
+                (
+                    "        viewer: {outputs: {heatmap: {shader: {type: heatmap, params: "
+                    "{color: {r: 1}}}}}}\n        outputs:\n"
+                ),
             ),
             "viewer.outputs.heatmap.shader.params",
             "",

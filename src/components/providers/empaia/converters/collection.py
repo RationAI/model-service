@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from enum import Enum
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, Self
 
 from pydantic import Field
 
@@ -30,7 +30,7 @@ class Item(Enum):
 
     shape: type[DrawnShape]
 
-    def __new__(cls, shape: type[DrawnShape]) -> Item:
+    def __new__(cls, shape: type[DrawnShape]) -> Self:
         """Make the member's value the shape's EAD type, keeping the class beside it.
 
         Args:

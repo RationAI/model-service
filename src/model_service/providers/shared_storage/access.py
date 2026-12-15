@@ -126,7 +126,7 @@ class SharedStorageAccess(InputAccess):
 
     async def aclose(self) -> None:
         """Release nothing; shared-storage access holds no resources."""
-        return None
+        return
 
     def _resolve(
         self, relative_path: str, *, must_exist: bool, prefix: str = ""

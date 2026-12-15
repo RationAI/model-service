@@ -44,7 +44,8 @@ extend-ignore = [
     "F722", # jaxtyping
     "N801", # class name lowercase
     "N806", # variable with CAPITALIZED name
-    "B020" # local variable shadowing built-in
+    "B020", # local variable shadowing built-in
+    "BLE001", # the catch-alls are boundaries that report, forward or translate any failure
 ]
 
 [lint.per-file-ignores]
