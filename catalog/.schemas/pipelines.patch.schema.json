@@ -1,0 +1,1066 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "EmpaiaApp": {
+      "additionalProperties": false,
+      "description": "The EMPAIA app the pipeline becomes.",
+      "properties": {
+        "name": {
+          "description": "The app's name in EMPAIA (3 to 30 letters, digits, spaces, `-`, `_`).",
+          "maxLength": 30,
+          "minLength": 3,
+          "pattern": "^[a-zA-Z0-9_\\s\\-]+$",
+          "title": "Name",
+          "type": "string"
+        },
+        "name_short": {
+          "description": "The app's short name (3 to 10 characters).",
+          "maxLength": 10,
+          "minLength": 3,
+          "pattern": "^[a-zA-Z0-9_\\s\\-]+$",
+          "title": "Name Short",
+          "type": "string"
+        },
+        "description": {
+          "description": "What the app finds; each mode adds a sentence.",
+          "maxLength": 900,
+          "minLength": 3,
+          "title": "Description",
+          "type": "string"
+        },
+        "modes": {
+          "$ref": "#/$defs/ModesFields",
+          "description": "`standalone:`, `preprocessing:` or both."
+        },
+        "inputs": {
+          "additionalProperties": {
+            "$ref": "#/$defs/EmpaiaInputEntry"
+          },
+          "description": "EAD type per input, `{type: <type>, …options}`; slide is wsi and region_of_interest rectangle unless given.",
+          "title": "Inputs",
+          "type": "object"
+        },
+        "outputs": {
+          "additionalProperties": {
+            "$ref": "#/$defs/EmpaiaOutputEntry"
+          },
+          "description": "EAD type per published pipeline output, `{type: <type>, …options}`.",
+          "minProperties": 1,
+          "title": "Outputs",
+          "type": "object"
+        },
+        "viewer": {
+          "$ref": "#/$defs/ViewerConfig",
+          "description": "The AigoPath case browser's display settings, by io key."
+        }
+      },
+      "title": "EmpaiaApp",
+      "type": "object"
+    },
+    "EmpaiaInputEntry": {
+      "additionalProperties": true,
+      "description": "`{type: <EAD type>, …options}`: the type picks the converter.",
+      "properties": {
+        "type": {
+          "description": "The EAD type.",
+          "enum": [
+            "circle",
+            "collection",
+            "polygon",
+            "rectangle",
+            "wsi"
+          ],
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "title": "EmpaiaInputEntry",
+      "type": "object"
+    },
+    "EmpaiaOutputEntry": {
+      "additionalProperties": true,
+      "description": "`{type: <EAD type>, …options}`: the type and the value type the output writes pick the publisher.",
+      "properties": {
+        "type": {
+          "description": "The EAD type.",
+          "enum": [
+            "bool",
+            "continuous_pixelmap",
+            "float",
+            "integer",
+            "string"
+          ],
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "title": "EmpaiaOutputEntry",
+      "type": "object"
+    },
+    "JsonValue": {},
+    "ModelRef": {
+      "additionalProperties": false,
+      "description": "A model step: calls a model on every item.",
+      "properties": {
+        "model": {
+          "description": "A model ID, the name of a file in `models/`.",
+          "title": "Model",
+          "type": "string"
+        }
+      },
+      "title": "model step",
+      "type": "object"
+    },
+    "ModesFields": {
+      "additionalProperties": false,
+      "description": "The job modes the app offers; a mode is on when its key is present.",
+      "properties": {
+        "standalone": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StandaloneFields"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Standalone mode."
+        },
+        "preprocessing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PreprocessingFields"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Preprocessing mode."
+        }
+      },
+      "title": "ModesFields",
+      "type": "object"
+    },
+    "ParameterFields": {
+      "additionalProperties": false,
+      "description": "One entry of `parameters:`.",
+      "properties": {
+        "default": {
+          "description": "The value a run uses unless a caller or a provider sets one.",
+          "title": "Default"
+        }
+      },
+      "title": "parameter",
+      "type": "object"
+    },
+    "ParameterRef": {
+      "additionalProperties": false,
+      "description": "An option bound to a pipeline parameter: `{parameter: <name>}`.",
+      "properties": {
+        "parameter": {
+          "description": "A parameter declared under `parameters:`.",
+          "title": "Parameter",
+          "type": "string"
+        }
+      },
+      "title": "parameter binding",
+      "type": "object"
+    },
+    "PreprocessingFields": {
+      "additionalProperties": false,
+      "description": "Preprocessing mode: EMPAIA runs the app on new slides.",
+      "properties": {
+        "triggers": {
+          "default": [],
+          "description": "The tissue and stain tags of the slides EMPAIA preprocesses.",
+          "items": {
+            "$ref": "#/$defs/Trigger"
+          },
+          "title": "Triggers",
+          "type": "array"
+        }
+      },
+      "title": "PreprocessingFields",
+      "type": "object"
+    },
+    "Providers": {
+      "additionalProperties": false,
+      "description": "How the pipeline is offered beyond the public API.",
+      "properties": {
+        "empaia": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EmpaiaApp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The EMPAIA app the pipeline becomes."
+        }
+      },
+      "title": "Providers",
+      "type": "object"
+    },
+    "StandaloneFields": {
+      "additionalProperties": false,
+      "description": "Standalone mode: a user starts the app on a slide.",
+      "properties": {
+        "parameters": {
+          "default": [],
+          "description": "Pipeline parameters users fill in per job; the rest keep their defaults and the app configuration's values.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Parameters",
+          "type": "array"
+        }
+      },
+      "title": "StandaloneFields",
+      "type": "object"
+    },
+    "Trigger": {
+      "additionalProperties": false,
+      "description": "Slides whose preprocessing runs the model's apps: one tissue and stain pair.",
+      "properties": {
+        "tissue": {
+          "description": "An EMPAIA tissue tag from `tags.csv`, e.g. `PROSTATE`, or `ANY`.",
+          "title": "Tissue",
+          "type": "string"
+        },
+        "stain": {
+          "description": "An EMPAIA stain tag from `tags.csv`, e.g. `H_AND_E`, or `ANY`.",
+          "title": "Stain",
+          "type": "string"
+        }
+      },
+      "title": "Trigger",
+      "type": "object"
+    },
+    "Triple": {
+      "maxItems": 3,
+      "minItems": 3,
+      "prefixItems": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "number"
+        }
+      ],
+      "type": "array"
+    },
+    "ViewerConfig": {
+      "additionalProperties": false,
+      "description": "How the AigoPath case browser shows an app's inputs and outputs, by io key.\n\nOutputs are layered in the order written, the first at the bottom.",
+      "properties": {
+        "inputs": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ViewerInput"
+          },
+          "description": "How each app input is shown, by EAD input key.",
+          "title": "Inputs",
+          "type": "object"
+        },
+        "outputs": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ViewerOutput"
+          },
+          "description": "How each app output is shown, by EAD output key.",
+          "title": "Outputs",
+          "type": "object"
+        }
+      },
+      "title": "ViewerConfig",
+      "type": "object"
+    },
+    "ViewerInput": {
+      "additionalProperties": false,
+      "description": "How the case browser shows an app input; each setting fits some input types only.\n\nA parameter's default and bounds come from its setting, so they are not\nwritten here. Which settings an input type takes is the case browser's\nschema (`aigopath-viewer.schema.json`), checked when the app is built.",
+      "properties": {
+        "label": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Name shown instead of the io key.",
+          "title": "Label"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Help text; replaces the EAD's.",
+          "title": "Description"
+        },
+        "prompt": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Parameters: show the field (true) or send the default unseen.",
+          "title": "Prompt"
+        },
+        "step": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Numbers: the stepper's increment.",
+          "title": "Step"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Numbers: the unit shown beside the field.",
+          "title": "Unit"
+        },
+        "multiline": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Strings: a text area instead of one line.",
+          "title": "Multiline"
+        },
+        "max_length": {
+          "anyOf": [
+            {
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Strings: the longest accepted text.",
+          "title": "Max Length"
+        },
+        "keep_visible": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Drawn shapes: keep them on the slide after submitting.",
+          "title": "Keep Visible"
+        },
+        "render": {
+          "anyOf": [
+            {
+              "enum": [
+                "background",
+                "none"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Slides: `background` or `none`.",
+          "title": "Render"
+        }
+      },
+      "title": "ViewerInput",
+      "type": "object"
+    },
+    "ViewerOutput": {
+      "additionalProperties": false,
+      "description": "How the case browser shows an app output.",
+      "properties": {
+        "label": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Name shown instead of the io key.",
+          "title": "Label"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Help text; replaces the EAD's.",
+          "title": "Description"
+        },
+        "render": {
+          "anyOf": [
+            {
+              "enum": [
+                "shader",
+                "background",
+                "metric",
+                "none"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How the output is drawn: `shader`, `background`, `metric` or `none`, as its type allows.",
+          "title": "Render"
+        },
+        "visible": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whether an overlay is on when first shown.",
+          "title": "Visible"
+        },
+        "shader": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ViewerShader"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The overlay's xOpat shader."
+        }
+      },
+      "title": "ViewerOutput",
+      "type": "object"
+    },
+    "ViewerShader": {
+      "additionalProperties": false,
+      "description": "An xOpat shader for an output.",
+      "properties": {
+        "type": {
+          "description": "The shader, e.g. `heatmap` or `colormap`.",
+          "minLength": 1,
+          "title": "Type",
+          "type": "string"
+        },
+        "params": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The shader's parameters, e.g. `{threshold: 65, color: \"#ffff00\"}`: numbers, strings, booleans or lists of them.",
+          "title": "Params"
+        }
+      },
+      "title": "ViewerShader",
+      "type": "object"
+    },
+    "gather_stack": {
+      "additionalProperties": false,
+      "description": "Stacks each tile's embedding as a row of one table.",
+      "properties": {
+        "use": {
+          "const": "stack",
+          "description": "The gather `stack`.",
+          "title": "Use",
+          "type": "string"
+        }
+      },
+      "title": "stack (gather)",
+      "type": "object"
+    },
+    "gather_stitch": {
+      "additionalProperties": false,
+      "description": "Places each tile's score map on one map, averaging where tiles overlap.",
+      "properties": {
+        "use": {
+          "const": "stitch",
+          "description": "The gather `stitch`.",
+          "title": "Use",
+          "type": "string"
+        }
+      },
+      "title": "stitch (gather)",
+      "type": "object"
+    },
+    "split_tiles": {
+      "additionalProperties": false,
+      "description": "Grid tiles of a slide level, where the validity band lets them through.",
+      "properties": {
+        "tile_size": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "$ref": "#/$defs/ParameterRef"
+            }
+          ],
+          "description": "Tile edge in pixels.",
+          "title": "Tile Size"
+        },
+        "mpp": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/ParameterRef"
+            }
+          ],
+          "description": "Microns per pixel to read at (the closest slide level; a slide with no level within 1.5x of it is refused).",
+          "title": "Mpp"
+        },
+        "stride_fraction": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0.0625,
+              "multipleOf": 0.0625,
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/ParameterRef"
+            }
+          ],
+          "default": 0.5,
+          "description": "How far apart tiles are, as a share of the tile size: a multiple of 1/16 (0.0625) from 0.0625 up to 1. 1 places tiles side by side; 0.5 overlaps them by half, for a finer result that takes about four times as long.",
+          "title": "Stride Fraction"
+        },
+        "min_valid_fraction": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/ParameterRef"
+            }
+          ],
+          "default": 0.0,
+          "description": "How much of a tile each mask before `tiles` must say is valid for the tile to be analysed: from 0 up to but not including 1. 0 analyses every tile with any valid pixel; 0.5 needs more than half. Drawn regions only need to share some area with the tile.",
+          "title": "Min Valid Fraction"
+        },
+        "use": {
+          "const": "tiles",
+          "description": "The split `tiles`.",
+          "title": "Use",
+          "type": "string"
+        }
+      },
+      "title": "tiles (split)",
+      "type": "object"
+    },
+    "transform_center_crop": {
+      "additionalProperties": false,
+      "description": "Keeps the centre square of each uint8 tile, as torchvision's `CenterCrop`.",
+      "properties": {
+        "size": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "$ref": "#/$defs/ParameterRef"
+            }
+          ],
+          "description": "The edge of the centre square kept, in pixels.",
+          "title": "Size"
+        },
+        "use": {
+          "const": "center_crop",
+          "description": "The transform `center_crop`.",
+          "title": "Use",
+          "type": "string"
+        }
+      },
+      "title": "center_crop (transform)",
+      "type": "object"
+    },
+    "transform_class_scores": {
+      "additionalProperties": false,
+      "description": "Gives a classifier's per-tile scores the axes of a score map.",
+      "properties": {
+        "use": {
+          "const": "class_scores",
+          "description": "The transform `class_scores`.",
+          "title": "Use",
+          "type": "string"
+        }
+      },
+      "title": "class_scores (transform)",
+      "type": "object"
+    },
+    "transform_cls_mean_pool": {
+      "additionalProperties": false,
+      "description": "Pools a ViT's tokens into two vectors: the class token and the patch mean.",
+      "properties": {
+        "registers": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "$ref": "#/$defs/ParameterRef"
+            }
+          ],
+          "default": 0,
+          "description": "Register tokens after the class token, left out of the mean (Virchow2 has 4).",
+          "title": "Registers"
+        },
+        "use": {
+          "const": "cls_mean_pool",
+          "description": "The transform `cls_mean_pool`.",
+          "title": "Use",
+          "type": "string"
+        }
+      },
+      "title": "cls_mean_pool (transform)",
+      "type": "object"
+    },
+    "transform_mask_input": {
+      "additionalProperties": false,
+      "description": "Narrows the band to a mask given as the run input `tissue_mask`.",
+      "properties": {
+        "use": {
+          "const": "mask_input",
+          "description": "The transform `mask_input`.",
+          "title": "Use",
+          "type": "string"
+        }
+      },
+      "title": "mask_input (transform)",
+      "type": "object"
+    },
+    "transform_normalize": {
+      "additionalProperties": false,
+      "description": "Turns uint8 RGB tiles into the float32 input most PyTorch models expect.",
+      "properties": {
+        "preset": {
+          "anyOf": [
+            {
+              "const": "imagenet",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/ParameterRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Named mean and std: `imagenet` is mean (0.485, 0.456, 0.406), std (0.229, 0.224, 0.225). Give either this or `mean` and `std`.",
+          "title": "Preset"
+        },
+        "mean": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Triple"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Per-channel (RGB) mean, on the [0, 1] scale."
+        },
+        "std": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Triple"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Per-channel (RGB) standard deviation, on the [0, 1] scale."
+        },
+        "use": {
+          "const": "normalize",
+          "description": "The transform `normalize`.",
+          "title": "Use",
+          "type": "string"
+        }
+      },
+      "title": "normalize (transform)",
+      "type": "object"
+    },
+    "transform_one_summary": {
+      "additionalProperties": false,
+      "description": "Gives a model's vector the summaries axis an embedding has.",
+      "properties": {
+        "use": {
+          "const": "one_summary",
+          "description": "The transform `one_summary`.",
+          "title": "Use",
+          "type": "string"
+        }
+      },
+      "title": "one_summary (transform)",
+      "type": "object"
+    },
+    "transform_read_level": {
+      "additionalProperties": false,
+      "description": "Reads the slide level closest to `mpp` as one RGB image.",
+      "properties": {
+        "mpp": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/ParameterRef"
+            }
+          ],
+          "description": "Microns per pixel to read the slide at: the closest slide level is read whole, so choose a coarse one for a whole-slide model. The model must declare that level's exact size. A slide with no level within 1.5x of it is refused.",
+          "title": "Mpp"
+        },
+        "use": {
+          "const": "read_level",
+          "description": "The transform `read_level`.",
+          "title": "Use",
+          "type": "string"
+        }
+      },
+      "title": "read_level (transform)",
+      "type": "object"
+    },
+    "transform_resize": {
+      "additionalProperties": false,
+      "description": "Resizes uint8 RGB tiles, as torchvision's `Resize` does to a PIL image.",
+      "properties": {
+        "size": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "$ref": "#/$defs/ParameterRef"
+            }
+          ],
+          "description": "The shorter edge after resizing, in pixels; the longer edge keeps the aspect ratio, so a square tile becomes `size` x `size`.",
+          "title": "Size"
+        },
+        "interpolation": {
+          "anyOf": [
+            {
+              "enum": [
+                "bilinear",
+                "bicubic",
+                "nearest"
+              ],
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/ParameterRef"
+            }
+          ],
+          "default": "bilinear",
+          "description": "The resampling filter: `bilinear`, `bicubic` or `nearest`.",
+          "title": "Interpolation"
+        },
+        "use": {
+          "const": "resize",
+          "description": "The transform `resize`.",
+          "title": "Use",
+          "type": "string"
+        }
+      },
+      "title": "resize (transform)",
+      "type": "object"
+    },
+    "transform_roi": {
+      "additionalProperties": false,
+      "description": "Narrows the band to the regions of interest the run was given.",
+      "properties": {
+        "use": {
+          "const": "roi",
+          "description": "The transform `roi`.",
+          "title": "Use",
+          "type": "string"
+        }
+      },
+      "title": "roi (transform)",
+      "type": "object"
+    },
+    "transform_score_map": {
+      "additionalProperties": false,
+      "description": "Gives a segmenter's per-pixel scores the channel axis of a score map.",
+      "properties": {
+        "use": {
+          "const": "score_map",
+          "description": "The transform `score_map`.",
+          "title": "Use",
+          "type": "string"
+        }
+      },
+      "title": "score_map (transform)",
+      "type": "object"
+    },
+    "transform_score_pyramid": {
+      "additionalProperties": false,
+      "description": "Has a pipeline write its stitched score map as a pyramidal 8-bit TIFF.",
+      "properties": {
+        "use": {
+          "const": "score_pyramid",
+          "description": "The transform `score_pyramid`.",
+          "title": "Use",
+          "type": "string"
+        }
+      },
+      "title": "score_pyramid (transform)",
+      "type": "object"
+    },
+    "transform_score_threshold": {
+      "additionalProperties": false,
+      "description": "Turns a stitched score map into a limit on where the steps after it work.",
+      "properties": {
+        "threshold": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/ParameterRef"
+            }
+          ],
+          "default": 0.5,
+          "description": "The score at or above which a cell stays valid, from 0 to 1. Cells no tile scored are never valid.",
+          "title": "Threshold"
+        },
+        "use": {
+          "const": "score_threshold",
+          "description": "The transform `score_threshold`.",
+          "title": "Use",
+          "type": "string"
+        }
+      },
+      "title": "score_threshold (transform)",
+      "type": "object"
+    },
+    "transform_sigmoid": {
+      "additionalProperties": false,
+      "description": "Maps each logit to a probability on its own.",
+      "properties": {
+        "use": {
+          "const": "sigmoid",
+          "description": "The transform `sigmoid`.",
+          "title": "Use",
+          "type": "string"
+        }
+      },
+      "title": "sigmoid (transform)",
+      "type": "object"
+    },
+    "transform_softmax": {
+      "additionalProperties": false,
+      "description": "Turns each item's logits into probabilities that sum to 1.",
+      "properties": {
+        "use": {
+          "const": "softmax",
+          "description": "The transform `softmax`.",
+          "title": "Use",
+          "type": "string"
+        }
+      },
+      "title": "softmax (transform)",
+      "type": "object"
+    },
+    "transform_tissue_otsu": {
+      "additionalProperties": false,
+      "description": "Finds tissue on the slide's coarse level and narrows the band to it.",
+      "properties": {
+        "use": {
+          "const": "tissue_otsu",
+          "description": "The transform `tissue_otsu`.",
+          "title": "Use",
+          "type": "string"
+        }
+      },
+      "title": "tissue_otsu (transform)",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Pipeline files: steps (which may call models) and the output's name.",
+  "properties": {
+    "summary": {
+      "default": "",
+      "description": "One line saying what the pipeline does.",
+      "title": "Summary",
+      "type": "string"
+    },
+    "parameters": {
+      "description": "What callers may change: `{<name>: {default: <value>}}`. An option binds to one with `{parameter: <name>}`.",
+      "patternProperties": {
+        "^[a-z][a-z0-9]*(_[a-z0-9]+)*$": {
+          "$ref": "#/$defs/ParameterFields"
+        }
+      },
+      "title": "Parameters",
+      "type": "object"
+    },
+    "steps": {
+      "description": "Steps in order: `{use: <component>, …}` or `{model: <id>}`. The first step takes the run's slide.",
+      "items": {
+        "anyOf": [
+          {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/transform_center_crop"
+              },
+              {
+                "$ref": "#/$defs/transform_class_scores"
+              },
+              {
+                "$ref": "#/$defs/transform_cls_mean_pool"
+              },
+              {
+                "$ref": "#/$defs/transform_mask_input"
+              },
+              {
+                "$ref": "#/$defs/transform_normalize"
+              },
+              {
+                "$ref": "#/$defs/transform_one_summary"
+              },
+              {
+                "$ref": "#/$defs/transform_read_level"
+              },
+              {
+                "$ref": "#/$defs/transform_resize"
+              },
+              {
+                "$ref": "#/$defs/transform_roi"
+              },
+              {
+                "$ref": "#/$defs/transform_score_map"
+              },
+              {
+                "$ref": "#/$defs/transform_score_pyramid"
+              },
+              {
+                "$ref": "#/$defs/transform_score_threshold"
+              },
+              {
+                "$ref": "#/$defs/transform_sigmoid"
+              },
+              {
+                "$ref": "#/$defs/transform_softmax"
+              },
+              {
+                "$ref": "#/$defs/gather_stack"
+              },
+              {
+                "$ref": "#/$defs/gather_stitch"
+              },
+              {
+                "$ref": "#/$defs/split_tiles"
+              },
+              {
+                "$ref": "#/$defs/transform_tissue_otsu"
+              }
+            ]
+          },
+          {
+            "$ref": "#/$defs/ModelRef"
+          }
+        ]
+      },
+      "title": "Steps",
+      "type": "array"
+    },
+    "output": {
+      "description": "The pipeline's output name in snake_case, e.g. `heatmap`. The last step gives it: one item whose value type has a data format, as a `stitch` or a `stack` makes.",
+      "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+      "title": "Output",
+      "type": "string"
+    },
+    "providers": {
+      "$ref": "#/$defs/Providers",
+      "default": null,
+      "description": "How the pipeline is offered: `{empaia: {…}}` for an app."
+    }
+  },
+  "title": "pipeline (environment patch)",
+  "type": "object"
+}

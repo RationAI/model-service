@@ -1,0 +1,207 @@
+# Cluster-neutral defaults. Every release installs with one environment's
+# values on top: `-f environments/<env>/values.yaml`, which sets `environment`,
+# the cluster's workers, images, storage and secrets.
+#
+# Models come from the repo's catalog/ (the chart's `catalog` symlink):
+# every catalog/models/<id>.yaml is one Serve application of the
+# generic host, with no list to edit. `environment` names the folder
+# environments/<env>/ whose models/ patches are merged over the base
+# files and whose workers/ files `workers` names; `models` deploys all
+# files (["*"]) or the IDs listed.
+environment: ""
+models: ["*"]
+
+# Environment-wide settings every model gets: `cacheRoot` on a shared
+# volume (ONNX Runtime keeps TensorRT engines in <cacheRoot>/<id>/<digest>),
+# `env` as each replica's environment variables, and `setupTimeoutSeconds` as
+# the limit on setting up each application's runtime_env (empty: Ray's 600).
+modelSettings:
+  cacheRoot: /mnt/cache/trt_cache
+  setupTimeoutSeconds: 1800
+  env:
+    HF_HOME: /mnt/huggingface_cache
+
+# Pipelines come from catalog/pipelines/ the same way: ["*"] deploys every file,
+# named IDs a subset. Each pipeline's models must be deployed too, or
+# the render fails naming them. With none, the pipeline runner isn't rendered.
+pipelines: ["*"]
+
+# The one pipeline runner (`composition.pipeline_runner:app`, route /pipelines) that
+# executes every deployed pipeline: its Ray Serve deployment options, and as
+# `userConfig` the threads reading tiles and the tiles in flight per run (a run
+# raises the latter to its largest model batch, so batches can fill).
+# A replica runs up to four runs at once, so it reads tiles for one run while
+# another waits on its model; the autoscaler adds a replica past two runs each.
+# Its seats, max_ongoing_requests x max_replicas, are how many scheduled runs
+# the control plane starts at once; the queue holds them all while it scales.
+pipelineRunner:
+  deployment:
+    max_ongoing_requests: 4
+    max_queued_requests: 16
+    backpressure_config:
+      status_code: 429
+      retry_after_s: 5
+    autoscaling_config:
+      min_replicas: 0
+      max_replicas: 4
+      target_ongoing_requests: 2
+    ray_actor_options:
+      num_cpus: 8
+      memory: 12884901888
+  userConfig:
+    num_threads: 8
+    max_concurrent_tasks: 16
+
+# Keeps CPU-only Serve apps off GPU workers. The pipeline runner and every model
+# without a GPU request
+# `perReplica` of this Ray custom resource, and only the CPU worker groups
+# advertise it (`perWorker` each, in rayStartParams). Without it, Ray may place
+# the runner on a GPU worker's free CPUs, and the model that needs them
+# can't start. perWorker / perReplica caps the CPU-only
+# replicas on one worker; keep it above their max_replicas summed (CPUs are
+# the real limit).
+cpuWorkerResource:
+  name: cpu_worker
+  perWorker: 100
+  perReplica: 1
+
+# Roots callers may name in shared-storage requests (control plane and
+# pipeline runner); each environment lists its own.
+sharedStorageRoots: []
+
+# Worker groups: file names in environments/<environment>/workers/.
+workers: []
+
+# Every CPU worker's TMPDIR, an emptyDir of this size: it must hold the largest
+# stitched maps of the runs one worker stitches at once. Kubernetes evicts a pod
+# whose emptyDir passes it.
+tmpDir:
+  size: 32Gi
+
+# Outbound proxy for the Ray pods, as environment variables (HTTPS_PROXY,
+# HTTP_PROXY, NO_PROXY, ...): `head` for the Ray head, `workers` for the
+# worker files that include `model-service.proxyEnv`. Empty sets none.
+proxy:
+  head: {}
+  workers: {}
+
+# The Ray head's image (Dockerfile.ray-cpu), also run by CPU workers that take
+# it; GPU workers that take an image setting run `rayGpuImage`
+# (Dockerfile.ray-gpu). Both carry the same code.
+# Each environment sets both tags; the render fails without them.
+rayImage:
+  repository: ""
+  tag: ""
+  pullPolicy: IfNotPresent
+rayGpuImage:
+  repository: ""
+  tag: ""
+  pullPolicy: IfNotPresent
+
+# Volumes the chart creates (every claim survives an uninstall): PostgreSQL's
+# data, the model workers' TensorRT and Hugging Face caches, and, when
+# `outputSize` is set, shared outputs and scratch for runs (`scratchSize`).
+storage:
+  storageClassName: ""
+  tensorrtCacheSize: 20Gi
+  huggingfaceCacheSize: 15Gi
+
+# The scheduler's database, one per release.
+postgres:
+  image: docker.io/library/postgres:16-alpine
+  size: 2Gi
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 1
+      memory: 1Gi
+
+# Secret values. Never set them here or in a committed values file: each
+# environment keeps them in its untracked secrets.yaml, passed as a second -f
+# (keys in environments/secrets.example.yaml).
+secrets:
+  database: {}
+  huggingface: {}
+  mlflow: {}
+
+controlPlane:
+  replicas: 2
+  image:
+    repository: cerit.io/rationai/model-service-control-plane
+    tag: ""
+    pullPolicy: IfNotPresent
+  sharedStorage:
+    existingClaim: ""
+    mountPath: /mnt/data
+  rayServeOrigin: ""
+  leaseSeconds: 300
+  workerPollSeconds: 0.5
+  processingAttempts: 3
+  # Publication retries span several minutes, so a short App Service outage
+  # doesn't lose a finished run.
+  providerFinishAttempts: 8
+  initialBackoffSeconds: 5
+  # A job waiting for a runner or model replica is requeued with this backoff.
+  # Keep it at most half of every Serve deployment's downscale_delay_s (Ray's
+  # default is 600 s), so a replica that came up is still there when the job
+  # returns.
+  maximumBackoffSeconds: 300
+  defaultDeadlineSeconds: 21600
+  maximumDeadlineSeconds: 86400
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 1
+      memory: 512Mi
+
+# EMPAIA is on when apiUrls lists an App Service origin. Empty (the default) refuses
+# every EMPAIA job and leaves out all EMPAIA env, volumes, DNS settings and
+# marketplace registration; the rest of this block is then ignored.
+empaia:
+  # App Service origins (no path) that may receive EMPAIA job credentials.
+  apiUrls: []
+  workspaceRoot: /mnt/model-service-executions
+  # Shared by the control plane and the pipeline runner: the runner writes job outputs
+  # there and the control plane publishes them. Required by the control plane with apiUrls.
+  workspaceClaim: ""
+  # Slide inputs are linked from the file the SDK locates (get_wsi_path).
+  # The claim holding the installation's slides, mounted
+  # read-only where its CDS mounts it, since model-service links the absolute
+  # path CDS answers. The control plane mounts it; worker files include it too.
+  # Its mountPath is EMPAIA_SLIDE_ROOT: a slide path outside it is refused.
+  slideVolume:
+    existingClaim: ""
+    mountPath: ""
+  # The SDK's direct pixelmap write: the control plane writes pixelmap tiles
+  # into pixelmapd's HDF5 store (subPath of slideVolume's claim, mounted
+  # read-write) instead of uploading them. The pod then runs as UID 1000 with no fsGroup.
+  pixelmapDirectWrite:
+    enabled: false
+    subPath: ""
+  # Extra DNS search domains for pods that call AppService, when the
+  # installation hands out short host names from another namespace.
+  dnsSearches: []
+  # The control plane registers an app, with its modes, for every deployed pipeline with
+  # `providers.empaia`, at startup and after each catalog change, in this marketplace (the marketplace mock that
+  # EMPAIA test installations run), and deletes the apps it registered there
+  # that no deployed pipeline has any more. Empty url: no registration.
+  marketplace:
+    url: ""
+    organizationId: ""
+    # model-service's name in the installation's JES_HTTP_TARGETS. Unique per
+    # installation: it also marks the apps and preprocessing triggers this
+    # deployment owns.
+    jesTarget: model-service
+    # The installation's Medical Data Service: the control plane keeps the preprocessing
+    # triggers the pipelines list there, with these client credentials.
+    # Empty: triggers are left alone.
+    mdsUrl: ""
+    # Client credentials for the marketplace, from a Secret; empty idpUrl: none.
+    idpUrl: ""
+    clientId: ""
+    existingSecret: ""
+    clientSecretKey: client-secret

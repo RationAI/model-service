@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=../.schemas/pipelines.schema.json
+# Tiles at the model's 512 px and 0.468 µm/px, half a tile apart, an
+# optional region of interest.
+summary: Scores each tile of a prostate slide into a heatmap.
+parameters:
+  stride_fraction: {default: 0.5}
+  min_valid_fraction: {default: 0.0}
+steps:
+  - {use: tissue_otsu}
+  - {use: roi}
+  - use: tiles
+    tile_size: 512
+    mpp: 0.468
+    stride_fraction: {parameter: stride_fraction}
+    min_valid_fraction: {parameter: min_valid_fraction}
+  - {model: prostate-classifier-1}
+  - {use: stitch}
+output: heatmap
+# The prostate cancer app pathologists use; the control plane registers it.
+providers:
+  empaia:
+    name: Prostate cancer heatmap
+    name_short: ProstHM
+    description: Classifies prostate tissue and shows the scores as a heatmap over the slide.
+    modes:
+      standalone:
+      preprocessing:
+        # EMPAIA preprocesses slides with these EMPAIA tags (or ANY) with the app.
+        triggers:
+          - {tissue: PROSTATE, stain: H_AND_E}
+    # slide is a wsi without saying so; a pathologist draws one or more polygons as the region.
+    inputs:
+      region_of_interest: {type: collection, items: polygon}
+    outputs:
+      heatmap: {type: continuous_pixelmap}
+    # The AigoPath case browser's display settings (xOpat shader and its params).
+    viewer:
+      outputs:
+        heatmap:
+          render: shader
+          label: Prostate Heatmap
+          visible: true
+          shader:
+            type: heatmap
+            params: {threshold: 65, opacity: 0.5, color: "#ffff00"}

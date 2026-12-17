@@ -1,0 +1,365 @@
+"""Pipeline parameters: declared with a default, bound to options and checked."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+import pytest
+
+from components import InvalidInvocation
+from model_service.catalog import CatalogInvalid
+from model_service.catalog.pipelines import InvalidParameters, resolve_run
+from tests.support.catalogs import load_catalog
+from tests.support.pipeline_catalog import REGISTRY, model_file, write
+
+
+if TYPE_CHECKING:
+    from model_service.catalog import CatalogError
+    from model_service.catalog.pipelines import Pipeline
+
+
+FILE = "catalog/pipelines/a1.yaml"
+
+STRIDE = """
+    parameters:
+      stride: {default: 0.5}
+    steps:
+      - {use: tiles, tile_size: 64, mpp: 0.5, stride_fraction: {parameter: stride}}
+      - {model: m1}
+      - {use: stitch}
+    output: heatmap
+"""
+
+MEAN = """
+    parameters:
+      p: {default: 1}
+    steps:
+      - {use: tiles, tile_size: 64, mpp: 0.5}
+      - {use: mean_intensity, channels: {parameter: p}, scale: {parameter: p}}
+      - {use: stitch}
+    output: t
+"""
+
+TWO_TILINGS = """
+    parameters:
+      first: {default: 0.5}
+      second: {default: 1.0}
+    steps:
+      - {use: tiles, tile_size: 64, mpp: 0.5, stride_fraction: {parameter: first}}
+      - {model: m1}
+      - {use: stitch}
+      - {use: score_threshold}
+      - {use: tiles, tile_size: 8, mpp: 32, stride_fraction: {parameter: second}}
+      - {model: scores-model}
+      - {use: stitch}
+    output: heatmap
+"""
+SHARED = TWO_TILINGS.replace("{parameter: second}", "{parameter: first}").replace(
+    "      second: {default: 1.0}\n", ""
+)
+
+
+def stride(resolved: Pipeline, step: int) -> Any:
+    return resolved.steps[step].options.stride_fraction  # type: ignore[attr-defined]
+
+
+@pytest.fixture
+def root(tmp_path: Path) -> Path:
+    catalog = tmp_path / "catalog"
+    write(catalog, "models/m1.yaml", model_file())
+    return catalog
+
+
+def pipeline(root: Path, text: str) -> Pipeline:
+    write(root, "pipelines/a1.yaml", text)
+    return load_catalog(root, registry=REGISTRY).pipelines["a1"]
+
+
+def errors(root: Path, text: str) -> list[CatalogError]:
+    write(root, "pipelines/a1.yaml", text)
+    with pytest.raises(CatalogInvalid) as raised:
+        load_catalog(root, registry=REGISTRY)
+    return raised.value.errors
+
+
+def test_a_bound_option_takes_its_parameters_default(root: Path) -> None:
+    resolved = pipeline(root, STRIDE.replace("0.5}", "0.25}"))
+
+    assert stride(resolved, 0) == 0.25
+    assert resolved.parameter_values() == {"stride": 0.25}
+
+
+def test_a_parameter_takes_its_schema_from_the_option_it_is_bound_to(
+    root: Path,
+) -> None:
+    (stride,) = pipeline(root, STRIDE).parameters.values()
+
+    assert stride.default == 0.5
+    assert stride.schema["type"] == "number"
+    assert (stride.schema["minimum"], stride.schema["maximum"]) == (0.0625, 1)
+    assert stride.schema["description"].startswith("How far apart tiles are")
+
+
+def test_a_caller_sets_parameters_by_name_and_nothing_else(root: Path) -> None:
+    original = pipeline(root, STRIDE)
+
+    tuned = original.with_parameters({"stride": 1.0})
+
+    assert stride(tuned, 0) == 1.0
+    assert tuned.parameter_values() == {"stride": 1.0}
+    assert stride(original, 0) == 0.5
+    with pytest.raises(InvalidParameters) as raised:
+        original.with_parameters({"tile_size": 128})
+    assert "tile_size" in str(raised.value) and "stride" in str(raised.value)
+
+
+def test_a_value_the_options_cross_field_check_refuses_names_the_parameter(
+    root: Path,
+) -> None:
+    write(
+        root,
+        "models/m1.yaml",
+        model_file(input="type: image, dtype: float32, shape: [3, 64, 64], mpp: 0.5"),
+    )
+    resolved = pipeline(root, SOURCE_OF_NORMALISATION)
+
+    with pytest.raises(InvalidParameters, match=r"source; .*steps\[1\]"):
+        resolved.with_parameters({"source": None})
+
+
+def test_a_run_never_records_a_value_that_did_not_run(root: Path) -> None:
+    write(
+        root,
+        "models/m1.yaml",
+        model_file(input="type: image, dtype: float32, shape: [3, 64, 64], mpp: 0.5"),
+    )
+    write(root, "pipelines/a1.yaml", SOURCE_OF_NORMALISATION)
+    catalog = load_catalog(root, registry=REGISTRY)
+
+    with pytest.raises(InvalidInvocation, match="source"):
+        resolve_run(catalog, "a1", {"source": None})
+    assert resolve_run(catalog, "a1").document["parameters"] == {"source": "imagenet"}
+
+
+def test_a_value_that_fails_a_bound_option_names_the_parameter(root: Path) -> None:
+    with pytest.raises(InvalidParameters, match="stride"):
+        pipeline(root, STRIDE).with_parameters({"stride": 2})
+
+
+@pytest.mark.parametrize("value", ["0.5", True], ids=["string", "bool"])
+def test_a_value_is_taken_as_sent_without_conversion(root: Path, value: object) -> None:
+    with pytest.raises(InvalidParameters, match="stride"):
+        pipeline(root, STRIDE).with_parameters({"stride": value})
+
+
+SOURCE_OF_NORMALISATION = """
+    parameters:
+      source: {default: imagenet}
+    steps:
+      - {use: tiles, tile_size: 64, mpp: 0.5}
+      - {use: normalize, preset: {parameter: source}}
+      - {model: m1}
+      - {use: stitch}
+    output: heatmap
+"""
+
+TILE_SIZE = """
+    parameters:
+      tile: {default: 64}
+      need: {default: false}
+    steps:
+      - {use: roi, required: {parameter: need}}
+      - use: tiles
+        tile_size: {parameter: tile}
+        mpp: 0.5
+      - {model: m1}
+      - {use: stitch}
+    output: heatmap
+"""
+
+MODE = """
+    parameters:
+      choice: {default: a}
+    steps:
+      - {use: pass_slide, mode: {parameter: choice}}
+      - {use: tiles, tile_size: 64, mpp: 0.5}
+      - {model: m1}
+      - {use: stitch}
+    output: heatmap
+"""
+
+
+def test_a_value_the_model_does_not_take_is_refused_by_the_load_checks(
+    root: Path,
+) -> None:
+    with pytest.raises(InvalidParameters, match=r"tile; .*steps\[2\]: .*m1"):
+        pipeline(root, TILE_SIZE).with_parameters({"tile": 128})
+
+
+def test_an_odd_tile_size_with_the_default_stride_is_refused_at_load(
+    root: Path,
+) -> None:
+    (error,) = errors(
+        root,
+        """
+    steps:
+      - {use: tiles, tile_size: 101, mpp: 0.5}
+      - {model: m1}
+      - {use: stitch}
+    output: heatmap
+""",
+    )
+
+    assert (error.file, error.path) == (FILE, "steps[0].stride_fraction")
+    assert error.hint
+
+
+def test_a_value_that_makes_an_input_required_is_taken_and_the_run_needs_it(
+    root: Path,
+) -> None:
+    resolved = pipeline(root, TILE_SIZE)
+
+    tuned = resolved.with_parameters({"need": True})
+
+    assert resolved.inputs == {"slide": True, "region_of_interest": False}
+    assert tuned.inputs == {"slide": True, "region_of_interest": True}
+
+
+def test_an_enumeration_option_binds_and_its_default_is_checked(root: Path) -> None:
+    loaded = pipeline(root, MODE)
+    assert loaded.steps[0].options.mode == "a"  # type: ignore[attr-defined]
+    assert str(
+        errors(root, MODE.replace("{default: a}", "{default: maybe}"))[0]
+    ).startswith(f"{FILE}:parameters.choice.default: `maybe` is invalid")
+
+
+def test_a_default_an_environment_patch_sets_is_reported_in_the_patch(
+    root: Path,
+) -> None:
+    write(root, "pipelines/a1.yaml", STRIDE)
+    write(
+        root.parent,
+        "environments/test-env/pipelines/a1.yaml",
+        "parameters: {stride: {default: 2}}\n",
+    )
+
+    with pytest.raises(CatalogInvalid) as raised:
+        load_catalog(root, root.parent / "environments" / "test-env", registry=REGISTRY)
+
+    (error,) = [str(e) for e in raised.value.errors]
+    assert error.startswith(
+        "environments/test-env/pipelines/a1.yaml:parameters.stride.default: "
+        "`2` is invalid"
+    )
+    assert error.endswith("Hint: change the default")
+
+
+def test_the_default_is_kept_beside_the_effective_value(root: Path) -> None:
+    tuned = pipeline(root, STRIDE).with_parameters({"stride": 1.0})
+
+    assert tuned.parameters["stride"].default == 0.5
+    assert tuned.parameters["stride"].value == 1.0
+
+
+def test_the_parameters_schema_describes_the_parameters_a_run_may_send(
+    root: Path,
+) -> None:
+    schema = pipeline(root, STRIDE).parameters_schema()
+
+    assert schema["additionalProperties"] is False
+    assert schema["properties"]["stride"]["default"] == 0.5
+    assert schema["properties"]["stride"]["maximum"] == 1
+
+
+@pytest.mark.parametrize(
+    ("text", "paths", "named"),
+    [
+        pytest.param(
+            STRIDE.replace("{parameter: stride}", "0.5"),
+            ["parameters.stride"],
+            ["stride"],
+            id="a parameter bound nowhere",
+        ),
+        pytest.param(
+            STRIDE.replace("{parameter: stride}", "{parameter: strid}"),
+            ["steps[0].stride_fraction.parameter"],
+            ["strid", "stride"],
+            id="a binding to an undeclared parameter",
+        ),
+        pytest.param(
+            STRIDE.replace("use: tiles", "use: tilez"),
+            ["steps[0].use"],
+            ["tilez"],
+            id="a misspelt component whose options bind",
+        ),
+        pytest.param(
+            STRIDE.replace("{default: 0.5}", "{default: 2}"),
+            ["parameters.stride.default"],
+            ["2"],
+            id="a default that fails the bound option",
+        ),
+        pytest.param(
+            STRIDE.replace("{default: 0.5}", "{}"),
+            ["parameters.stride.default"],
+            [],
+            id="a parameter without a default",
+        ),
+        pytest.param(
+            MEAN,
+            ["steps[1].scale"],
+            ["channels", "scale"],
+            id="bound options with different schemas",
+        ),
+        pytest.param(
+            STRIDE.replace("{parameter: stride}", "{parameter: stride, default: 1}"),
+            ["steps[0].stride_fraction.default"],
+            ["default"],
+            id="a binding with more than a parameter name",
+        ),
+    ],
+)
+def test_a_parameter_mistake_is_reported_where_it_is(
+    root: Path, text: str, paths: list[str], named: list[str]
+) -> None:
+    found = errors(root, text)
+
+    assert [(e.file, e.path) for e in found] == [(FILE, path) for path in paths]
+    assert all(n in f"{e.what} {e.hint}" for e in found for n in named)
+
+
+def test_an_option_the_component_does_not_have_cannot_be_bound(root: Path) -> None:
+    found = errors(root, STRIDE.replace("stride_fraction", "stride_frac"))
+
+    assert str(found[0]).startswith(f"{FILE}:steps[0].stride_frac: unknown option")
+
+
+@pytest.fixture
+def two_tilings_root(root: Path) -> Path:
+    write(
+        root,
+        "models/scores-model.yaml",
+        model_file(8, 32),
+    )
+    return root
+
+
+def test_two_tiling_steps_bound_to_separate_parameters_are_set_separately(
+    two_tilings_root: Path,
+) -> None:
+    resolved = pipeline(two_tilings_root, TWO_TILINGS)
+
+    tuned = resolved.with_parameters({"second": 0.25})
+
+    assert (stride(tuned, 0), stride(tuned, 4)) == (0.5, 0.25)
+    assert tuned.parameter_values() == {"first": 0.5, "second": 0.25}
+
+
+def test_two_tiling_steps_bound_to_one_parameter_are_set_together(
+    two_tilings_root: Path,
+) -> None:
+    resolved = pipeline(two_tilings_root, SHARED)
+
+    tuned = resolved.with_parameters({"first": 0.25})
+
+    assert (stride(tuned, 0), stride(tuned, 4)) == (0.25, 0.25)

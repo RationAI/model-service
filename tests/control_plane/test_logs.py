@@ -1,0 +1,171 @@
+"""Control-plane log lines are JSON naming their HTTP request and, where there is one, execution."""
+
+from __future__ import annotations
+
+import io
+import json
+import logging
+import logging.config
+import unittest
+from datetime import timedelta
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from typing import TYPE_CHECKING
+
+from httpx import ASGITransport, AsyncClient
+
+import model_service.control_plane
+from model_service.catalog import Catalog
+from model_service.contracts.result import RunResult, SharedArtifact
+from model_service.control_plane.scheduler.execution_scheduler import ExecutionScheduler
+from model_service.control_plane.scheduler.running_work import ActiveWorkRegistry
+from model_service.control_plane.scheduler.worker import ExecutionWorker
+from model_service.providers.shared_storage.access import SharedStorageAccessFactory
+from model_service.providers.shared_storage.adapter import SharedStorageProviderAdapter
+from tests.support.app import create_app
+from tests.support.log_capture import capture_logs
+from tests.support.memory_repository import (
+    FakeDispatch,
+    InMemoryExecutionRepository,
+)
+from tests.support.scheduling import resolve_test_pipeline, scheduling_catalog
+
+
+if TYPE_CHECKING:
+    from model_service.contracts.pipeline_http import PipelineRunRequest
+
+
+# What Uvicorn loads with `--log-config` in the control-plane container.
+LOG_CONFIG = Path(model_service.control_plane.__file__).with_name("log-config.json")
+# Scheduling a pipeline the catalog lacks is refused, and the refusal is logged.
+UNKNOWN_PIPELINE = "/v1/pipelines/missing/schedule"
+KEY = "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d"
+BODY = {
+    "inputs": {"slide": {"kind": "shared_path", "path": "slide.tiff"}},
+    "input_access": {"kind": "shared_storage", "state": {"root": "/data"}},
+}
+
+
+class RequestIdTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self) -> None:
+        catalog = Catalog()
+        scheduler = ExecutionScheduler(
+            repository=InMemoryExecutionRepository(),
+            dispatch=FakeDispatch({}),
+            providers={
+                "shared_storage": SharedStorageProviderAdapter(
+                    SharedStorageAccessFactory([Path("/data")])
+                )
+            },
+            resolve_pipeline=resolve_test_pipeline,
+            default_timeout=timedelta(minutes=1),
+            maximum_timeout=timedelta(hours=1),
+            lease_duration=timedelta(seconds=300),
+            poll_interval=0.5,
+        )
+        self.client = AsyncClient(
+            transport=ASGITransport(app=create_app(scheduler, catalog=lambda: catalog)),
+            base_url="http://api",
+        )
+        self.addAsyncCleanup(self.client.aclose)
+
+    def capture_logs(self) -> io.StringIO:
+        """Configure logging as the control-plane container does, writing to a buffer."""
+        return capture_logs(
+            self,
+            lambda: logging.config.dictConfig(json.loads(LOG_CONFIG.read_text())),
+        )
+
+    async def test_a_callers_request_id_is_returned(self) -> None:
+        response = await self.client.get(
+            "/v1/models", headers={"X-Request-ID": "jes-1234"}
+        )
+
+        self.assertEqual(response.headers["X-Request-ID"], "jes-1234")
+
+    async def test_a_request_without_an_id_gets_one(self) -> None:
+        first = await self.client.get("/v1/models")
+        second = await self.client.get("/v1/models")
+
+        self.assertTrue(first.headers["X-Request-ID"])
+        self.assertNotEqual(
+            first.headers["X-Request-ID"], second.headers["X-Request-ID"]
+        )
+
+    async def test_log_lines_are_json_naming_their_request(self) -> None:
+        stream = self.capture_logs()
+
+        response = await self.client.post(
+            UNKNOWN_PIPELINE,
+            json=BODY,
+            headers={"X-Request-ID": "jes-1234", "Idempotency-Key": KEY},
+        )
+
+        self.assertEqual(response.status_code, 404, response.text)
+        records = [json.loads(line) for line in stream.getvalue().splitlines()]
+        self.assertIn("jes-1234", [record.get("request_id") for record in records])
+
+
+class ExecutionIdTests(unittest.IsolatedAsyncioTestCase):
+    async def test_log_lines_while_an_execution_runs_name_it(self) -> None:
+        class LoggingDispatch:
+            async def run_pipeline(self, request: PipelineRunRequest) -> RunResult:
+                logging.getLogger("model_service.tests").warning("dispatching")
+                return RunResult({"heatmap": SharedArtifact("/shared/heatmap.npz")})
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "slide.tiff").touch()
+            repository = InMemoryExecutionRepository()
+            providers = {
+                "shared_storage": SharedStorageProviderAdapter(
+                    SharedStorageAccessFactory([root])
+                )
+            }
+            scheduler = ExecutionScheduler(
+                repository=repository,
+                dispatch=LoggingDispatch(),
+                providers=providers,
+                resolve_pipeline=resolve_test_pipeline,
+                default_timeout=timedelta(minutes=1),
+                maximum_timeout=timedelta(hours=1),
+                lease_duration=timedelta(seconds=300),
+                poll_interval=0.5,
+            )
+            worker = ExecutionWorker(
+                repository=repository,
+                active_work=ActiveWorkRegistry(),
+                providers=providers,
+                dispatch=LoggingDispatch(),
+                owner="worker-1",
+                lease_duration=timedelta(minutes=1),
+            )
+            async with AsyncClient(
+                transport=ASGITransport(
+                    app=create_app(scheduler, catalog=scheduling_catalog)
+                ),
+                base_url="http://api",
+            ) as client:
+                response = await client.post(
+                    "/v1/pipelines/a1/schedule",
+                    json={
+                        **BODY,
+                        "input_access": {
+                            "kind": "shared_storage",
+                            "state": {"root": str(root)},
+                        },
+                    },
+                    headers={"Idempotency-Key": KEY},
+                )
+            self.assertEqual(response.status_code, 202, response.text)
+            stream = capture_logs(
+                self,
+                lambda: logging.config.dictConfig(json.loads(LOG_CONFIG.read_text())),
+            )
+
+            await worker.run_once()
+
+        # asyncio's debug mode logs a slow step too, e.g. over a collection.
+        records = [json.loads(line) for line in stream.getvalue().splitlines()]
+        (record,) = [r for r in records if r["logger"] == "model_service.tests"]
+        self.assertEqual(record["execution_id"], response.json()["execution"]["id"])

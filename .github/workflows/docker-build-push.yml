@@ -8,8 +8,9 @@ on:
         required: true
         type: choice
         options:
-          - cpu
-          - gpu
+          - control-plane
+          - ray-cpu
+          - ray-gpu
       tag:
         description: "Docker image tag (e.g., latest, 2.53.0)"
         required: true
@@ -43,21 +44,21 @@ jobs:
           username: ${{ secrets.REGISTRY_USERNAME }}
           password: ${{ secrets.REGISTRY_PASSWORD }}
 
-      - name: Determine exact image tag
+      - name: Determine image name and exact tag
         id: set_tag
         run: |
-          # Automatically append '-gpu' suffix for GPU images if not already present
-          if [ "${{ inputs.image }}" = "gpu" ] && [[ "${{ inputs.tag }}" != *"-gpu" ]]; then
-            echo "image_tag=${{ inputs.tag }}-gpu" >> $GITHUB_OUTPUT
-          else
-            echo "image_tag=${{ inputs.tag }}" >> $GITHUB_OUTPUT
-          fi
+          case "${{ inputs.image }}" in
+            control-plane) echo "repository=cerit.io/rationai/model-service-control-plane" >> $GITHUB_OUTPUT ;;
+            ray-cpu) echo "repository=cerit.io/rationai/model-service-ray-cpu" >> $GITHUB_OUTPUT ;;
+            ray-gpu) echo "repository=cerit.io/rationai/model-service-ray" >> $GITHUB_OUTPUT ;;
+          esac
+          echo "image_tag=${{ inputs.tag }}" >> $GITHUB_OUTPUT
 
       - name: Build and push image
         uses: docker/build-push-action@v7
         with:
           context: .
-          file: ./docker/Dockerfile.${{ inputs.image }}
+          file: ./deploy/images/Dockerfile.${{ inputs.image }}
           push: true
-          tags: cerit.io/rationai/model-service:${{ steps.set_tag.outputs.image_tag }}
+          tags: ${{ steps.set_tag.outputs.repository }}:${{ steps.set_tag.outputs.image_tag }}
           platforms: linux/amd64

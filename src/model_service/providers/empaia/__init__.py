@@ -1,0 +1,20 @@
+"""The EMPAIA provider: jobs from EMPAIA's Job Execution Service run pipelines.
+
+An EAD (EMPAIA App Description) declares an app's inputs, outputs and modes.
+
+- control_plane.py: what EMPAIA adds to the control plane (adapter, routes,
+  registration); runner.py: input access for the pipeline runner.
+- jobs/: an EMPAIA job run as a pipeline: routes.py is where EMPAIA's Job
+  Execution Service (JES) posts it, payload.py parses that post, adapter.py
+  admits the job and publishes its results, gateways.py opens the App Service
+  connection for each, mapping.py maps the job's configuration and inputs,
+  inputs.py makes its input files with the converters admission recorded.
+- app_service/: the App Service gateway, one method per SDK call family
+  (interface, HTTP implementation, data).
+- ead/: apps.py generates each offered pipeline's app and EAD from its
+  converters' and publishers' fragments; vocabulary.py holds modes, triggers
+  and viewer settings.
+- Converters and publishers are components: src/components/providers/empaia/.
+- registration.py, credentials.py: register apps in the marketplace.
+- settings.py: EMPAIA_* settings.
+"""

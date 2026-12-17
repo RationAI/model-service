@@ -1,0 +1,102 @@
+# rationai-infra-test-ns, beside the EMPAIA test instance, as release
+# `model-service`. Same workers and images as peknik-ns;
+# slides come from the instance's slide volume instead of the App API.
+# Secret values: secrets.yaml beside this file (untracked), passed as a
+# second -f.
+environment: rationai-test
+# Merged over values.yaml's: the cache root, setup timeout and HF_HOME stay.
+modelSettings:
+  env:
+    # The public MLflow; the test cluster can't reach the internal one.
+    MLFLOW_TRACKING_URI: https://mlflow.rationai.cloud.e-infra.cz
+
+pipelines: [prostate-heatmap, prostate-heatmap-mask, virchow2-embeddings, prov-gigapath-embeddings, episeg-heatmap]
+# One replica on the whole 4-CPU worker, running two runs at once: two seats,
+# so the control plane starts two scheduled runs at once. It scales to zero
+# when idle.
+# The models share one MIG slice, so more runs would only queue on it.
+pipelineRunner:
+  deployment:
+    max_ongoing_requests: 2
+    max_queued_requests: 2
+    backpressure_config:
+      status_code: 429
+      retry_after_s: 5
+    autoscaling_config:
+      min_replicas: 0
+      max_replicas: 1
+      target_ongoing_requests: 1
+      # At least twice maximumBackoffSeconds below.
+      downscale_delay_s: 300
+    ray_actor_options:
+      num_cpus: 4
+      memory: 6442450944
+  userConfig:
+    num_threads: 4
+
+sharedStorageRoots: [/mnt/shared]
+
+workers: [cpu, gpu]
+
+rayImage:
+  repository: cerit.io/stefanpeknik/model-service-ray-cpu
+  tag: unit-9d586f46
+  pullPolicy: IfNotPresent
+rayGpuImage:
+  repository: cerit.io/stefanpeknik/model-service-ray
+  tag: unit-9d586f46
+  pullPolicy: IfNotPresent
+
+storage:
+  storageClassName: nfs-csi
+  outputSize: 32Gi
+  scratchSize: 32Gi
+
+controlPlane:
+  # Two, so a restart (e.g. for a new model) never takes the control plane down.
+  replicas: 2
+  image:
+    repository: cerit.io/stefanpeknik/model-service-control-plane
+    tag: unit-9d586f46
+    pullPolicy: IfNotPresent
+  sharedStorage:
+    existingClaim: model-service-full-wsi-outputs
+    mountPath: /mnt/shared
+  defaultDeadlineSeconds: 21600
+  maximumDeadlineSeconds: 86400
+  # Under half of the 300 s downscale delay of the runner and the embedding
+  # models, so a replica that came up waits for its requeued job.
+  maximumBackoffSeconds: 120
+
+empaia:
+  # The test instance's App API, under the name its Workbench Daemon hands to JES.
+  apiUrls: ["http://test-jobs-app-api:10009"]
+  workspaceRoot: /mnt/scratch
+  workspaceClaim: model-service-full-wsi-scratch
+  # Where the instance's CDS plugins mount it; CDS answers paths under /data.
+  slideVolume:
+    existingClaim: test-data-storage-pvc
+    mountPath: /data/Projects
+  # test-mds-sdb-pixelmap-daemon's PMD_DATA_PATH in the same claim.
+  pixelmapDirectWrite:
+    enabled: true
+    subPath: empaia/pixelmaps
+  # Registers the prostate app in the instance's marketplace mock, with JES's
+  # own service client (the mds-client); prostate-heatmap is the only pipeline
+  # with `providers.empaia`.
+  marketplace:
+    url: http://test-core-marketplace:10010
+    organizationId: 1a305195-6b85-45bd-85f3-1f96a1a5684c
+    mdsUrl: http://test-mds-medical-data:10006
+    idpUrl: https://login.aai.lifescience-ri.eu/oidc/
+    clientId: da06f769-aa96-49ce-a4ee-0cc28194db14
+    existingSecret: mds-secret
+    clientSecretKey: secret
+
+proxy:
+  head:
+    HTTPS_PROXY: http://proxy.ics.muni.cz:3128
+  workers:
+    HTTPS_PROXY: http://proxy.muni.cz:3128
+    HTTP_PROXY: http://proxy.muni.cz:3128
+    NO_PROXY: .svc.cluster.local,.svc,10.0.0.0/8,147.251.0.0/16,127.0.0.1

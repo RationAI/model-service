@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=../.schemas/models.schema.json
+# Prostate cancer classifier: one score in [0, 1] per 512 px tile at 0.468 mpp.
+# The ONNX graph takes uint8 RGB tiles (N, 3, 512, 512), normalises inside and
+# returns (N, 1); `class_scores` makes that the (1, 1, 1) map of one cell.
+loader: {use: mlflow, uri: "mlflow-artifacts:/65/aebc892f526047249b972f200bef4381/artifacts/checkpoints/epoch=0-step=6972/prostate_model_norm.onnx", sha256: a4db8c01735c6b4b992e1735e4bf9c1749e6e1b9dffa20b8e020cd3f0cabc3b1}
+runtime: {use: onnx, tensorrt: true, workspace_gib: 8, optimization_level: 3, threads: 4}
+post: [{use: class_scores}]
+input: {type: image, shape: [3, 512, 512], mpp: 0.468}
+output: {type: scores, shape: [1, 1, 1], range: [0, 1]}
+batching: {max_size: 256, wait_s: 0.05}
+resources: {gpus: 1, cpus: 4, memory_gib: 12}

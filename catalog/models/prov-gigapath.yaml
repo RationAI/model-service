@@ -1,0 +1,17 @@
+# yaml-language-server: $schema=../.schemas/models.schema.json
+# Prov-GigaPath's tile encoder (Microsoft and Providence), a DINOv2 ViT-g at
+# patch 16. Per 256 px tile at 0.5 mpp (20x): the class token, 1536 values,
+# as the one summary `tile`.
+# The official transform: resize the shorter side to 256 (bicubic), crop the
+# centre 224, normalise with ImageNet statistics. On a 256 px tile the resize
+# changes nothing, so the encoder sees 224 px at 0.5 mpp; it stays declared so
+# the file states the whole recipe.
+# The revision pins the weights to one `main` commit.
+loader: {use: huggingface, repo: prov-gigapath/prov-gigapath, revision: 64f9e26c15019f2d4f6d9113c6822f88bb16b01b, files: [config.json, pytorch_model.bin]}
+runtime: {use: timm}
+pre: [{use: resize, size: 256, interpolation: bicubic}, {use: center_crop, size: 224}, {use: normalize, preset: imagenet}]
+post: [{use: one_summary}]
+input: {type: image, shape: [3, 256, 256], mpp: 0.5}
+output: {type: embedding, summaries: [tile], shape: [1, 1536]}
+batching: {max_size: 512, wait_s: 0.1}
+resources: {gpus: 1, cpus: 4, memory_gib: 8}

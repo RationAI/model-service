@@ -1,0 +1,18 @@
+# yaml-language-server: $schema=../.schemas/pipelines.schema.json
+# prostate-heatmap, with the tissue the caller's `tissue_mask` marks instead
+# of the tissue multi-Otsu finds. EMPAIA can't send a mask, so no app offers it.
+summary: Scores each tile of a prostate slide inside a given tissue mask into a heatmap.
+parameters:
+  stride_fraction: {default: 0.5}
+  min_valid_fraction: {default: 0.0}
+steps:
+  - {use: mask_input}
+  - {use: roi}
+  - use: tiles
+    tile_size: 512
+    mpp: 0.468
+    stride_fraction: {parameter: stride_fraction}
+    min_valid_fraction: {parameter: min_valid_fraction}
+  - {model: prostate-classifier-1}
+  - {use: stitch}
+output: heatmap
