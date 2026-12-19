@@ -2,7 +2,7 @@
 # Carcinoma Binary Classification Head on top of Virchow2 features
 # tile is positive <=> prediction >= 0.80
 
-loader: {use: mlflow, uri: "mlflow-artifacts:/38/59cbc94af1204895873577c3dab9249b/artifacts/onnx/prostate_carcinoma_virchow2.onnx"}
+loader: {use: mlflow, uri: "mlflow-artifacts:/38/a7c1c83ff3a64db6ba4e5a4e4c29a030/artifacts/onnx/prostate_carcinoma_virchow2.onnx"}
 runtime: {use: onnx}
 post: [{use: class_scores}]
 input: {type: embedding, shape: [2, 1280]}
