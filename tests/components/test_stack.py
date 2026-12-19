@@ -1,8 +1,7 @@
 """`stack`: an embedding table built from a split's grid and the producing model.
 
 Random features are stacked over cuts of a slide and the file is read back
-through the `embedding_table` reader; the exact tables of the catalog's
-pipelines are pinned by the golden outputs.
+through the `embedding_table` reader.
 """
 
 from __future__ import annotations

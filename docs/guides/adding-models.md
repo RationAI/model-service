@@ -219,7 +219,7 @@ Pipelines take patches the same way, at `deploy/helm/environments/<environment>/
 uv run pytest tests/catalog
 ```
 
-One run reports every mistake in every file and every environment's patches. It does not download weights or run the model. A new file lacks the schema line that `uv run -m tools.generate` writes at its top, so `test_every_catalog_file_fits_the_schema_it_names` fails with a hint until you run it. Run it before the tests, and commit the regenerated schemas and `docs/reference/` with your file, as [Development Setup](development.md#check-your-change) describes. The whole suite also needs a fake model function for the new model; the same section explains it.
+One run reports every mistake in every file and every environment's patches. It does not download weights or run the model. A new file lacks the schema line that `uv run -m tools.generate` writes at its top, so `test_every_catalog_file_fits_the_schema_it_names` fails with a hint until you run it. Run it before the tests, and commit the regenerated schemas and `docs/reference/` with your file, as [Development Setup](development.md#check-your-change) describes.
 
 ## Next Step
 

@@ -27,7 +27,7 @@ Do not start from an empty file. Copy the closest pipeline file in `catalog/pipe
 
 ## Pipeline File
 
-Create a new file in `catalog/pipelines/` (for example `catalog/pipelines/my-heatmap.yaml`). The file name is the pipeline ID: lowercase letters, digits and single hyphens. You write no Python for the file, but the whole suite needs a golden case for it ([Development Setup](development.md#check-your-change)).
+Create a new file in `catalog/pipelines/` (for example `catalog/pipelines/my-heatmap.yaml`). The file name is the pipeline ID: lowercase letters, digits and single hyphens. You write no Python for the file.
 
 `catalog/pipelines/prostate-heatmap.yaml` without its comments and its `providers` block:
 
