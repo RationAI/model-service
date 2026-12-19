@@ -33,6 +33,7 @@ torch.onnx.export(
     torch.randint(0, 256, (1, 3, 512, 512), dtype=torch.uint8),
     "model.onnx",
     export_params=True,
+    external_data=False,
     do_constant_folding=True,
     input_names=["input"],
     output_names=["output"],
@@ -47,7 +48,7 @@ The runtime reads the graph's first input and first output, whatever their names
 
 Keep the softmax in the graph, or export logits and add `{use: softmax}` to `post`.
 
-If the exported model is too large and ONNX splits it into multiple files, merge it back into one: the `onnx` runtime opens a single `.onnx` file. See [Troubleshooting: Large ONNX Model Export](troubleshooting.md#large-onnx-model-export-2gb).
+The `mlflow` loader downloads one file, so the weights must be inside the `.onnx` file. Without `external_data=False`, newer PyTorch versions write them to a separate `model.onnx.data` beside it, even for a small model, and the runtime can't load the graph alone. To merge a file that was already split, see [Troubleshooting: Large ONNX Model Export](troubleshooting.md#large-onnx-model-export-2gb).
 
 ## Upload the ONNX Artifact to MLflow
 

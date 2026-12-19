@@ -58,7 +58,7 @@ A model file needs no new image. Rebuild only after a change under `src/`.
 
 ## Step 2: Create or Update the Environment
 
-If someone already runs the deployment and you only add a model, you don't create an environment. Ask them for the environment's name, the release name, the namespace and `secrets.yaml` (`helm list -n <namespace>` lists the releases). Check out the commit the deployed images were built from (their tag is its short hash), add your model file, add its ID to `models` if the environment lists IDs, and upgrade the same release with the command in Step 3.
+If someone already runs the deployment and you only add a model, you don't create an environment. Ask them for the environment's name, the release name, the namespace and `secrets.yaml` (`helm list -n <namespace>` lists the releases). Check out the commit the deployed images were built from (their tag is its short hash), add your model and pipeline files, add their IDs to `models` and `pipelines` if the environment lists IDs (many list pipelines), check that their replicas fit the environment's workers ([Pod resources vs replica resources](#pod-resources-vs-replica-resources)), and upgrade the same release with the command in Step 3.
 
 An environment is one folder holding what is true for one cluster:
 
@@ -304,7 +304,7 @@ kubectl logs -n <namespace> -l ray.io/node-type=head --tail=200
 
 ### Pod resources vs replica resources
 
-A model with `resources: {cpus: 4}` cannot schedule onto workers that expose fewer allocatable CPUs. If replicas remain pending, verify worker pod requests/limits and the `resources` of the models and the pipeline runner match. Ray does not enforce `memory_gib`: the pod's memory limit must exceed the sum of the replicas Ray may place on it plus Ray's overhead.
+A model with `resources: {cpus: 4}` cannot schedule onto workers that expose fewer allocatable CPUs. If replicas remain pending, verify worker pod requests/limits and the `resources` of the models and the pipeline runner match. A model without a GPU runs on the CPU workers beside the pipeline runner and is called while a run holds the runner's CPUs. If the runner fills a worker, let the CPU worker group scale out (`maxReplicas`): with no free CPU, the run waits for a replica that never starts. Ray does not enforce `memory_gib`: the pod's memory limit must exceed the sum of the replicas Ray may place on it plus Ray's overhead.
 
 ### The caches only grow
 
