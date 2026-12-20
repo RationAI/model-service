@@ -49,6 +49,8 @@ uv run ruff format
 uv run mypy .
 ```
 
+The whole suite needs more than the catalog file for a new one. A new pipeline needs a `Case` in `tests/support/golden.py`, with fixtures recorded by `uv run python -m tests.support.golden <case>` (`test_every_pipeline_has_a_case` fails without it). A new model needs a fake model function in `CATALOG_MODELS` in `tests/components/helpers/handles.py`. A new data format needs a branch in `golden.decode`.
+
 `tests/deploy` renders the chart with the example environments and skips without `helm`.
 
 ## Editor Support

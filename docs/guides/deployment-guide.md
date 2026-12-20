@@ -58,7 +58,7 @@ A model file needs no new image. Rebuild only after a change under `src/`.
 
 ## Step 2: Create or Update the Environment
 
-If someone already runs the deployment and you only add a model, you don't create an environment. Ask them for the environment's name, the release name and access to the namespace (`helm list -n <namespace>` lists the releases); you don't need their `secrets.yaml` ([Secrets](#secrets)). Check out the commit the deployed images were built from (their tag is its short hash), add your model and pipeline files, add their IDs to `models` and `pipelines` if the environment lists IDs (many list pipelines), check that their replicas fit the environment's workers ([Pod resources vs replica resources](#pod-resources-vs-replica-resources)), and upgrade the same release with the command in [Secrets](#secrets).
+If someone already runs the deployment and you only add a model, you don't create an environment. Ask them for the environment's name, the release name, the namespace and `secrets.yaml` (`helm list -n <namespace>` lists the releases). Check out the commit the deployed images were built from (their tag is its short hash), add your model file, add its ID to `models` if the environment lists IDs, and upgrade the same release with the command in Step 3.
 
 An environment is one folder holding what is true for one cluster:
 
@@ -156,17 +156,7 @@ Pods run with fixed identities by default: Ray pods as UID 1000 (`templates/rays
 
 ### Secrets
 
-Copy `deploy/helm/environments/secrets.example.yaml` to `<environment>/secrets.yaml` and fill it in as described in the [Configuration Reference](configuration-reference.md#6-secrets). Git ignores it. Only the first install needs it.
-
-Helm keeps each release's values in its namespace, secrets included, so they never have to leave the cluster. To upgrade a release someone else installed, reuse the last release's values instead of their file (Helm 3.14 or newer):
-
-```bash
-helm upgrade <release> deploy/helm -n <namespace> \
-  --reset-then-reuse-values \
-  -f deploy/helm/environments/<environment>/values.yaml
-```
-
-The committed `values.yaml` still wins over the stored values, and the secrets come from the last release. Anyone with access to the namespace can read them (`helm get values <release> -n <namespace>`), so namespace access is all a new deployer needs.
+Copy `deploy/helm/environments/secrets.example.yaml` to `<environment>/secrets.yaml` and fill it in as described in the [Configuration Reference](configuration-reference.md#6-secrets). Git ignores it.
 
 ### Enable EMPAIA (Optional)
 
@@ -201,7 +191,7 @@ helm upgrade --install <release> deploy/helm -n <namespace> \
   -f deploy/helm/environments/<environment>/secrets.yaml
 ```
 
-Use a dedicated release name while testing (for example `model-service-<test>`). To upgrade without the secrets file, see [Secrets](#secrets).
+Use a dedicated release name while testing (for example `model-service-<test>`).
 
 Preview a change with `--dry-run=server`. Do not apply the output of `helm template`: it cannot read the stored database Secret and shows new credentials.
 
@@ -314,7 +304,7 @@ kubectl logs -n <namespace> -l ray.io/node-type=head --tail=200
 
 ### Pod resources vs replica resources
 
-A model with `resources: {cpus: 4}` cannot schedule onto workers that expose fewer allocatable CPUs. If replicas remain pending, verify worker pod requests/limits and the `resources` of the models and the pipeline runner match. A model without a GPU runs on the CPU workers beside the pipeline runner and is called while a run holds the runner's CPUs. If the runner fills a worker, let the CPU worker group scale out (`maxReplicas`): with no free CPU, the run waits for a replica that never starts. Ray does not enforce `memory_gib`: the pod's memory limit must exceed the sum of the replicas Ray may place on it plus Ray's overhead.
+A model with `resources: {cpus: 4}` cannot schedule onto workers that expose fewer allocatable CPUs. If replicas remain pending, verify worker pod requests/limits and the `resources` of the models and the pipeline runner match. Ray does not enforce `memory_gib`: the pod's memory limit must exceed the sum of the replicas Ray may place on it plus Ray's overhead.
 
 ### The caches only grow
 

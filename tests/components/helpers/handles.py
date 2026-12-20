@@ -1,8 +1,11 @@
-"""Fake model handles.
+"""Fake model handles, and functions shaped like the catalog's models.
 
 Each handle answers `infer(tile)` and `describe()` as a model host's handle
 does. Outputs are exact functions of the tile, so a test can compute them
-again from the slide.
+again from the slide; on `positional_slide` pixels they also say where the
+tile came from. The embeddings have the catalog's lengths, 1280 and 1536, but
+only their first `EMBEDDING_DIM` values vary; the rest are zeros, to keep
+fixtures small.
 """
 
 from __future__ import annotations
@@ -17,11 +20,106 @@ from model_service.contracts.result import ModelRun
 
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
+
+    from model_service.catalog.pipelines import ResolvedPipeline
 
 
+EMBEDDING_DIM = 8
+VIRCHOW2_DIM = 1280
+PROV_GIGAPATH_DIM = 1536
 FAKE_WEIGHTS = "/fake/weights"
 TOGETHER_TIMEOUT = 5
+
+
+def prostate_classifier_1(tile: np.ndarray) -> np.ndarray:
+    """One score per tile: the red channel's mean over 255.
+
+    Args:
+        tile: uint8 `(3, 512, 512)`.
+
+    Returns:
+        float32 `(1, 1, 1)` in [0, 1].
+    """
+    score = tile[0].sum(dtype=np.int64) / (255 * tile[0].size)
+    return np.full((1, 1, 1), score, np.float32)
+
+
+def episeg_1(tile: np.ndarray) -> np.ndarray:
+    """A score per pixel: its red value over 255.
+
+    Args:
+        tile: uint8 `(3, 1024, 1024)`.
+
+    Returns:
+        float32 `(1, 1024, 1024)` in [0, 1].
+    """
+    return (tile[0].astype(np.float32) / 255)[None]
+
+
+def _channel_means(tile: np.ndarray, edge: int, dim: int) -> np.ndarray:
+    """The centre `edge` pixels' mean per channel over 255, cycled to `dim` values.
+
+    Args:
+        tile: uint8 `(3, size, size)`.
+        edge: Edge of the centre crop in pixels.
+        dim: Values to give.
+
+    Returns:
+        float64 `(dim,)`; value d is the mean of channel `d % 3`.
+    """
+    start = (tile.shape[1] - edge) // 2
+    centre = tile[:, start : start + edge, start : start + edge]
+    means = centre.reshape(3, -1).sum(axis=1, dtype=np.int64) / (255 * edge * edge)
+    return means[np.arange(dim) % 3]
+
+
+def _zero_padded(features: np.ndarray, dim: int) -> np.ndarray:
+    """Pad the last axis with zeros to `dim` values.
+
+    Args:
+        features: float32 with `EMBEDDING_DIM` values on the last axis.
+        dim: The model's embedding length.
+
+    Returns:
+        float32 with `dim` values on the last axis.
+    """
+    padding = [(0, 0)] * (features.ndim - 1) + [(0, dim - features.shape[-1])]
+    return np.pad(features, padding)
+
+
+def virchow2(tile: np.ndarray) -> np.ndarray:
+    """Two summaries: the tile's channel means, and the centre half's.
+
+    Args:
+        tile: uint8 `(3, 224, 224)`.
+
+    Returns:
+        float32 `(2, 1280)`, summaries `global` and `local_mean`; values from
+        `EMBEDDING_DIM` on are zeros.
+    """
+    features = np.stack(
+        [
+            _channel_means(tile, 224, EMBEDDING_DIM),
+            _channel_means(tile, 112, EMBEDDING_DIM),
+        ]
+    ).astype(np.float32)
+    return _zero_padded(features, VIRCHOW2_DIM)
+
+
+def prov_gigapath(tile: np.ndarray) -> np.ndarray:
+    """One summary: the centre 224 pixels' channel means plus the index.
+
+    The real encoder crops 256 px tiles to their centre 224 px.
+
+    Args:
+        tile: uint8 `(3, 256, 256)`.
+
+    Returns:
+        float32 `(1, 1536)`; values from `EMBEDDING_DIM` on are zeros.
+    """
+    features = _channel_means(tile, 224, EMBEDDING_DIM) + np.arange(EMBEDDING_DIM)
+    return _zero_padded(features.astype(np.float32), PROV_GIGAPATH_DIM)[np.newaxis]
 
 
 def brightness(tile: np.ndarray) -> np.ndarray:
@@ -137,3 +235,33 @@ class FakeHandle:
             return self._compute(tile)
         finally:
             self._open -= 1
+
+
+CATALOG_MODELS: Mapping[str, Callable[[np.ndarray], np.ndarray]] = {
+    "prostate-classifier-1": prostate_classifier_1,
+    "episeg-1": episeg_1,
+    "virchow2": virchow2,
+    "prov-gigapath": prov_gigapath,
+}
+
+
+def handles_for(resolved: ResolvedPipeline) -> dict[str, FakeHandle]:
+    """A handle per model a resolved pipeline uses, matching its declarations.
+
+    Args:
+        resolved: The pipeline as the control plane resolved it.
+
+    Returns:
+        Handle by model ID, whose `describe()` passes the replica's checks.
+
+    Raises:
+        KeyError: If the pipeline uses a model without a function in
+            `CATALOG_MODELS`.
+    """
+    return {
+        model_id: FakeHandle(
+            CATALOG_MODELS[model_id],
+            digest,
+        )
+        for model_id, digest in resolved.model_digests.items()
+    }

@@ -33,7 +33,6 @@ torch.onnx.export(
     torch.randint(0, 256, (1, 3, 512, 512), dtype=torch.uint8),
     "model.onnx",
     export_params=True,
-    external_data=False,
     do_constant_folding=True,
     input_names=["input"],
     output_names=["output"],
@@ -48,7 +47,7 @@ The runtime reads the graph's first input and first output, whatever their names
 
 Keep the softmax in the graph, or export logits and add `{use: softmax}` to `post`.
 
-The `mlflow` loader downloads one file, so the weights must be inside the `.onnx` file. Without `external_data=False`, newer PyTorch versions write them to a separate `model.onnx.data` beside it, even for a small model, and the runtime can't load the graph alone. To merge a file that was already split, see [Troubleshooting: Large ONNX Model Export](troubleshooting.md#large-onnx-model-export-2gb).
+If the exported model is too large and ONNX splits it into multiple files, merge it back into one: the `onnx` runtime opens a single `.onnx` file. See [Troubleshooting: Large ONNX Model Export](troubleshooting.md#large-onnx-model-export-2gb).
 
 ## Upload the ONNX Artifact to MLflow
 
@@ -220,7 +219,7 @@ Pipelines take patches the same way, at `deploy/helm/environments/<environment>/
 uv run pytest tests/catalog
 ```
 
-One run reports every mistake in every file and every environment's patches. It does not download weights or run the model. A new file lacks the schema line that `uv run -m tools.generate` writes at its top, so `test_every_catalog_file_fits_the_schema_it_names` fails with a hint until you run it. Run it before the tests, and commit the regenerated schemas and `docs/reference/` with your file, as [Development Setup](development.md#check-your-change) describes.
+One run reports every mistake in every file and every environment's patches. It does not download weights or run the model. A new file lacks the schema line that `uv run -m tools.generate` writes at its top, so `test_every_catalog_file_fits_the_schema_it_names` fails with a hint until you run it. Run it before the tests, and commit the regenerated schemas and `docs/reference/` with your file, as [Development Setup](development.md#check-your-change) describes. The whole suite also needs a fake model function for the new model; the same section explains it.
 
 ## Next Step
 

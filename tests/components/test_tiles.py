@@ -1,7 +1,7 @@
 """`tiles`: the tiles of a slide.
 
 The slide cases cut `fake_slide` and `positional_slide` and check what must hold
-of any cut. Which tiles pass is
+of any cut; the exact tiles are pinned by the golden outputs. Which tiles pass is
 the validity band's call: the narrowing steps (`tissue_otsu`, `roi`) put the
 band on the slide before `tiles`, and the cases here check tile sets against
 the band worked out by hand from masks and polygons at known places.

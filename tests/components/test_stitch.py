@@ -3,7 +3,8 @@
 A slide is cut with `tiles` and each tile scored by a function of its pixels,
 then stitched and read back through the `score_grid` reader. Identity scores
 on `positional_slide` must give back the level they were cut from; landmark
-scores on a checkerboard show a misplaced tile or a wrong overlap mean.
+scores on a checkerboard show a misplaced tile or a wrong overlap mean. The
+exact grids of the catalog's pipelines are pinned by the golden outputs.
 """
 
 from __future__ import annotations

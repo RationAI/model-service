@@ -5,7 +5,8 @@
 - `positional_slide(path)`: a pyramidal slide, several non-integer levels,
   whose pixels spell their own position at every level;
 - `FakeHandle(compute, …)`: a model handle that can fail, stall or answer
-  out of order;
+  out of order; `handles_for(resolved)` gives one per model of a resolved
+  pipeline, shaped like the catalog's models;
 - `run_component(component, data)`: run a transform once;
 - `splitting.run_split(split, inputs)`: cut an item with a split and
   load every position;
@@ -17,7 +18,7 @@ Heavy libraries (pyvips, onnx, timm) are imported only when a helper needs them.
 """
 
 from tests.components.helpers import conformance, offline
-from tests.components.helpers.handles import FakeHandle, brightness
+from tests.components.helpers.handles import FakeHandle, brightness, handles_for
 from tests.components.helpers.running import run_component
 from tests.components.helpers.slides import (
     GLASS,
@@ -37,6 +38,7 @@ __all__ = [
     "conformance",
     "corner",
     "fake_slide",
+    "handles_for",
     "mask_file",
     "offline",
     "position_of",

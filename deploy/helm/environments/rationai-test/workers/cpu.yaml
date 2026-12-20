@@ -1,9 +1,7 @@
 groupName: cpu-workers
 replicas: 0
 minReplicas: 0
-# Two: a run's pipeline runner fills one worker, so the CPU models it calls
-# start on another.
-maxReplicas: 2
+maxReplicas: 1
 rayStartParams:
   num-cpus: "4"
   object-store-memory: "1073741824"
