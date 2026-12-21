@@ -1,6 +1,6 @@
 # Request Lifecycle in Detail
 
-This document traces the path of a single inference request through the Model Service stack, from the external HTTP client down to the Ray Core task execution, and then the path of a pipeline run, from the control plane to the output file.
+This document traces the path of a single inference request through the Model Service stack, from the external HTTP client down to the Ray Core task execution, and then the path of a pipeline run, from the control plane to the output files.
 
 It also highlights **where requests queue** and which settings control queueing vs rejection.
 
@@ -181,10 +181,10 @@ Each tile is one `infer()` call and follows the model-call path above, from [ste
 
 **Component**: Pipeline runner, then the control plane's provider.
 
-1.  **Write**: The runner writes the final item atomically. A failed run leaves the destination as it was.
+1.  **Write**: The runner writes each published value into a staging directory and renames it to the destination in one step. A failed run leaves the destination as it was.
 2.  **Deliver** (scheduled run only): The result is stored, then the provider delivers it: shared storage renames the attempt's output directory to `output_dir`; EMPAIA publishes the values `providers.empaia.outputs` lists, in that order, to the App Service. A failed delivery is retried without running the pipeline again.
 
-Delivery is at least once: the pipeline may run again from the first tile, but the execution ends with one result at one path.
+Delivery is at least once: the pipeline may run again from the first tile, but the execution ends with one set of output files at one path.
 
 ### What a Deploy or a Lost Replica Does to a Run
 

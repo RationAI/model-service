@@ -95,7 +95,7 @@ curl -X POST "$API/v1/pipelines/prostate-heatmap/schedule" \
 | `inputs` | yes | One entry per input the pipeline reads: `{"kind": "shared_path", "path": <relative path>}`. Every required input, and no other name. |
 | `input_access` | yes | Always `{"kind": "shared_storage", "state": {"root": <directory>}}`. |
 | `parameters` | no | Parameters that differ from the defaults, see [Step 5](#step-5-change-a-parameter). |
-| `output_dir` | no | The directory, relative to the root, that gets the run's files: one per published value, named `<published name>.<suffix>` (`heatmap.npz` for a `score_grid`, `.tif` for a `score_pyramid`, `.h5` for an `embedding_table`, `.json` for a number). It must not exist or be empty, or the request is refused with `422`. Left out, it is `<pipeline id>-<execution id>` at the root, for example `prostate-heatmap-3f2a...`; a synchronous run has no execution id, so a random one stands in. A pipeline that publishes nothing creates no directory. |
+| `output_dir` | no | The directory, relative to the root, that gets the run's files: one per published value, named `<published name>.<suffix>` (`heatmap.npz` for a `score_grid`, `.tif` for a `score_pyramid`, `.h5` for an `embedding_table`, `.json` for a value). It must not exist or be empty, or the request is refused with `422`. Left out, it is `<pipeline id>-<execution id>` at the root, for example `prostate-heatmap-3f2a...`; a synchronous run has no execution id, so a random one stands in. A pipeline that publishes nothing creates no directory. |
 | `requested_timeout_seconds` | no | A positive integer. The deadline is admission time plus this, six hours by default. A longer value is cut to 24 hours. |
 
 Any other key is refused. Rules for the paths:

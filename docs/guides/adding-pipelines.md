@@ -11,7 +11,8 @@ A pipeline is one YAML file in `catalog/pipelines/`. It declares the `inputs` a 
 ```mermaid
 flowchart LR
     S[slide] --> MK["tissue_otsu<br/>(limit where tiles are cut)"]
-    MK --> T["tiles<br/>(split)"]
+    S --> T["tiles<br/>(split)"]
+    MK -->|mask| T
     T -->|many tiles| MO["model<br/>(model step)"]
     MO -->|many scores| ST["stitch<br/>(gather)"]
     ST --> O[one score map]
@@ -79,9 +80,9 @@ A step has one of three forms:
 - A **model step** is `{model: <model id>, from: {…}}`. It takes no options.
 - A **loop** is `{foreach: <split step>, do: [<steps>], combine: <gather step>}`. See [Loops](#loops).
 
-Keys beside `step` or `model` that are not `from`, `keep_as` or `publish` are the component's options. The names `step`, `model`, `from`, `keep_as`, `publish`, `foreach`, `do` and `combine` are reserved and no component may use them as an option or argument name.
+Keys beside `step` or `model` that are not `from`, `keep_as` or `publish` are the component's options.
 
-`from` binds the step's arguments to names: `from: {slide: slide, regions: region_of_interest}`. A step has a **main argument**, and when `from` leaves it out, it takes the value of the step above. The first step has no step above and needs `from`. An argument that takes a list is written `masks: [tissue, positive]`. A list or an optional argument (`regions` of `tiles`) may be left out; every other argument must be bound. [Components](../reference/components.md) lists each component's arguments and what it gives.
+`from` binds the step's arguments to names: `from: {slide: slide, regions: region_of_interest}`. Every top-level step and every `foreach` needs `from`, and it binds the step's **main argument** to exactly one name. An argument that takes a list is written `masks: [tissue, positive]`. A list or an optional argument (`regions` of `tiles`) may be left out; every other argument must be bound. [Components](../reference/components.md) lists each component's arguments and what it gives.
 
 `keep_as: <name>` makes the step's value readable by later steps under that name. Inputs, parameters and kept values share one namespace, so a name appears once. `publish: <name>` writes the value as an output file. A published name differs from every other published name, input and parameter; it may equal the same step's `keep_as`. A pipeline publishes any number of values, none included.
 
@@ -93,7 +94,7 @@ The loader follows each value from its input through every step and reports the 
 
 A loop makes many values from one and turns them back into one. `foreach` is a split such as `tiles`, `do` holds the steps and models that run on each item, and `combine` is the gather that collects the results, such as `stitch` or `stack`. A top-level step cannot give many items. Inside a loop, steps have no `from`, `keep_as` or `publish`: each takes what the one before gives. `from` goes on the `foreach` step, and `keep_as` and `publish` on the loop. A loop does not contain another loop.
 
-Steps can continue after a loop. `threshold` after a loop, followed by another one that cuts the slide again only where the first model scored high.
+Steps can continue after a loop: `threshold` on its map, then another loop that cuts the slide again only where the first model scored high.
 
 ### Where Tiles Are Cut
 
@@ -103,15 +104,14 @@ A pipeline with only `tiles` sends every grid tile of the slide to the model, gl
 - `saturation_tissue`: tissue by colour saturation on the level of a given index (`level`, default 6), as the prostate cancer app finds it.
 - `mask_image`: a picture of an `image_file` the caller sends as the run input `tissue_mask`.
 - `threshold`: cells of a stitched score map at or above `at_least`.
-- `intersect`: one mask of what the main mask and every mask in `also` hold, on the main mask's grid, `from: {mask: <name>, also: [<name>, ...]}`.
 
 Put them before the loop they should affect, keep each one with `keep_as`, and list the ones that loop should cut with in the `masks` of `tiles`; a mask made from a score map, such as `threshold`, reads only that map, so list the earlier masks again. A tile must pass every listed mask. `min_valid_fraction` of `tiles` sets how much of a tile each mask must mark as in, at least that share; at the default `0.0` any pixel is enough.
 
-Regions a user drew are not a mask but their own value, `regions`. Bind the run input to `regions` of `tiles`, as `from: {slide: slide, masks: [tissue], regions: region_of_interest}`. A tile only needs to share some area with the regions, whatever the fraction, and a run that gives none cuts the whole slide. Regions have no grid, so they cannot be published, counted by `fraction` or intersected; the loader refuses a pipeline that tries.
+Regions a user drew are not a mask but their own value, `regions`. Bind the run input to `regions` of `tiles`, as `from: {slide: slide, masks: [tissue], regions: region_of_interest}`. A tile only needs to share some area with the regions, whatever the fraction, and a run that gives none cuts the whole slide. Regions have no grid, so they cannot be published or counted by `fraction`; the loader refuses a pipeline that tries.
 
 `edge_tiles` of `tiles` is `keep` (the default) to cut tiles that overhang the slide level's right and bottom edges, padded with white, or `drop` to leave them out. A mask file whose width-to-height ratio differs from the slide's by more than 2% is refused. A run refuses a slide with no level within 1.5x of the `mpp` it reads at, instead of reading another resolution. A level up to 1.5x off is read as it is, without resizing, so tiles can be that far from the model's resolution. A slide whose levels step by 4, such as a 40x Aperio SVS, has no level in range for the catalog models and is refused.
 
-A mask can be published like a score map, as a [`mask_grid`](../reference/formats.md#mask_grid), for example `{step: tissue_otsu, from: {slide: slide}, keep_as: tissue, publish: tissue_mask}`. A `providers.empaia` output of type `continuous_pixelmap` shows a mask as 1 where it says yes and 0 elsewhere, over the whole level.
+A mask is published through `mask_scores`, which makes a score map of it, 1 where the mask says yes and 0 elsewhere: `{step: mask_scores, from: {mask: tissue}, publish: tissue_mask}`. A `providers.empaia` output of type `continuous_pixelmap` shows that map over the whole level.
 
 ### Numbers About a Slide
 
@@ -134,12 +134,12 @@ A caller sends values by name in a run request's `parameters`, see [HTTP API](ht
 
 ### Published value
 
-Each value you `publish` must be one item whose value type has a data format: a loop with a gather, or a step after it that keeps one item. The name is snake_case, such as `heatmap`. A run writes the value to `<name>.<extension>`, for example `heatmap.npz`, and all the files of a run go into one directory, the request's `output_dir`. Callers find each file in the run's result under the name, and `GET /v1/pipelines` lists the file name of each published value. The extension is the data format's. The files appear together at the end of the run or not at all.
+Each value you `publish` must have a value type with a data format: a loop with a gather, or a step after it. A run writes it to `<name>.<extension>`, for example `heatmap.npz`, and all the files of a run go into one directory, the request's `output_dir`. Callers find each file in the run's result under the name, and `GET /v1/pipelines` lists the file name of each published value. The extension is the data format's. The files appear together at the end of the run or not at all.
 
 - `stitch` gives `scores`, written as a `score_grid` `.npz` file.
 - `stitch` and then `score_pyramid` give `score_pyramid`, written as a pyramidal 8-bit BigTIFF `.tif` that opens lazily in any TIFF viewer, such as QuPath or xOpat. `episeg-heatmap` ends this way, because its map has a score per pixel of the slide level.
 - `stack` gives `table`, written as an `embedding_table` `.h5` file.
-- `max`, `mean`, `fraction` and `divide` give `number`, written as a `value` `.json` file.
+- `max`, `mean`, `fraction` and `divide` give a `value`, written as a `.json` file.
 
 [Data Formats](../reference/formats.md) describes each file and how to read it.
 
@@ -204,7 +204,7 @@ providers:
 
 - **Modes.** In `standalone` mode a user starts the app on a slide; `standalone: {parameters: [stride_fraction]}` lists the parameters the user may set. In `preprocessing` mode EMPAIA runs the app on new slides whose tags match one of the `triggers`, with the slide alone, so a pipeline that requires another input can only be standalone. An input with `required: false` such as `region_of_interest` is fine: preprocessing runs without it, over the whole slide. A trigger's `tissue` and `stain` are EMPAIA tag IDs from `src/model_service/providers/empaia/tags.csv`, or `ANY`.
 - **Inputs.** Each input's `type` picks a [converter](../reference/components.md#converters). Without an entry, an input of type `slide` is a `wsi` and one of type `regions` is a `rectangle`.
-- **Outputs.** Each key is the name of a published value and `type` picks a [publisher](../reference/components.md#publishers). A published name must not equal an input or a parameter, because the app description keeps them all in one dictionary. `continuous_pixelmap` publishes a one-channel `score_grid`. No publisher takes an `embedding_table` yet, so an embeddings pipeline can't be an app.
+- **Outputs.** Each key is the name of a published value and `type` picks a [publisher](../reference/components.md#publishers). The app description keeps published values, inputs and parameters in one dictionary, hence the rule on published names. `continuous_pixelmap` publishes a one-channel `score_grid`. No publisher takes an `embedding_table` yet, so an embeddings pipeline can't be an app.
 - **Viewer.** An output takes `render` (`shader`, `background`, `metric` or `none`), `visible` and `shader`. Which keys fit which EAD type is the case browser's schema, `src/model_service/providers/empaia/ead/aigopath-viewer.schema.json`, checked when the control plane builds the app.
 
 [EMPAIA Integration](../architecture/empaia.md) explains registration and how a job flows.
