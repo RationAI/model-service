@@ -46,6 +46,32 @@ filter or the region of interest dropped get no row. Reading it needs only
 `h5py` (`h5py.File(path)["features"][()]`). Written by the `stack`
 gather, whose `TableWriter` appends rows as they come.
 
+## `mask_grid`
+
+- **Media type:** `application/vnd.rationai.mask-grid+npz; version=1`
+- **File suffix:** `.npz`
+- **Value type:** `mask`
+- **Made by:** [`intersect`](components.md#intersect-item-transform), [`mask_image`](components.md#mask_image-item-transform), [`region_mask`](components.md#region_mask-item-transform), [`threshold`](components.md#threshold-item-transform), [`tissue_otsu`](components.md#tissue_otsu-item-transform)
+- **Published to EMPAIA by:** [`mask_pixelmap`](components.md#mask_pixelmap-publisher) as `continuous_pixelmap`
+- **Code:** `src/components/value_types/mask.py`
+
+`mask_grid` v1: yes/no, one per cell of a grid laid over a slide level.
+
+Media type `application/vnd.rationai.mask-grid+npz; version=1`. A NumPy
+`.npz` archive holding a picture mask at the resolution it was made:
+
+- `values`: bool, shaped (rows, columns), True where the cell is in;
+- `level`: int64, the slide level the grid is laid over;
+- `level_size`: int64 (2,), that level's width and height in pixels;
+- `cell_size`: float64 (2,), pixels of that level one cell covers along x and
+  y; a mask file a caller gave can be slightly off square against the level;
+- `mpp`: float64 (2,), microns per pixel of that level, x and y.
+
+Cell (r, c) covers the level's pixels from (c * cell_size x, r * cell_size y).
+The `tissue_otsu` mask is the whole coarse level with a cell of 1. Reading it
+needs only NumPy (`numpy.load`). Only a picture mask has a grid; a mask of
+regions is not written.
+
 ## `regions`
 
 - **Media type:** `application/vnd.rationai.regions+json; version=1`

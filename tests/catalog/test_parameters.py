@@ -53,7 +53,7 @@ TWO_TILINGS = """
         do: [{model: m1}]
         combine: {step: stitch}
         keep_as: scores
-      - {step: score_threshold, from: {scores: scores}, keep_as: found}
+      - {step: threshold, from: {scores: scores}, keep_as: found}
       - foreach: {step: tiles, from: {slide: slide, masks: [found]}, tile_size: 8, mpp: 32, stride_fraction: {parameter: second}}
         do: [{model: scores-model}]
         combine: {step: stitch}

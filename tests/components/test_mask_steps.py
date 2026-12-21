@@ -1,4 +1,4 @@
-"""The item transforms that make masks: `tissue_otsu`, `mask_input`, `roi` and `score_threshold`.
+"""The item transforms that make masks: `tissue_otsu`, `mask_image`, `region_mask`, `threshold` and `intersect`.
 
 Masks have known yes/no blocks over `positional_slide` (3040 x 2280 px at level
 0), whose tissue level is 95 x 71 px, 32 level-0 pixels a pixel. With tiles of
@@ -16,12 +16,13 @@ import numpy as np
 import pytest
 from shapely import box
 
-from components import InvalidInvocation, Items, Placement
+from components import InvalidInvocation, Items, PictureMask, Placement, PolygonMask
 from components.slides.tissue import find_tissue
 from components.splits.tiles import Tiles
-from components.transforms.mask_input import MaskInput
-from components.transforms.roi import Roi
-from components.transforms.score_threshold import ScoreThreshold
+from components.transforms.intersect import Intersect
+from components.transforms.mask_image import MaskImage
+from components.transforms.region_mask import RegionMask
+from components.transforms.threshold import Threshold
 from components.transforms.tissue_otsu import TissueOtsu
 from components.value_types import regions
 from components.value_types.regions import Region
@@ -54,23 +55,23 @@ YES_CORNERS = {(x, y) for x in range(512, 1537, 256) for y in (256, 512, 768)}
 
 
 def corners(
-    narrowing: list[ItemTransform], slide: Path, tmp_path: Path, **inputs: Path
+    mask_steps: list[ItemTransform], slide: Path, tmp_path: Path, **inputs: Path
 ) -> Any:
     cut = run_split(
         Tiles.from_options(TILES),
         {"slide": slide, **inputs},
-        narrowing=narrowing,
+        mask_steps=mask_steps,
     )
     return {(k[-1], k[-2]) for k in cut.items.keys}
 
 
-def test_a_mask_input_lets_through_exactly_the_tiles_over_its_yes_block(
+def test_a_mask_image_lets_through_exactly_the_tiles_over_its_yes_block(
     tmp_path: Path, positional: Path
 ) -> None:
     mask = mask_file(tmp_path / "mask.tiff", YES)
 
     kept = corners(
-        [MaskInput.from_options({})],
+        [MaskImage.from_options({})],
         positional,
         tmp_path,
         tissue_mask=mask,
@@ -79,7 +80,7 @@ def test_a_mask_input_lets_through_exactly_the_tiles_over_its_yes_block(
     assert kept == YES_CORNERS
 
 
-def test_a_mask_input_reads_the_level_closest_in_size_to_the_tissue_level(
+def test_a_mask_image_reads_the_level_closest_in_size_to_the_tissue_level(
     tmp_path: Path, positional: Path
 ) -> None:
     # Level 0 of the mask is 190 x 142 and holds everything; level 1 is 95 x 71
@@ -88,7 +89,7 @@ def test_a_mask_input_reads_the_level_closest_in_size_to_the_tissue_level(
     mask = mask_file(tmp_path / "mask.tiff", everything, levels=[YES])
 
     kept = corners(
-        [MaskInput.from_options({})],
+        [MaskImage.from_options({})],
         positional,
         tmp_path,
         tissue_mask=mask,
@@ -103,10 +104,10 @@ def test_a_mask_of_another_shape_than_the_slide_is_refused(
     mask = mask_file(tmp_path / "mask.tiff", np.ones((95, 95), bool))
 
     with pytest.raises(InvalidInvocation, match="different shape"):
-        corners([MaskInput.from_options({})], positional, tmp_path, tissue_mask=mask)
+        corners([MaskImage.from_options({})], positional, tmp_path, tissue_mask=mask)
 
 
-def test_a_mask_input_of_another_resolution_lines_up_with_the_slide(
+def test_a_mask_image_of_another_resolution_lines_up_with_the_slide(
     tmp_path: Path, positional: Path
 ) -> None:
     # The same block drawn at 190 x 142: twice the rows and columns.
@@ -115,7 +116,7 @@ def test_a_mask_input_of_another_resolution_lines_up_with_the_slide(
     )
 
     kept = corners(
-        [MaskInput.from_options({})],
+        [MaskImage.from_options({})],
         positional,
         tmp_path,
         tissue_mask=mask,
@@ -124,7 +125,7 @@ def test_a_mask_input_of_another_resolution_lines_up_with_the_slide(
     assert kept == YES_CORNERS
 
 
-def test_a_mask_input_refuses_an_unreadable_file(
+def test_a_mask_image_refuses_an_unreadable_file(
     tmp_path: Path, positional: Path
 ) -> None:
     garbage = tmp_path / "mask.tiff"
@@ -132,7 +133,7 @@ def test_a_mask_input_refuses_an_unreadable_file(
 
     with pytest.raises(InvalidInvocation, match="'image' is not a readable"):
         corners(
-            [MaskInput.from_options({})],
+            [MaskImage.from_options({})],
             positional,
             tmp_path,
             tissue_mask=garbage,
@@ -147,10 +148,11 @@ def test_tissue_otsu_gives_the_mask_find_tissue_makes(
         mask = make_mask(TissueOtsu.from_options({}), slide, {}, stack)
         found = find_tissue(slide.values[0])
 
-    (layer,) = mask.validity.layers
-    np.testing.assert_array_equal(layer.pixels, found.pixels)
-    assert layer.placement.level == found.level == 4
-    assert layer.placement.level_size == (95, 71)
+    picture = mask.values[0]
+    assert isinstance(picture, PictureMask)
+    np.testing.assert_array_equal(picture.pixels, found.pixels)
+    assert picture.placement.level == found.level == 4
+    assert picture.placement.level_size == (95, 71)
     assert not found.pixels.all()
 
 
@@ -170,13 +172,13 @@ def write_regions(path: Path, *shapes: Any) -> Path:
     return path
 
 
-def test_roi_narrows_to_the_tiles_that_share_area_with_a_region(
+def test_region_mask_lets_through_the_tiles_that_share_area_with_a_region(
     tmp_path: Path, positional: Path
 ) -> None:
     drawn = write_regions(tmp_path / "roi.geojson", box(300, 300, 700, 500))
 
     kept = corners(
-        [Roi.from_options({})],
+        [RegionMask.from_options({})],
         positional,
         tmp_path,
         region_of_interest=drawn,
@@ -186,21 +188,19 @@ def test_roi_narrows_to_the_tiles_that_share_area_with_a_region(
     assert kept == {(256, 256), (512, 256)}
 
 
-def test_a_roi_with_no_regions_narrows_nothing(
+def test_region_mask_with_no_regions_holds_the_whole_slide(
     tmp_path: Path, positional: Path
 ) -> None:
-    unbounded = corners([Roi.from_options({})], positional, tmp_path)
+    unbounded = corners([RegionMask.from_options({})], positional, tmp_path)
 
     assert len(unbounded) == 12 * 9
 
 
-def test_a_file_of_no_regions_leaves_nothing_valid(
-    tmp_path: Path, positional: Path
-) -> None:
+def test_a_file_of_no_regions_holds_nothing(tmp_path: Path, positional: Path) -> None:
     empty = write_regions(tmp_path / "roi.geojson")
 
     kept = corners(
-        [Roi.from_options({})],
+        [RegionMask.from_options({})],
         positional,
         tmp_path,
         region_of_interest=empty,
@@ -216,17 +216,19 @@ def test_a_malformed_region_of_interest_is_the_callers_error(
     path.write_text("not json")
 
     with pytest.raises(InvalidInvocation, match="region_of_interest"):
-        corners([Roi.from_options({})], positional, tmp_path, region_of_interest=path)
+        corners(
+            [RegionMask.from_options({})], positional, tmp_path, region_of_interest=path
+        )
 
 
-def test_narrowing_transforms_combine_by_intersection(
+def test_masks_listed_for_tiles_must_all_let_a_tile_through(
     tmp_path: Path, positional: Path
 ) -> None:
     mask = mask_file(tmp_path / "mask.tiff", YES)
     drawn = write_regions(tmp_path / "roi.geojson", box(1000, 0, 3040, 2280))
 
     kept = corners(
-        [MaskInput.from_options({}), Roi.from_options({})],
+        [MaskImage.from_options({}), RegionMask.from_options({})],
         positional,
         tmp_path,
         tissue_mask=mask,
@@ -239,9 +241,9 @@ def test_narrowing_transforms_combine_by_intersection(
 
 @pytest.mark.parametrize(
     ("fraction", "expected"),
-    [(0.49, True), (0.5, False)],
+    [(0.5, True), (0.51, False)],
 )
-def test_a_tile_must_be_valid_by_more_than_the_minimum_fraction(
+def test_a_tile_must_be_valid_by_at_least_the_minimum_fraction(
     tmp_path: Path, positional: Path, fraction: float, expected: bool
 ) -> None:
     # The tile at x = 512 spans mask columns 16..24; columns 20.. are valid: half.
@@ -249,7 +251,7 @@ def test_a_tile_must_be_valid_by_more_than_the_minimum_fraction(
     cut = run_split(
         Tiles.from_options({**TILES, "min_valid_fraction": fraction}),
         {"slide": positional, "tissue_mask": mask},
-        narrowing=[MaskInput.from_options({})],
+        mask_steps=[MaskImage.from_options({})],
     )
 
     assert ((512, 256) in {(k[-1], k[-2]) for k in cut.items.keys}) is expected
@@ -260,29 +262,56 @@ CELLS = replace(LEVEL_0, width=80, height=60, scale=0.5)
 
 
 def threshold(scores: np.ndarray, **options: Any) -> Items:
-    return ScoreThreshold.from_options(options).transform(Items.one(scores, CELLS), {})
+    return Threshold.from_options(options).transform(Items.one(scores, CELLS), {})
 
 
-def test_a_score_threshold_is_valid_where_cells_are_scored_and_high() -> None:
+def test_a_threshold_is_in_where_cells_are_scored_and_high() -> None:
     scores = np.zeros((1, 30, 40), np.float32)
     scores[0, 4:10, 3:12] = 0.9
     scores[0, 20:25, 30:38] = 0.5
     # No tile scored the last four columns.
     scores[0, :, 36:] = np.nan
 
-    out = threshold(scores, threshold=0.5)
+    out = threshold(scores, at_least=0.5)
 
     assert out.keys == ((),)
     expected = np.zeros((30, 40), bool)
     expected[4:10, 3:12] = True
     expected[20:25, 30:36] = True
-    (layer,) = out.validity.layers
-    np.testing.assert_array_equal(layer.pixels, expected)
+    mask = out.values[0]
+    assert isinstance(mask, PictureMask)
+    np.testing.assert_array_equal(mask.pixels, expected)
+    assert mask.placement == CELLS.over(30, 40)
 
 
-def test_a_map_with_nothing_at_the_threshold_leaves_nothing_valid() -> None:
+def test_a_map_with_nothing_at_the_threshold_holds_nothing() -> None:
     out = threshold(np.full((1, 30, 40), 0.1, np.float32))
 
-    (layer,) = out.validity.layers
-    assert not layer.pixels.any()
-    assert not out.validity.passes(replace(LEVEL_0, width=80, height=60))
+    mask = out.values[0]
+    assert not mask.pixels.any()
+    assert not mask.passes(replace(LEVEL_0, width=80, height=60), 0.0)
+
+
+def test_intersect_gives_the_part_every_mask_holds() -> None:
+    left = PictureMask(block(slice(None), slice(0, 50)), TISSUE_LEVEL)
+    top = PictureMask(block(slice(0, 40), slice(None)), TISSUE_LEVEL)
+    regions = PolygonMask((box(0, 0, 3040, 1120),))
+
+    out = Intersect.from_options({}).transform(
+        Items.one(left, LEVEL_0),
+        {"also": [Items.one(top, LEVEL_0), Items.one(regions, LEVEL_0)]},
+    )
+
+    meet = out.values[0]
+    assert isinstance(meet, PictureMask)
+    expected = block(slice(0, 35), slice(0, 50))
+    np.testing.assert_array_equal(meet.pixels, expected)
+    assert out.keys == ((),)
+
+
+def test_intersect_of_no_other_mask_is_the_mask_itself() -> None:
+    mask = PictureMask(YES, TISSUE_LEVEL)
+
+    out = Intersect.from_options({}).transform(Items.one(mask, LEVEL_0), {"also": []})
+
+    assert out.values[0] is mask

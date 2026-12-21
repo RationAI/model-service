@@ -72,6 +72,7 @@ def test_a_run_resolves_every_option_and_names_its_models(
                 "mpp": 0.5,
                 "stride_fraction": 0.25,
                 "min_valid_fraction": 0.0,
+                "edge_tiles": "keep",
             },
             "do": [{"model": "m1"}],
             "combine": {"step": "stitch"},

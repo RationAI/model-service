@@ -58,8 +58,7 @@ class Gather(Chained):
 
         Returns:
             One item, keyed `()`, whose placement says where it sits on the
-            slide. The runner gives it
-            the band of the cut item; a gather leaves `validity` alone.
+            slide.
         """
 
     def release(self) -> None:

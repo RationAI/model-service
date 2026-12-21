@@ -82,7 +82,7 @@ def tmp_catalog(tmp_path: Path, providers: str) -> Catalog:
           min_valid_fraction: {default: 0.0}
         steps:
           - {step: pass_slide, from: {value: slide}, flag: {parameter: flag}, keep_as: passed}
-          - {step: roi, from: {slide: passed, regions: region_of_interest}, keep_as: roi}
+          - {step: region_mask, from: {slide: passed, regions: region_of_interest}, keep_as: roi}
           - foreach:
               step: tiles
               from: {slide: passed, masks: [roi]}

@@ -2,7 +2,7 @@
 
 The slide cases cut `fake_slide` and `positional_slide` and check what must hold
 of any cut. Which tiles pass is
-the masks' call: the steps that make them (`tissue_otsu`, `roi`) give them to
+the masks' call: the steps that make them (`tissue_otsu`, `region_mask`) give them to
 `tiles`, and the cases here check tile sets against the masks worked out by
 hand from rasters and polygons at known places.
 """
@@ -17,9 +17,9 @@ import pytest
 from pydantic import ValidationError
 from shapely import box
 
-from components import Items, Placement, Validity, Value
+from components import Items, PictureMask, Placement, Value
 from components.splits.tiles import Tiles
-from components.transforms.roi import Roi
+from components.transforms.region_mask import RegionMask
 from components.transforms.tissue_otsu import TissueOtsu
 from components.value_types import regions
 from components.value_types.regions import Region
@@ -48,15 +48,15 @@ def cut_slide(
     roi: Path | None = None,
     tissue: bool = False,
 ) -> Any:
-    """Cut a slide with `tiles` and the options, after the narrowing steps asked for."""
+    """Cut a slide with `tiles` and the options, after the mask steps asked for."""
     inputs = {"slide": slide} | ({"region_of_interest": roi} if roi else {})
-    narrowing: list[ItemTransform] = [TissueOtsu.from_options({})] if tissue else []
+    mask_steps: list[ItemTransform] = [TissueOtsu.from_options({})] if tissue else []
     if roi:
-        narrowing.append(Roi.from_options({}))
+        mask_steps.append(RegionMask.from_options({}))
     return run_split(
         Tiles.from_options(options),
         inputs,
-        narrowing=narrowing,
+        mask_steps=mask_steps,
     )
 
 
@@ -257,12 +257,11 @@ TISSUE_LEVEL = Placement(0, 0, 0, 256, 256, 1.0, (256, 256), (0.5, 0.5))
 def test_a_mask_given_to_the_split_decides_which_tiles_are_cut(
     tmp_path: Path, positional: Path
 ) -> None:
-    # Level 0 is 3040 x 2280; the band is valid for x below 1000 only.
+    # Level 0 is 3040 x 2280; the mask says yes for x below 1000 only.
     valid = np.zeros((228, 304), bool)
     valid[:, :100] = True
     level = Placement(0, 0, 0, 3040, 2280, 1.0, (3040, 2280), PLAIN_MPP)
-    band = Validity().narrow_raster(valid, level)
-    mask = Items.one(None, level, validity=band)
+    mask = Items.one(PictureMask(valid, level), level)
     options = {"tile_size": 256, "mpp": 0.25, "stride_fraction": 1.0}
 
     cut = run_split(Tiles.from_options(options), {"slide": positional}, masks=[mask])
@@ -270,6 +269,33 @@ def test_a_mask_given_to_the_split_decides_which_tiles_are_cut(
     assert {key[-1] for key in cut.items.keys} == {0, 256, 512, 768}
     assert len(cut.keys) == 12 * 9
     assert len(cut.items) == 4 * 9
+
+
+def test_edge_tiles_decide_whether_tiles_overhanging_the_level_are_cut(
+    positional: Path,
+) -> None:
+    # Level 0 is 3040 x 2280: whole tiles of 256 reach x 2816 and y 2024, so
+    # 11 x 8 fit, and the 12th column and 9th row overhang.
+    options = {"tile_size": 256, "mpp": 0.25, "stride_fraction": 1.0}
+
+    kept = run_split(Tiles.from_options(options), {"slide": positional})
+    dropped = run_split(
+        Tiles.from_options({**options, "edge_tiles": "drop"}), {"slide": positional}
+    )
+
+    assert len(kept.keys) == 12 * 9
+    assert len(dropped.keys) == 11 * 8
+    assert set(dropped.keys) <= set(kept.keys)
+
+
+def test_dropping_edge_tiles_still_cuts_a_slide_smaller_than_a_tile(
+    tissue_slide: Path,
+) -> None:
+    options = {"tile_size": 400, "mpp": 0.5, "edge_tiles": "drop"}
+
+    cut = run_split(Tiles.from_options(options), {"slide": tissue_slide})
+
+    assert cut.keys == [(0, 0)]
 
 
 def test_the_tiles_of_a_slide_are_keyed_by_row_then_column(

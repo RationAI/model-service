@@ -1,6 +1,6 @@
 """Read model tiles at the slide level closest to a model's resolution.
 
-Which tiles to read is the masks' call (`components.Validity.passes`);
+Which tiles to read is the masks' call (`components.Mask.passes`);
 this module reads the ones it is told to. Reads are synchronous and run in the
 pipeline runner's read threads; x/y are coordinates at the selected slide level.
 """

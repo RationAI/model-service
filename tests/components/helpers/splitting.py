@@ -75,7 +75,7 @@ def run_split(
     split: Split,
     inputs: Mapping[str, Path],
     item: Items | None = None,
-    narrowing: Sequence[ItemTransform] = (),
+    mask_steps: Sequence[ItemTransform] = (),
     masks: Sequence[Items] = (),
 ) -> SplitRun:
     """Cut an item and load every position.
@@ -84,7 +84,7 @@ def run_split(
         split: The split.
         inputs: The run's inputs by name; `slide` is required.
         item: The item to cut; by default the run's slide.
-        narrowing: Steps that make masks of the slide for the split to read,
+        mask_steps: Steps that make masks of the slide for the split to read,
             e.g. `tissue_otsu`.
         masks: Masks made already, read by the split too.
 
@@ -93,7 +93,7 @@ def run_split(
     """
     with ExitStack() as stack:
         slide = stack.enter_context(slide_type.as_input(inputs["slide"], "slide"))
-        made = [make_mask(t, slide, inputs, stack) for t in narrowing]
+        made = [make_mask(t, slide, inputs, stack) for t in mask_steps]
         with split.cut(
             slide if item is None else item, {"masks": [*made, *masks]}
         ) as cut:

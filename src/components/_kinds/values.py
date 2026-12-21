@@ -175,5 +175,5 @@ class Value:
 
 
 MASK = Value(type="mask", dtype="bool", count="one")
-"""Where a slide is valid, which `tiles` takes. Steps that make one narrow the
-slide's band until masks are values of their own."""
+"""Where on a slide something holds: a `PictureMask` or a `PolygonMask`, which
+`tiles` and the steps that read masks take."""

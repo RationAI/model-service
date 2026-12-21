@@ -10,7 +10,7 @@ A pipeline is one YAML file in `catalog/pipelines/`. It declares the `inputs` a 
 
 ```mermaid
 flowchart LR
-    S[slide] --> MK["tissue_otsu, roi<br/>(limit where tiles are cut)"]
+    S[slide] --> MK["tissue_otsu, region_mask<br/>(limit where tiles are cut)"]
     MK --> T["tiles<br/>(split)"]
     T -->|many tiles| MO["model<br/>(model step)"]
     MO -->|many scores| ST["stitch<br/>(gather)"]
@@ -41,7 +41,7 @@ parameters:
   min_valid_fraction: {default: 0.0}
 steps:
   - {step: tissue_otsu, from: {slide: slide}, keep_as: tissue}
-  - {step: roi, from: {slide: slide, regions: region_of_interest}, keep_as: roi}
+  - {step: region_mask, from: {slide: slide, regions: region_of_interest}, keep_as: roi}
   - foreach:
       step: tiles
       from: {slide: slide, masks: [tissue, roi]}
@@ -93,18 +93,21 @@ The loader follows each value from its input through every step and reports the 
 
 A loop makes many values from one and turns them back into one. `foreach` is a split such as `tiles`, `do` holds the steps and models that run on each item, and `combine` is the gather that collects the results, such as `stitch` or `stack`. A top-level step cannot give many items. Inside a loop, steps have no `from`, `keep_as` or `publish`: each takes what the one before gives. `from` goes on the `foreach` step, and `keep_as` and `publish` on the loop. A loop does not contain another loop.
 
-Steps can continue after a loop. `score_threshold` after a loop, followed by another one that cuts the slide again only where the first model scored high.
+Steps can continue after a loop. `threshold` after a loop, followed by another one that cuts the slide again only where the first model scored high.
 
 ### Where Tiles Are Cut
 
-A pipeline with only `tiles` sends every grid tile of the slide to the model, glass included. These steps narrow where tiles are cut:
+A pipeline with only `tiles` sends every grid tile of the slide to the model, glass included. These steps make masks, which limit where tiles are cut:
 
 - `tissue_otsu`: tissue it detects on a coarse level of the slide.
-- `mask_input`: a mask the caller sends as the run input `tissue_mask`.
-- `roi`: the regions the caller sends as the run input `region_of_interest`.
-- `score_threshold`: cells of a stitched score map at or above `threshold`.
+- `mask_image`: a picture of an image the caller sends as the run input `tissue_mask`.
+- `region_mask`: the regions the caller sends as the run input `region_of_interest`, or the whole slide when none are sent.
+- `threshold`: cells of a stitched score map at or above `at_least`.
+- `intersect`: one mask of what several masks all hold, `from: {mask: <name>, also: [<name>, ...]}`.
 
-Put them before the loop they should affect, keep each one with `keep_as`, and list the ones that loop should cut with in the `masks` of `tiles`; a mask made from a score map, such as `score_threshold`, reads only that map, so list the earlier masks again. Several combine, and a tile must pass every one. `min_valid_fraction` of `tiles` sets how much of a tile each mask must mark valid; at the default `0.0` any valid pixel is enough. A tile only needs to share some area with one `roi` region. A mask file whose width-to-height ratio differs from the slide's by more than 2% is refused. A run refuses a slide with no level within 1.5x of the `mpp` it reads at, instead of reading another resolution. A level up to 1.5x off is read as it is, without resizing, so tiles can be that far from the model's resolution. A slide whose levels step by 4, such as a 40x Aperio SVS, has no level in range for the catalog models and is refused.
+Put them before the loop they should affect, keep each one with `keep_as`, and list the ones that loop should cut with in the `masks` of `tiles`; a mask made from a score map, such as `threshold`, reads only that map, so list the earlier masks again. A tile must pass every listed mask. `min_valid_fraction` of `tiles` sets how much of a tile each picture must mark as in, at least that share; at the default `0.0` any pixel is enough. A tile only needs to share some area with regions, whatever the fraction. `intersect` makes one picture of them, to which the fraction applies, so regions smaller than a pixel of it can drop out; listing the masks keeps each one's own rule. `edge_tiles` of `tiles` is `keep` (the default) to cut tiles that overhang the slide level's right and bottom edges, padded with white, or `drop` to leave them out. A mask file whose width-to-height ratio differs from the slide's by more than 2% is refused. A run refuses a slide with no level within 1.5x of the `mpp` it reads at, instead of reading another resolution. A level up to 1.5x off is read as it is, without resizing, so tiles can be that far from the model's resolution. A slide whose levels step by 4, such as a 40x Aperio SVS, has no level in range for the catalog models and is refused.
+
+A picture mask can be published like a score map, as a [`mask_grid`](../reference/formats.md#mask_grid), for example `{step: tissue_otsu, from: {slide: slide}, keep_as: tissue, publish: tissue_mask}`. A mask of regions has no grid and cannot be written. A `providers.empaia` output of type `continuous_pixelmap` shows a mask as 1 where it says yes.
 
 ### `parameters`
 

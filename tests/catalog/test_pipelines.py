@@ -70,8 +70,8 @@ def test_the_inputs_are_what_the_file_declares(root: Path) -> None:
               region_of_interest: {type: regions, required: false, description: Where.}
               tissue_mask: {type: image}
             steps:
-              - {step: mask_input, from: {slide: slide, image: tissue_mask}, keep_as: tissue}
-              - {step: roi, from: {slide: slide, regions: region_of_interest}, keep_as: roi}
+              - {step: mask_image, from: {slide: slide, image: tissue_mask}, keep_as: tissue}
+              - {step: region_mask, from: {slide: slide, regions: region_of_interest}, keep_as: roi}
               - foreach: {step: tiles, from: {slide: slide, masks: [tissue, roi]}, tile_size: 64, mpp: 0.5}
                 do: [{model: m1}]
                 combine: {step: stitch}
@@ -244,7 +244,7 @@ def test_the_step_above_is_the_main_argument_unless_from_says_otherwise(
         pytest.param(
             f"""{INPUTS}
 steps:
-  - {{step: roi, from: {{slide: slide}}, keep_as: roi}}
+  - {{step: region_mask, from: {{slide: slide}}, keep_as: roi}}
 """,
             ["steps[0].from"],
             "regions",
@@ -366,16 +366,16 @@ def test_a_published_value_must_be_one_item_with_a_data_format(root: Path) -> No
     write(
         root,
         "pipelines/a1.yaml",
-        f"{INPUTS}\nsteps:\n  - {{step: tissue_otsu, from: {{slide: slide}}, publish: tissue}}\n",
+        f"{INPUTS}\nsteps:\n  - {{step: read_level, from: {{slide: slide}}, mpp: 8, publish: picture}}\n",
     )
 
     (error,) = errors(root)
 
     assert (error.file, error.path) == (PATH, "steps[0].publish")
-    assert "mask" in error.what
+    assert "image" in error.what
 
 
-def test_a_score_threshold_refuses_scores_that_are_not_one_stitched_map(
+def test_a_threshold_refuses_scores_that_are_not_one_stitched_map(
     root: Path,
 ) -> None:
     write(
@@ -388,7 +388,7 @@ def test_a_score_threshold_refuses_scores_that_are_not_one_stitched_map(
                 do: [{{model: m1}}]
                 combine: {{step: stitch}}
                 keep_as: heatmap
-              - {{step: score_threshold, from: {{scores: heatmap}}, keep_as: found}}
+              - {{step: threshold, from: {{scores: heatmap}}, keep_as: found}}
               - foreach: {{step: tiles, from: {{slide: slide, masks: [found]}}, tile_size: 64, mpp: 0.5}}
                 do: [{{model: m1}}]
                 combine: {{step: stitch}}
@@ -400,7 +400,7 @@ def test_a_score_threshold_refuses_scores_that_are_not_one_stitched_map(
     (error,) = errors(root)
 
     assert (error.file, error.path) == (PATH, "steps[1]")
-    assert "score_threshold" in error.what and "[2,?,?]" in error.what
+    assert "threshold" in error.what and "[2,?,?]" in error.what
 
 
 def test_a_score_pyramid_refuses_a_map_of_more_than_one_channel(root: Path) -> None:

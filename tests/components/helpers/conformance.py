@@ -230,7 +230,7 @@ def _one_item_transform(
         failures.append(
             f"gave {len(out)} items with keys {out.keys}; a transform keeps them"
         )
-    # A mask holds no data: its band is what it gives.
+    # A mask's data is a Mask object, which has no dtype or shape to match.
     if transform.gives.type == "mask":
         return failures
     taken = Value(

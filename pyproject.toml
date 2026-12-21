@@ -50,6 +50,7 @@ pipeline-runner = [
     "pydantic-settings>=2.10.0,<3",
     "python-json-logger>=3.2,<5",
     "pyvips[binary]>=3.0.0,<4",
+    "rasterio>=1.4",
     "rationai-empaia>=0.1.2",
     "ratiopath>=1.4.0",
     "ray[serve]>=2.58.0",

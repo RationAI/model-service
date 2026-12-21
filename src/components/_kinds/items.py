@@ -12,12 +12,10 @@ item is; positions at level 0 are derived from them and never stored.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 import numpy as np
-
-from components._kinds.validity import Validity
 
 
 if TYPE_CHECKING:
@@ -40,7 +38,7 @@ class Placement:
         downsample: The level's downsample from level 0.
         level_size: The level's whole width and height. Levels of a slide
             file have their own sizes, so a downsample alone does not map a
-            window of one level onto another exactly; a raster layer maps
+            window of one level onto another exactly; a picture mask maps
             through these sizes.
         level_mpp: The level's microns per pixel, `(x, y)`.
         scale: The resolution of the data: data pixels per pixel of the
@@ -175,15 +173,11 @@ class Items:
         values: The data, `(items, *shape)`; an object array for data that
             is not an array, such as a `slide` or the file of a `table`.
         placements: One placement per item.
-        validity: Where the data means anything: only the one item of a mask
-            has a band of its own; every other item has the default, valid
-            everywhere.
     """
 
     keys: tuple[Key, ...]
     values: np.ndarray
     placements: tuple[Placement, ...]
-    validity: Validity = field(default_factory=Validity)
 
     def __post_init__(self) -> None:
         """Check every item has a key, data and a placement.
@@ -202,13 +196,7 @@ class Items:
         return len(self.keys)
 
     @classmethod
-    def one(
-        cls,
-        value: object,
-        placement: Placement,
-        key: Key = (),
-        validity: Validity | None = None,
-    ) -> Items:
+    def one(cls, value: object, placement: Placement, key: Key = ()) -> Items:
         """A single item.
 
         Args:
@@ -216,7 +204,6 @@ class Items:
                 stays one; anything else is held in an object array.
             placement: Where it sits.
             key: Its key.
-            validity: Where it is valid; everywhere by default.
 
         Returns:
             The items.
@@ -226,7 +213,7 @@ class Items:
         else:
             values = np.empty(1, dtype=object)
             values[0] = value
-        return cls((key,), values, (placement,), validity or Validity())
+        return cls((key,), values, (placement,))
 
     def with_values(self, values: np.ndarray) -> Items:
         """The same items with new data, as a transform gives them.
@@ -235,7 +222,7 @@ class Items:
             values: One value per item.
 
         Returns:
-            Items with `values`, and these items' keys, placements and band.
+            Items with `values`, and these items' keys and placements.
 
         Raises:
             ValueError: If `values` is not one value per item.

@@ -824,8 +824,25 @@
             }
           ],
           "default": 0.0,
-          "description": "How much of a tile each mask before `tiles` must say is valid for the tile to be analysed: from 0 up to but not including 1. 0 analyses every tile with any valid pixel; 0.5 needs more than half. Drawn regions only need to share some area with the tile.",
+          "description": "How much of a tile each mask before `tiles` must say is valid for the tile to be analysed: from 0 up to but not including 1. 0 analyses every tile with any valid pixel; 0.5 needs at least half. Drawn regions only need to share some area with the tile.",
           "title": "Min Valid Fraction"
+        },
+        "edge_tiles": {
+          "anyOf": [
+            {
+              "enum": [
+                "keep",
+                "drop"
+              ],
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/ParameterRef"
+            }
+          ],
+          "default": "keep",
+          "description": "Whether tiles that reach past the slide level's right or bottom edge are `keep` (read, padded with white) or `drop` (left out). A level smaller than one tile still gets that one tile.",
+          "title": "Edge Tiles"
         },
         "step": {
           "const": "tiles",
@@ -951,8 +968,25 @@
             }
           ],
           "default": 0.0,
-          "description": "How much of a tile each mask before `tiles` must say is valid for the tile to be analysed: from 0 up to but not including 1. 0 analyses every tile with any valid pixel; 0.5 needs more than half. Drawn regions only need to share some area with the tile.",
+          "description": "How much of a tile each mask before `tiles` must say is valid for the tile to be analysed: from 0 up to but not including 1. 0 analyses every tile with any valid pixel; 0.5 needs at least half. Drawn regions only need to share some area with the tile.",
           "title": "Min Valid Fraction"
+        },
+        "edge_tiles": {
+          "anyOf": [
+            {
+              "enum": [
+                "keep",
+                "drop"
+              ],
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/ParameterRef"
+            }
+          ],
+          "default": "keep",
+          "description": "Whether tiles that reach past the slide level's right or bottom edge are `keep` (read, padded with white) or `drop` (left out). A level smaller than one tile still gets that one tile.",
+          "title": "Edge Tiles"
         },
         "step": {
           "const": "tiles",
@@ -1270,21 +1304,105 @@
       "title": "cls_mean_pool (transform)",
       "type": "object"
     },
-    "components__transforms__mask_input__transform_mask_input__1": {
+    "components__transforms__intersect__transform_intersect__1": {
       "additionalProperties": false,
-      "description": "Makes a mask of an image the run was given.",
+      "description": "Makes one mask of what several masks all hold.",
       "properties": {
         "step": {
-          "const": "mask_input",
-          "description": "The transform `mask_input`.",
+          "const": "intersect",
+          "description": "The transform `intersect`.",
           "title": "Step",
           "type": "string"
         }
       },
-      "title": "mask_input (transform)",
+      "title": "intersect (transform)",
       "type": "object"
     },
-    "components__transforms__mask_input__transform_mask_input__2": {
+    "components__transforms__intersect__transform_intersect__2": {
+      "additionalProperties": false,
+      "description": "Makes one mask of what several masks all hold.",
+      "properties": {
+        "from": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Binds each argument to a name of an input or kept value, or a list of names for a list argument. Without it the main argument takes the value of the step above.",
+          "title": "From"
+        },
+        "keep_as": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Names the value so later steps can read it.",
+          "title": "Keep As"
+        },
+        "publish": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Writes the value as a run output under this name.",
+          "title": "Publish"
+        },
+        "step": {
+          "const": "intersect",
+          "description": "The transform `intersect`.",
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "title": "intersect (transform)",
+      "type": "object"
+    },
+    "components__transforms__mask_image__transform_mask_image__1": {
+      "additionalProperties": false,
+      "description": "Makes a mask of an image the run was given.",
+      "properties": {
+        "step": {
+          "const": "mask_image",
+          "description": "The transform `mask_image`.",
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "title": "mask_image (transform)",
+      "type": "object"
+    },
+    "components__transforms__mask_image__transform_mask_image__2": {
       "additionalProperties": false,
       "description": "Makes a mask of an image the run was given.",
       "properties": {
@@ -1345,13 +1463,13 @@
           "title": "Publish"
         },
         "step": {
-          "const": "mask_input",
-          "description": "The transform `mask_input`.",
+          "const": "mask_image",
+          "description": "The transform `mask_image`.",
           "title": "Step",
           "type": "string"
         }
       },
-      "title": "mask_input (transform)",
+      "title": "mask_image (transform)",
       "type": "object"
     },
     "components__transforms__normalize__transform_normalize__1": {
@@ -1714,6 +1832,90 @@
       "title": "read_level (transform)",
       "type": "object"
     },
+    "components__transforms__region_mask__transform_region_mask__1": {
+      "additionalProperties": false,
+      "description": "Makes a mask of the regions of interest the run was given.",
+      "properties": {
+        "step": {
+          "const": "region_mask",
+          "description": "The transform `region_mask`.",
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "title": "region_mask (transform)",
+      "type": "object"
+    },
+    "components__transforms__region_mask__transform_region_mask__2": {
+      "additionalProperties": false,
+      "description": "Makes a mask of the regions of interest the run was given.",
+      "properties": {
+        "from": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Binds each argument to a name of an input or kept value, or a list of names for a list argument. Without it the main argument takes the value of the step above.",
+          "title": "From"
+        },
+        "keep_as": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Names the value so later steps can read it.",
+          "title": "Keep As"
+        },
+        "publish": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Writes the value as a run output under this name.",
+          "title": "Publish"
+        },
+        "step": {
+          "const": "region_mask",
+          "description": "The transform `region_mask`.",
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "title": "region_mask (transform)",
+      "type": "object"
+    },
     "components__transforms__resize__transform_resize__1": {
       "additionalProperties": false,
       "description": "Resizes uint8 RGB tiles, as torchvision's `Resize` does to a PIL image.",
@@ -1858,90 +2060,6 @@
         }
       },
       "title": "resize (transform)",
-      "type": "object"
-    },
-    "components__transforms__roi__transform_roi__1": {
-      "additionalProperties": false,
-      "description": "Makes a mask of the regions of interest the run was given.",
-      "properties": {
-        "step": {
-          "const": "roi",
-          "description": "The transform `roi`.",
-          "title": "Step",
-          "type": "string"
-        }
-      },
-      "title": "roi (transform)",
-      "type": "object"
-    },
-    "components__transforms__roi__transform_roi__2": {
-      "additionalProperties": false,
-      "description": "Makes a mask of the regions of interest the run was given.",
-      "properties": {
-        "from": {
-          "anyOf": [
-            {
-              "additionalProperties": {
-                "anyOf": [
-                  {
-                    "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
-                    "type": "string"
-                  },
-                  {
-                    "items": {
-                      "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
-                      "type": "string"
-                    },
-                    "type": "array"
-                  }
-                ]
-              },
-              "type": "object"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Binds each argument to a name of an input or kept value, or a list of names for a list argument. Without it the main argument takes the value of the step above.",
-          "title": "From"
-        },
-        "keep_as": {
-          "anyOf": [
-            {
-              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Names the value so later steps can read it.",
-          "title": "Keep As"
-        },
-        "publish": {
-          "anyOf": [
-            {
-              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Writes the value as a run output under this name.",
-          "title": "Publish"
-        },
-        "step": {
-          "const": "roi",
-          "description": "The transform `roi`.",
-          "title": "Step",
-          "type": "string"
-        }
-      },
-      "title": "roi (transform)",
       "type": "object"
     },
     "components__transforms__score_map__transform_score_map__1": {
@@ -2112,120 +2230,6 @@
       "title": "score_pyramid (transform)",
       "type": "object"
     },
-    "components__transforms__score_threshold__transform_score_threshold__1": {
-      "additionalProperties": false,
-      "description": "Turns a stitched score map into a mask of where the steps after it work.",
-      "properties": {
-        "threshold": {
-          "anyOf": [
-            {
-              "maximum": 1,
-              "minimum": 0,
-              "type": "number"
-            },
-            {
-              "$ref": "#/$defs/ParameterRef"
-            }
-          ],
-          "default": 0.5,
-          "description": "The score at or above which a cell stays valid, from 0 to 1. Cells no tile scored are never valid.",
-          "title": "Threshold"
-        },
-        "step": {
-          "const": "score_threshold",
-          "description": "The transform `score_threshold`.",
-          "title": "Step",
-          "type": "string"
-        }
-      },
-      "title": "score_threshold (transform)",
-      "type": "object"
-    },
-    "components__transforms__score_threshold__transform_score_threshold__2": {
-      "additionalProperties": false,
-      "description": "Turns a stitched score map into a mask of where the steps after it work.",
-      "properties": {
-        "from": {
-          "anyOf": [
-            {
-              "additionalProperties": {
-                "anyOf": [
-                  {
-                    "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
-                    "type": "string"
-                  },
-                  {
-                    "items": {
-                      "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
-                      "type": "string"
-                    },
-                    "type": "array"
-                  }
-                ]
-              },
-              "type": "object"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Binds each argument to a name of an input or kept value, or a list of names for a list argument. Without it the main argument takes the value of the step above.",
-          "title": "From"
-        },
-        "keep_as": {
-          "anyOf": [
-            {
-              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Names the value so later steps can read it.",
-          "title": "Keep As"
-        },
-        "publish": {
-          "anyOf": [
-            {
-              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Writes the value as a run output under this name.",
-          "title": "Publish"
-        },
-        "threshold": {
-          "anyOf": [
-            {
-              "maximum": 1,
-              "minimum": 0,
-              "type": "number"
-            },
-            {
-              "$ref": "#/$defs/ParameterRef"
-            }
-          ],
-          "default": 0.5,
-          "description": "The score at or above which a cell stays valid, from 0 to 1. Cells no tile scored are never valid.",
-          "title": "Threshold"
-        },
-        "step": {
-          "const": "score_threshold",
-          "description": "The transform `score_threshold`.",
-          "title": "Step",
-          "type": "string"
-        }
-      },
-      "title": "score_threshold (transform)",
-      "type": "object"
-    },
     "components__transforms__sigmoid__transform_sigmoid__1": {
       "additionalProperties": false,
       "description": "Maps each logit to a probability on its own.",
@@ -2394,6 +2398,120 @@
       "title": "softmax (transform)",
       "type": "object"
     },
+    "components__transforms__threshold__transform_threshold__1": {
+      "additionalProperties": false,
+      "description": "Turns a stitched score map into a mask of the cells that score high.",
+      "properties": {
+        "at_least": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/ParameterRef"
+            }
+          ],
+          "default": 0.5,
+          "description": "The score at or above which a cell is in the mask, from 0 to 1. Cells no tile scored are never in.",
+          "title": "At Least"
+        },
+        "step": {
+          "const": "threshold",
+          "description": "The transform `threshold`.",
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "title": "threshold (transform)",
+      "type": "object"
+    },
+    "components__transforms__threshold__transform_threshold__2": {
+      "additionalProperties": false,
+      "description": "Turns a stitched score map into a mask of the cells that score high.",
+      "properties": {
+        "from": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Binds each argument to a name of an input or kept value, or a list of names for a list argument. Without it the main argument takes the value of the step above.",
+          "title": "From"
+        },
+        "keep_as": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Names the value so later steps can read it.",
+          "title": "Keep As"
+        },
+        "publish": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Writes the value as a run output under this name.",
+          "title": "Publish"
+        },
+        "at_least": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/ParameterRef"
+            }
+          ],
+          "default": 0.5,
+          "description": "The score at or above which a cell is in the mask, from 0 to 1. Cells no tile scored are never in.",
+          "title": "At Least"
+        },
+        "step": {
+          "const": "threshold",
+          "description": "The transform `threshold`.",
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "title": "threshold (transform)",
+      "type": "object"
+    },
     "components__transforms__tissue_otsu__transform_tissue_otsu__1": {
       "additionalProperties": false,
       "description": "Finds tissue on the slide's coarse level and makes a mask of it.",
@@ -2495,7 +2613,10 @@
                   "$ref": "#/$defs/components__transforms__cls_mean_pool__transform_cls_mean_pool__2"
                 },
                 {
-                  "$ref": "#/$defs/components__transforms__mask_input__transform_mask_input__2"
+                  "$ref": "#/$defs/components__transforms__intersect__transform_intersect__2"
+                },
+                {
+                  "$ref": "#/$defs/components__transforms__mask_image__transform_mask_image__2"
                 },
                 {
                   "$ref": "#/$defs/components__transforms__normalize__transform_normalize__2"
@@ -2507,19 +2628,16 @@
                   "$ref": "#/$defs/components__transforms__read_level__transform_read_level__2"
                 },
                 {
-                  "$ref": "#/$defs/components__transforms__resize__transform_resize__2"
+                  "$ref": "#/$defs/components__transforms__region_mask__transform_region_mask__2"
                 },
                 {
-                  "$ref": "#/$defs/components__transforms__roi__transform_roi__2"
+                  "$ref": "#/$defs/components__transforms__resize__transform_resize__2"
                 },
                 {
                   "$ref": "#/$defs/components__transforms__score_map__transform_score_map__2"
                 },
                 {
                   "$ref": "#/$defs/components__transforms__score_pyramid__transform_score_pyramid__2"
-                },
-                {
-                  "$ref": "#/$defs/components__transforms__score_threshold__transform_score_threshold__2"
                 },
                 {
                   "$ref": "#/$defs/components__transforms__sigmoid__transform_sigmoid__2"
@@ -2532,6 +2650,9 @@
                 },
                 {
                   "$ref": "#/$defs/components__gathers__stitch__gather_stitch__2"
+                },
+                {
+                  "$ref": "#/$defs/components__transforms__threshold__transform_threshold__2"
                 },
                 {
                   "$ref": "#/$defs/components__splits__tiles__split_tiles__2"
@@ -2564,7 +2685,10 @@
                     "$ref": "#/$defs/components__transforms__cls_mean_pool__transform_cls_mean_pool__1"
                   },
                   {
-                    "$ref": "#/$defs/components__transforms__mask_input__transform_mask_input__1"
+                    "$ref": "#/$defs/components__transforms__intersect__transform_intersect__1"
+                  },
+                  {
+                    "$ref": "#/$defs/components__transforms__mask_image__transform_mask_image__1"
                   },
                   {
                     "$ref": "#/$defs/components__transforms__normalize__transform_normalize__1"
@@ -2576,19 +2700,16 @@
                     "$ref": "#/$defs/components__transforms__read_level__transform_read_level__1"
                   },
                   {
-                    "$ref": "#/$defs/components__transforms__resize__transform_resize__1"
+                    "$ref": "#/$defs/components__transforms__region_mask__transform_region_mask__1"
                   },
                   {
-                    "$ref": "#/$defs/components__transforms__roi__transform_roi__1"
+                    "$ref": "#/$defs/components__transforms__resize__transform_resize__1"
                   },
                   {
                     "$ref": "#/$defs/components__transforms__score_map__transform_score_map__1"
                   },
                   {
                     "$ref": "#/$defs/components__transforms__score_pyramid__transform_score_pyramid__1"
-                  },
-                  {
-                    "$ref": "#/$defs/components__transforms__score_threshold__transform_score_threshold__1"
                   },
                   {
                     "$ref": "#/$defs/components__transforms__sigmoid__transform_sigmoid__1"
@@ -2601,6 +2722,9 @@
                   },
                   {
                     "$ref": "#/$defs/components__gathers__stitch__gather_stitch__1"
+                  },
+                  {
+                    "$ref": "#/$defs/components__transforms__threshold__transform_threshold__1"
                   },
                   {
                     "$ref": "#/$defs/components__splits__tiles__split_tiles__1"
@@ -2632,7 +2756,10 @@
                   "$ref": "#/$defs/components__transforms__cls_mean_pool__transform_cls_mean_pool__1"
                 },
                 {
-                  "$ref": "#/$defs/components__transforms__mask_input__transform_mask_input__1"
+                  "$ref": "#/$defs/components__transforms__intersect__transform_intersect__1"
+                },
+                {
+                  "$ref": "#/$defs/components__transforms__mask_image__transform_mask_image__1"
                 },
                 {
                   "$ref": "#/$defs/components__transforms__normalize__transform_normalize__1"
@@ -2644,19 +2771,16 @@
                   "$ref": "#/$defs/components__transforms__read_level__transform_read_level__1"
                 },
                 {
-                  "$ref": "#/$defs/components__transforms__resize__transform_resize__1"
+                  "$ref": "#/$defs/components__transforms__region_mask__transform_region_mask__1"
                 },
                 {
-                  "$ref": "#/$defs/components__transforms__roi__transform_roi__1"
+                  "$ref": "#/$defs/components__transforms__resize__transform_resize__1"
                 },
                 {
                   "$ref": "#/$defs/components__transforms__score_map__transform_score_map__1"
                 },
                 {
                   "$ref": "#/$defs/components__transforms__score_pyramid__transform_score_pyramid__1"
-                },
-                {
-                  "$ref": "#/$defs/components__transforms__score_threshold__transform_score_threshold__1"
                 },
                 {
                   "$ref": "#/$defs/components__transforms__sigmoid__transform_sigmoid__1"
@@ -2669,6 +2793,9 @@
                 },
                 {
                   "$ref": "#/$defs/components__gathers__stitch__gather_stitch__1"
+                },
+                {
+                  "$ref": "#/$defs/components__transforms__threshold__transform_threshold__1"
                 },
                 {
                   "$ref": "#/$defs/components__splits__tiles__split_tiles__1"
@@ -2775,7 +2902,10 @@
                 "$ref": "#/$defs/components__transforms__cls_mean_pool__transform_cls_mean_pool__2"
               },
               {
-                "$ref": "#/$defs/components__transforms__mask_input__transform_mask_input__2"
+                "$ref": "#/$defs/components__transforms__intersect__transform_intersect__2"
+              },
+              {
+                "$ref": "#/$defs/components__transforms__mask_image__transform_mask_image__2"
               },
               {
                 "$ref": "#/$defs/components__transforms__normalize__transform_normalize__2"
@@ -2787,19 +2917,16 @@
                 "$ref": "#/$defs/components__transforms__read_level__transform_read_level__2"
               },
               {
-                "$ref": "#/$defs/components__transforms__resize__transform_resize__2"
+                "$ref": "#/$defs/components__transforms__region_mask__transform_region_mask__2"
               },
               {
-                "$ref": "#/$defs/components__transforms__roi__transform_roi__2"
+                "$ref": "#/$defs/components__transforms__resize__transform_resize__2"
               },
               {
                 "$ref": "#/$defs/components__transforms__score_map__transform_score_map__2"
               },
               {
                 "$ref": "#/$defs/components__transforms__score_pyramid__transform_score_pyramid__2"
-              },
-              {
-                "$ref": "#/$defs/components__transforms__score_threshold__transform_score_threshold__2"
               },
               {
                 "$ref": "#/$defs/components__transforms__sigmoid__transform_sigmoid__2"
@@ -2812,6 +2939,9 @@
               },
               {
                 "$ref": "#/$defs/components__gathers__stitch__gather_stitch__2"
+              },
+              {
+                "$ref": "#/$defs/components__transforms__threshold__transform_threshold__2"
               },
               {
                 "$ref": "#/$defs/components__splits__tiles__split_tiles__2"

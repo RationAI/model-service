@@ -441,7 +441,7 @@ CASCADE = (
         "stitch",
         keys="keep_as: first_map",
     )
-    + ", {step: score_threshold, from: {scores: first_map}, keep_as: found}, "
+    + ", {step: threshold, from: {scores: first_map}, keep_as: found}, "
     + loop(
         "tile_size: 96, mpp: 0.475, stride_fraction: 0.5",
         "{model: second}",

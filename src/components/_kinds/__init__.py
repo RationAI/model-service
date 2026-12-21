@@ -9,8 +9,8 @@
 - items.py: `Items`, `Placement` and `Grid`, what flows through a chain and
   where it sits on the slide, and `Producer`, the model whose outputs a
   gather collects.
-- validity.py: `Validity`, the band of places where an item's value means
-  anything (rasters in raster_layer.py).
+- mask.py: `Mask` and its variants `PictureMask` and `PolygonMask`, where on a
+  slide something holds, and `intersect`.
 - options.py: `Options`, the base of a component's options.
 - values.py: `Value` and `Dim`, what a component takes and gives.
 - problems.py: `Problem`, a failed check on a component's use, and
@@ -43,6 +43,7 @@ from components._kinds.items import (
     Producer,
 )
 from components._kinds.loader import Loader
+from components._kinds.mask import Mask, PictureMask, PolygonMask, intersect
 from components._kinds.options import Options
 from components._kinds.problems import InvalidInvocation, Problem
 from components._kinds.publisher import (
@@ -59,7 +60,6 @@ from components._kinds.runtime import (
 from components._kinds.slots import Slot
 from components._kinds.split import Cut, Split
 from components._kinds.transform import ItemTransform, Transform
-from components._kinds.validity import Validity
 from components._kinds.values import MASK, Dim, Value
 
 
@@ -99,9 +99,12 @@ __all__ = [
     "Items",
     "Key",
     "Loader",
+    "Mask",
     "Options",
     "Others",
+    "PictureMask",
     "Placement",
+    "PolygonMask",
     "PrimitiveType",
     "Problem",
     "Producer",
@@ -113,6 +116,6 @@ __all__ = [
     "Slot",
     "Split",
     "Transform",
-    "Validity",
     "Value",
+    "intersect",
 ]

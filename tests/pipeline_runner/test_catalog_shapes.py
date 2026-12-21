@@ -184,8 +184,8 @@ SEGMENTER = {
     "segmenter": model_file(256, 0.25, output="type: scores, shape: [1, 256, 256]")
 }
 MASKS = (
-    "{step: mask_input, from: {slide: slide, image: tissue_mask}, keep_as: tissue}, "
-    "{step: roi, from: {slide: slide, regions: region_of_interest}, keep_as: roi}"
+    "{step: mask_image, from: {slide: slide, image: tissue_mask}, keep_as: tissue}, "
+    "{step: region_mask, from: {slide: slide, regions: region_of_interest}, keep_as: roi}"
 )
 MASKED_INPUTS = (
     f"{SLIDE}, tissue_mask: {{type: image}}, region_of_interest: {{type: regions}}"
@@ -260,12 +260,12 @@ BLOCK = np.zeros((71, 95), bool)
 BLOCK[10:30, 20:50] = True
 
 
-def test_a_mask_input_then_a_thresholded_segmentation_limit_the_second_models_tiles(
+def test_a_mask_image_then_a_thresholded_segmentation_limit_the_second_models_tiles(
     tmp_path: Path, positional: Path
 ) -> None:
     resolved = resolve(
         tmp_path / "catalog",
-        "{step: mask_input, from: {slide: slide, image: tissue_mask}, keep_as: tissue}, "
+        "{step: mask_image, from: {slide: slide, image: tissue_mask}, keep_as: tissue}, "
         + loop(
             "tile_size: 256, mpp: 0.25, stride_fraction: 1.0",
             "{model: segmenter}",
@@ -273,7 +273,7 @@ def test_a_mask_input_then_a_thresholded_segmentation_limit_the_second_models_ti
             masks="tissue",
             keys="keep_as: found_map",
         )
-        + ", {step: score_threshold, from: {scores: found_map}, keep_as: found}, "
+        + ", {step: threshold, from: {scores: found_map}, keep_as: found}, "
         + loop(
             "tile_size: 128, mpp: 0.25, stride_fraction: 1.0",
             "{model: grader}",
@@ -336,7 +336,7 @@ def test_a_downsampled_map_thresholded_on_an_uneven_level_picks_the_exact_tiles(
             "stitch",
             keys="keep_as: found_map",
         )
-        + ", {step: score_threshold, from: {scores: found_map}, keep_as: found}, "
+        + ", {step: threshold, from: {scores: found_map}, keep_as: found}, "
         + loop(
             "tile_size: 128, mpp: 0.25, stride_fraction: 1.0",
             "{model: grader}",

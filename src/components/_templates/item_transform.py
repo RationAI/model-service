@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 import numpy as np
 from pydantic import Field
 
-from components import MASK, Items, ItemTransform, Options, Validity, Value
+from components import MASK, Items, ItemTransform, Options, PictureMask, Value
 
 
 if TYPE_CHECKING:
@@ -48,23 +48,23 @@ class MyComponent(ItemTransform):
     options: MyComponentOptions
 
     def transform(self, items: Items, others: Others) -> Items:
-        """Make the mask of <where the slide is valid>.
+        """Make the mask of <where the slide is in>.
 
         Args:
             items: The one item whose data is the open slide.
             others: What the step bound to the other arguments, by name.
 
         Returns:
-            The one item, keeping the slide's key and placement, whose band
-            says where the slide is valid.
+            The one item, keeping the slide's key and placement, whose data
+            is the mask.
         """
         # Raise InvalidInvocation(message) for a run input that can't be used: the
         # caller sees its message; any other exception is an internal error without it.
         size = self.options.size
         # The top-left corner of level 0, one cell per level pixel: a tile
-        # passes where its window overlaps valid cells, so keep cells no larger
-        # than a tile. Windows outside a raster do not pass.
+        # passes where its window overlaps cells that say yes, so keep cells no
+        # larger than a tile. Windows outside a picture do not pass.
         (placement,) = items.placements
         corner = replace(placement, width=size, height=size)
-        band = Validity().narrow_raster(np.ones((size, size), dtype=bool), corner)
-        return Items.one(None, placement, items.keys[0], band)
+        mask = PictureMask(np.ones((size, size), dtype=bool), corner)
+        return Items.one(mask, placement, items.keys[0])

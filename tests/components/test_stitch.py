@@ -39,13 +39,13 @@ def cut_and_stitch(
 ) -> tuple[Items, score_grid.ScoreGrid]:
     """Cut a slide with `tiles`, stitch `score` of each tile, read the file back.
 
-    With `tissue`, the slide is narrowed to its tissue first, so glass tiles are
+    With `tissue`, the slide's tissue mask is made first, so glass tiles are
     skipped. The result is released once the file is written.
     """
     cut = run_split(
         Tiles.from_options(tile_options),
         {"slide": slide},
-        narrowing=[TissueOtsu.from_options({})] if tissue else [],
+        mask_steps=[TissueOtsu.from_options({})] if tissue else [],
     )
     scores = np.stack([score(tile) for tile in cut.items.values]).astype(np.float32)
     stitch = Stitch.from_options({})

@@ -22,6 +22,9 @@ from components.value_types import scores as score_grid
 if TYPE_CHECKING:
     from pathlib import Path
 
+    import numpy as np
+    from numpy.typing import NDArray
+
     from components import EmpaiaJobGateway, Value
 
 
@@ -137,34 +140,68 @@ class ContinuousPixelmap(Publisher):
                 "the scores leave [0, 1], which a continuous pixelmap holds; "
                 "the model must output probabilities"
             )
-        from rationai.empaia.utils.scalar_output import ScalarImageOutput
-
-        slide = await gateway.slide_info(item.slide)
-        levels = tuple(
-            SlideLevel(index=index, width=level.extent.x, height=level.extent.y)
-            for index, level in enumerate(slide.levels)
-        )
-        # The grid names its level by size, EMPAIA's levels by index.
-        source = _matching_level(levels, *grid.level_size)
-        target = _coarsest_level(levels, source, grid.cell_size)
-        scores = ScalarImageOutput(
-            values=grid.values[0],
-            valid_mask=scored_cells,
-            source_level=source.index,
-            cell_size=int(grid.cell_size),
-            legacy_target_level=source.index,
-            pixelmap_target_level=target.index,
-        )
-        size = self.options.tile_size
-        tile_sets = await asyncio.to_thread(
-            scores.to_pixelmap_pyramid, slide, size, size
+        return await build_pixelmap(
+            gateway,
+            item,
+            grid.values[0],
+            scored_cells,
+            grid.level_size,
+            int(grid.cell_size),
+            self.options.tile_size,
         )
 
-        async def commit() -> None:
-            """Upload the prepared pixelmap pyramid."""
-            await gateway.publish_pixelmap(item.name, slide.id, tile_sets)
 
-        return commit
+async def build_pixelmap(
+    gateway: EmpaiaJobGateway,
+    item: EmpaiaOutput,
+    values: NDArray[np.float32],
+    valid: NDArray[np.bool_],
+    level_size: tuple[int, int],
+    cell_size: int,
+    tile_size: int,
+) -> Commit:
+    """Build the pixelmap pyramid of a grid of scores without writing.
+
+    Args:
+        gateway: The job's gateway; slide info is read now, the upload
+            happens on commit.
+        item: The output; also the pixelmap's name.
+        values: `(rows, columns)` scores in [0, 1].
+        valid: `(rows, columns)`, True where a cell holds a score.
+        level_size: The width and height of the level the grid is laid over.
+        cell_size: Pixels of that level one cell covers.
+        tile_size: The pixelmap tile edge.
+
+    Returns:
+        The commit that uploads the pixelmap.
+    """
+    from rationai.empaia.utils.scalar_output import ScalarImageOutput
+
+    slide = await gateway.slide_info(item.slide)
+    levels = tuple(
+        SlideLevel(index=index, width=level.extent.x, height=level.extent.y)
+        for index, level in enumerate(slide.levels)
+    )
+    # The grid names its level by size, EMPAIA's levels by index.
+    source = _matching_level(levels, *level_size)
+    target = _coarsest_level(levels, source, cell_size)
+    scores = ScalarImageOutput(
+        values=values,
+        valid_mask=valid,
+        source_level=source.index,
+        cell_size=cell_size,
+        legacy_target_level=source.index,
+        pixelmap_target_level=target.index,
+    )
+    tile_sets = await asyncio.to_thread(
+        scores.to_pixelmap_pyramid, slide, tile_size, tile_size
+    )
+
+    async def commit() -> None:
+        """Upload the prepared pixelmap pyramid."""
+        await gateway.publish_pixelmap(item.name, slide.id, tile_sets)
+
+    return commit
 
 
 def _coarsest_level(

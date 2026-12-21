@@ -193,21 +193,38 @@ the transform runs.
 | --- | --- | --- | --- |
 | `registers` | integer ≥ 0 | `0` | Register tokens after the class token, left out of the mean (Virchow2 has 4). |
 
-### `mask_input` (item transform)
+### `intersect` (item transform)
+
+Makes one mask of what several masks all hold.
+
+`{step: intersect, from: {mask: tissue, also: [roi]}, keep_as: kept}`.
+Two pictures meet on the finer grid, a picture and regions on the
+picture's, and two sets of regions as regions. Use it to publish or reuse
+one mask; `tiles` takes the list itself. The difference: `tiles` asks each
+mask on its own, so regions never change `min_valid_fraction`, while the
+mask `intersect` gives is a single picture, to which the fraction applies.
+
+- **Usable in:** pipeline `steps:`
+- **Example:** `{step: intersect, from: {mask: <name>}}`
+- **Arguments:** `mask` (main): `mask bool (one item)`<br>`also`: list of `mask bool (one item)`
+- **Gives:** `mask bool (one item)`
+- **Code:** `src/components/transforms/intersect.py`
+
+### `mask_image` (item transform)
 
 Makes a mask of an image the run was given.
 
 Tiles the slide only where a mask made elsewhere (by QC, by an earlier
 job, by hand) says yes. The `image` argument is a pyramidal image over
-the whole slide, and any non-zero pixel means keep. The level read is the one closest in size to the slide's coarse
-tissue level, the level `tissue_otsu` works on, so a mask of any
-resolution can be used.
+the whole slide, and any non-zero pixel means yes. The level read is the
+one closest in size to the slide's coarse tissue level, the level
+`tissue_otsu` works on, so a mask of any resolution can be used.
 
 - **Usable in:** pipeline `steps:`
-- **Example:** `{step: mask_input, from: {slide: <name>}}`
+- **Example:** `{step: mask_image, from: {slide: <name>}}`
 - **Arguments:** `slide` (main): `slide object (one item)`<br>`image`: `image uint8[3,?,?] (one item)`
 - **Gives:** `mask bool (one item)`
-- **Code:** `src/components/transforms/mask_input.py`
+- **Code:** `src/components/transforms/mask_image.py`
 
 ### `normalize` (transform)
 
@@ -265,6 +282,20 @@ placed over that level at scale 1.
 | --- | --- | --- | --- |
 | `mpp` | number > 0 | required | Microns per pixel to read the slide at: the closest slide level is read whole, so choose a coarse one for a whole-slide model. The model must declare that level's exact size. A slide with no level within 1.5x of it is refused. |
 
+### `region_mask` (item transform)
+
+Makes a mask of the regions of interest the run was given.
+
+Bind the optional input of regions to `regions:`; a tile is cut only if it
+shares some area with a drawn region. A run that gives none holds the
+whole slide as one region. A file of zero regions holds nothing.
+
+- **Usable in:** pipeline `steps:`
+- **Example:** `{step: region_mask, from: {slide: <name>}}`
+- **Arguments:** `slide` (main): `slide object (one item)`<br>`regions`: `regions? object (one item)`
+- **Gives:** `mask bool (one item)`
+- **Code:** `src/components/transforms/region_mask.py`
+
 ### `resize` (transform)
 
 Resizes uint8 RGB tiles, as torchvision's `Resize` does to a PIL image.
@@ -289,20 +320,6 @@ the chain's mpp check seeing it.
 | --- | --- | --- | --- |
 | `size` | integer > 0 | required | The shorter edge after resizing, in pixels; the longer edge keeps the aspect ratio, so a square tile becomes `size` x `size`. |
 | `interpolation` | `bilinear` or `bicubic` or `nearest` | `bilinear` | The resampling filter: `bilinear`, `bicubic` or `nearest`. |
-
-### `roi` (item transform)
-
-Makes a mask of the regions of interest the run was given.
-
-Bind the optional input of regions to `regions:`; a tile is cut only if it
-shares some area with a drawn region. A run that gives none is valid
-everywhere. A file of zero regions leaves nothing valid.
-
-- **Usable in:** pipeline `steps:`
-- **Example:** `{step: roi, from: {slide: <name>}}`
-- **Arguments:** `slide` (main): `slide object (one item)`<br>`regions`: `regions? object (one item)`
-- **Gives:** `mask bool (one item)`
-- **Code:** `src/components/transforms/roi.py`
 
 ### `score_map` (transform)
 
@@ -334,26 +351,6 @@ from the map when the pipeline's output is written.
 - **Gives:** `score_pyramid float32[...] (one item)`
 - **Code:** `src/components/transforms/score_pyramid.py`
 
-### `score_threshold` (item transform)
-
-Turns a stitched score map into a mask of where the steps after it work.
-
-Placed right after a `stitch`, its mask, listed under a later `tiles`,
-has it cut the slide again only where the first model found something.
-The mask is valid where the map reaches the threshold and some tile scored
-it. A map with no such cell leaves nothing valid, so that `tiles` cuts
-nothing.
-
-- **Usable in:** pipeline `steps:`
-- **Example:** `{step: score_threshold, from: {scores: <name>}}`
-- **Arguments:** `scores` (main): `scores float32[1,?,?] (one item)`
-- **Gives:** `mask bool (one item)`
-- **Code:** `src/components/transforms/score_threshold.py`
-
-| Option | Type | Default | Description |
-| --- | --- | --- | --- |
-| `threshold` | number ≥ 0, ≤ 1 | `0.5` | The score at or above which a cell stays valid, from 0 to 1. Cells no tile scored are never valid. |
-
 ### `sigmoid` (transform)
 
 Maps each logit to a probability on its own.
@@ -381,6 +378,25 @@ axis, so `(channels,)` and a `(channels, height, width)` score map both work.
 - **Gives:** `float32[...]`
 - **Code:** `src/components/transforms/softmax.py`
 
+### `threshold` (item transform)
+
+Turns a stitched score map into a mask of the cells that score high.
+
+`{step: threshold, from: {scores: probability}, at_least: 0.5, keep_as: positive}`.
+A later `tiles` lists the mask under `masks` to cut the slide again only
+where the first model found something, or a statistic reads it. The mask
+is a picture on the map's own grid. A map with no such cell holds nothing.
+
+- **Usable in:** pipeline `steps:`
+- **Example:** `{step: threshold, from: {scores: <name>}}`
+- **Arguments:** `scores` (main): `scores float32[1,?,?] (one item)`
+- **Gives:** `mask bool (one item)`
+- **Code:** `src/components/transforms/threshold.py`
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `at_least` | number ≥ 0, ≤ 1 | `0.5` | The score at or above which a cell is in the mask, from 0 to 1. Cells no tile scored are never in. |
+
 ### `tissue_otsu` (item transform)
 
 Finds tissue on the slide's coarse level and makes a mask of it.
@@ -393,6 +409,7 @@ brightest class as glass, so on a slide with little tissue and a large
 white fill real glass can come out as tissue: filtering then skips less,
 it never drops tissue. A slide with no level coarse enough, or too
 uniform to threshold, is refused; use a pipeline without this transform.
+The mask is a picture of the whole level, so it can be published.
 
 - **Usable in:** pipeline `steps:`
 - **Example:** `{step: tissue_otsu, from: {slide: <name>}}`
@@ -413,10 +430,10 @@ Grid tiles of a slide level, where the masks let them through.
 
 Every grid position is a key, so skipped tiles still count toward
 progress. A pipeline that wants no background, or only drawn regions,
-lists the masks (`tissue_otsu`, `roi`) in `masks:`. A tile is read when
-every raster of every mask says more than `min_valid_fraction` of it is
-valid, and the regions, if any, share some area with it. The grid covers at least one tile, even over a level
-smaller than a tile.
+lists the masks (`tissue_otsu`, `region_mask`) in `masks:`. A tile is read
+when every picture mask says at least `min_valid_fraction` of it is in
+(any of it, at 0), and every mask of regions shares some area with it.
+The grid covers at least one tile, even over a level smaller than a tile.
 
 - **Usable in:** pipeline `steps:`
 - **Example:** `{step: tiles, from: {slide: <name>}, tile_size: 64, mpp: 0.5}`
@@ -429,7 +446,8 @@ smaller than a tile.
 | `tile_size` | integer > 0 | required | Tile edge in pixels. |
 | `mpp` | number > 0 | required | Microns per pixel to read at (the closest slide level; a slide with no level within 1.5x of it is refused). |
 | `stride_fraction` | number ≥ 0.0625, ≤ 1 | `0.5` | How far apart tiles are, as a share of the tile size: a multiple of 1/16 (0.0625) from 0.0625 up to 1. 1 places tiles side by side; 0.5 overlaps them by half, for a finer result that takes about four times as long. |
-| `min_valid_fraction` | number ≥ 0, < 1 | `0.0` | How much of a tile each mask before `tiles` must say is valid for the tile to be analysed: from 0 up to but not including 1. 0 analyses every tile with any valid pixel; 0.5 needs more than half. Drawn regions only need to share some area with the tile. |
+| `min_valid_fraction` | number ≥ 0, < 1 | `0.0` | How much of a tile each mask before `tiles` must say is valid for the tile to be analysed: from 0 up to but not including 1. 0 analyses every tile with any valid pixel; 0.5 needs at least half. Drawn regions only need to share some area with the tile. |
+| `edge_tiles` | `keep` or `drop` | `keep` | Whether tiles that reach past the slide level's right or bottom edge are `keep` (read, padded with white) or `drop` (left out). A level smaller than one tile still gets that one tile. |
 
 ## Gathers
 
@@ -581,6 +599,26 @@ probabilities, not logits.
 - **Reads:** value type `scores`
 - **EAD output types:** `continuous_pixelmap`
 - **Code:** `src/components/providers/empaia/publishers/continuous_pixelmap.py`
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `type` | string | required | The EAD output type to publish as, one of those the publisher lists. |
+| `tile_size` | integer ≥ 256, ≤ 2048 | `512` | Pixelmap tile edge in pixels. |
+
+### `mask_pixelmap` (publisher)
+
+Publishes a mask grid as a continuous pixelmap on the app's slide.
+
+The pixelmap is 1 where the mask says yes and unscored elsewhere, as the
+tissue mask of the prostate app is posted, built into the same pyramid as
+a score grid. EMPAIA pixelmaps need a whole-pixel square cell, so a mask
+from a file of another size than its slide level is refused at publish.
+
+- **Usable in:** EMPAIA provider settings `outputs:`
+- **Example:** `{outputs: {<output>: {type: continuous_pixelmap}}}`
+- **Reads:** value type `mask`
+- **EAD output types:** `continuous_pixelmap`
+- **Code:** `src/components/providers/empaia/publishers/mask_pixelmap.py`
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |

@@ -64,7 +64,7 @@ PIPELINE = """
       stride_fraction: {default: 0.5}
     steps:
       - {step: tissue_otsu, from: {slide: slide}, keep_as: tissue}
-      - {step: roi, from: {slide: slide, regions: region_of_interest}, keep_as: roi}
+      - {step: region_mask, from: {slide: slide, regions: region_of_interest}, keep_as: roi}
       - foreach: {step: tiles, from: {slide: slide, masks: [tissue, roi]}, tile_size: 64, mpp: 0.5, stride_fraction: {parameter: stride_fraction}}
         do: [{model: m1}]
         combine: {step: stitch}

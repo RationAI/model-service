@@ -2,19 +2,16 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
-from components import Placement, Validity
-from components.transforms._narrowing import SlideNarrowing
+from components import MASK, Items, ItemTransform, PictureMask, Placement, Value
 
 
 if TYPE_CHECKING:
-    from ratiopath.openslide import OpenSlide
-
     from components import Others
 
 
-class TissueOtsu(SlideNarrowing):
+class TissueOtsu(ItemTransform):
     """Finds tissue on the slide's coarse level and makes a mask of it.
 
     Put it before `tiles` to leave empty glass out: a `{step: tissue_otsu, from: {slide: slide},
@@ -25,19 +22,23 @@ class TissueOtsu(SlideNarrowing):
     white fill real glass can come out as tissue: filtering then skips less,
     it never drops tissue. A slide with no level coarse enough, or too
     uniform to threshold, is refused; use a pipeline without this transform.
+    The mask is a picture of the whole level, so it can be published.
     """
 
     name = "tissue_otsu"
+    main: ClassVar[str] = "slide"
+    takes: ClassVar[Value] = Value(type="slide", dtype="object", count="one")
+    gives: ClassVar[Value] = MASK
 
-    def narrowed(self, slide: OpenSlide, others: Others) -> Validity:
-        """Give the tissue as a layer over the level it was found on.
+    def transform(self, items: Items, others: Others) -> Items:
+        """Give the tissue as a picture over the level it was found on.
 
         Args:
-            slide: The open slide.
+            items: The one item whose data is the open slide.
             others: Unused.
 
         Returns:
-            The band of the tissue layer.
+            One item with the slide's key and placement, holding the mask.
 
         Raises:
             InvalidInvocation: The slide has no level coarse enough for
@@ -45,7 +46,7 @@ class TissueOtsu(SlideNarrowing):
         """
         from components.slides.tissue import find_tissue
 
+        (slide,), (placement,) = items.values, items.placements
         tissue = find_tissue(slide)
-        return Validity().narrow_raster(
-            tissue.pixels, Placement.of_level(slide, tissue.level)
-        )
+        mask = PictureMask(tissue.pixels, Placement.of_level(slide, tissue.level))
+        return Items.one(mask, placement, items.keys[0])

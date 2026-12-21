@@ -103,7 +103,7 @@ A wrong name or folder fails at import; the rest of a declaration (option descri
 
 A `Transform` implements `__call__(values)` on a bare array, one value per item stacked on the first axis, and returns one value per item in order. A model's `pre:` and `post:` can name it as well as a pipeline's steps.
 
-An `ItemTransform` implements `transform(items, others)` and gets the items bound to its main argument with their keys and placements, and in `others` what the step bound to its other arguments, by name: an `Items`, `None` for an optional left out, or a list of `Items` for a list argument. It is a pipeline step only. Its `takes` and `gives` must state the same `count`. `read_level` and `score_threshold` are examples.
+An `ItemTransform` implements `transform(items, others)` and gets the items bound to its main argument with their keys and placements, and in `others` what the step bound to its other arguments, by name: an `Items`, `None` for an optional left out, or a list of `Items` for a list argument. It is a pipeline step only. Its `takes` and `gives` must state the same `count`. `read_level` and `threshold` are examples.
 
 ## Splits and Gathers
 
@@ -127,7 +127,7 @@ A component whose declaration depends on what it follows overrides `link(incomin
 A pipeline step binds what a component reads with `from:`, and sets how it works with options.
 
 - **`main`** names the main argument, the one that takes the step above when `from:` leaves it out. It defaults to `value`; `tiles` sets `main = "slide"` and `stitch` sets `main = "scores"`.
-- **`others`** maps each further argument's name to an `Argument(value, many=False)`. `value` is the `Value` it takes; `many=True` takes a list of names that may be empty, as `masks` of `tiles` does. `roi` reads `regions` as `Value(type="regions", …, optional=True)`.
+- **`others`** maps each further argument's name to an `Argument(value, many=False)`. `value` is the `Value` it takes; `many=True` takes a list of names that may be empty, as `masks` of `tiles` does. `region_mask` reads `regions` as `Value(type="regions", …, optional=True)`.
 - **Options** are the `Options` fields and nothing else. An option or argument named `step`, `model`, `from`, `keep_as`, `publish`, `foreach`, `do` or `combine` is refused when the class is defined.
 - **`X?`**: `Value(optional=True)` is a value a run may leave out. A value `X` fits an argument that takes `X` or `X?`; a value `X?` fits only an argument that takes `X?`.
 
@@ -137,20 +137,27 @@ The real implementations are `src/components/splits/tiles.py`, `src/components/g
 
 ## Masks
 
-The one item of a mask carries a `Validity` band: the places where the slide means anything, everywhere by default. `band.narrow_raster(pixels, placement)` and `band.narrow_regions(polygons)` return a smaller band; nothing widens one. `band.passes(placement, min_fraction)` answers whether a tile window is valid enough.
+A mask is a value of its own: one item whose data is a `Mask`, either a `PictureMask` (a boolean raster and the part of a slide level it spans) or a `PolygonMask` (regions in level-0 pixels). Each answers for itself, in `src/components/_kinds/mask.py`, so a component does no index maths:
 
-A step that limits where later steps work is an item transform from the slide that gives a `mask` value: one item that holds no data and carries the band. A `tiles` loop lists the masks it cuts with under `masks`, and cuts a tile only if every one lets it through. Derive from `SlideNarrowing` (`src/components/transforms/_narrowing.py`) and implement one method, as `roi` does:
+- `mask.passes(window, min_fraction)`: whether a tile window is inside the mask enough. A picture needs at least `min_fraction` of the window (any pixel at 0); regions only need to share some area.
+- `mask.covers(grid, rows, columns)`: which cells of a grid the mask holds, by each cell's centre, as a `(rows, columns)` boolean array. A statistic that reads a mask over score cells asks this.
+- `intersect(first, second)`: one mask of what both hold, on the finer picture grid, or the picture's grid for regions, or as regions for two sets of regions.
+
+A step that makes a mask is an item transform from the slide (or a map) that gives a `mask` value, as `region_mask` does:
 
 ```python
-def narrowed(self, slide: OpenSlide, others: Others) -> Validity:
-    band = Validity()
+def transform(self, items: Items, others: Others) -> Items:
+    (slide,), (placement,) = items.values, items.placements
     regions = others["regions"]
     if regions is None:
-        return band
-    return band.narrow_regions(r.geometry for r in regions.values[0])
+        width, height = slide.level_dimensions[0]
+        mask = PolygonMask.rectangle(width, height)
+    else:
+        mask = PolygonMask(tuple(r.geometry for r in regions.values[0]))
+    return Items.one(mask, placement, items.keys[0])
 ```
 
-Masks are values of a temporary shape: a later change makes them values of their own.
+A `tiles` loop lists the masks it cuts with under `masks`, and cuts a tile only if every one lets it through. A picture can be published: the `mask` value type has a data format, `mask_grid`, written from `PictureMask`; `as_picture()` refuses regions.
 
 ## Loaders and Runtimes
 

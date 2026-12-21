@@ -76,8 +76,8 @@ def cascade(tags: str, log: Path) -> str:
         )
         if not last:
             steps.append(
-                f"{{step: score_threshold, from: {{scores: scores_{tag}}}, "
-                f"threshold: 0.0, keep_as: found_{tag}}}"
+                f"{{step: threshold, from: {{scores: scores_{tag}}}, "
+                f"at_least: 0.0, keep_as: found_{tag}}}"
             )
     return ", ".join(steps)
 
@@ -137,7 +137,7 @@ def test_progress_counts_every_key_of_a_stage_whose_tiles_are_all_dropped(
             "stitch",
             keys="keep_as: found_map",
         )
-        + ", {step: score_threshold, from: {scores: found_map}, keep_as: found}, "
+        + ", {step: threshold, from: {scores: found_map}, keep_as: found}, "
         + loop(
             "tile_size: 128, mpp: 0.25, stride_fraction: 1.0",
             "{model: grader}",
@@ -184,7 +184,7 @@ def test_inputs_are_read_under_the_names_the_file_gives_them(
     regions.write(regions_file, (regions.Region("one", box(0, 0, 70, 70)),))
     resolved = resolve(
         tmp_path / "catalog",
-        "{step: roi, from: {slide: wsi, regions: where}, keep_as: area}, "
+        "{step: region_mask, from: {slide: wsi, regions: where}, keep_as: area}, "
         + loop(
             "tile_size: 64, mpp: 0.5",
             "{model: m1}",
@@ -218,7 +218,7 @@ def test_the_published_value_is_written_when_its_stage_ends_and_later_stages_sti
             "stitch",
             keys="publish: first_map, keep_as: scores",
         )
-        + ", {step: score_threshold, from: {scores: scores}, threshold: 0.0, keep_as: found}, "
+        + ", {step: threshold, from: {scores: scores}, at_least: 0.0, keep_as: found}, "
         + loop(
             "tile_size: 64, mpp: 0.5",
             "{model: second}",

@@ -16,7 +16,7 @@ Scores each pixel of a slide's tissue for epithelium into a heatmap.
 | Step | Reads | Gives | Kept as | Published as |
 | --- | --- | --- | --- | --- |
 | `tissue_otsu` | `{slide: slide}` | `mask bool (one item)` | `tissue` |  |
-| `roi` | `{slide: slide, regions: region_of_interest}` | `mask bool (one item)` | `roi` |  |
+| `region_mask` | `{slide: slide, regions: region_of_interest}` | `mask bool (one item)` | `roi` |  |
 | foreach `tiles` | `{slide: slide, masks: [tissue, roi]}` | `image uint8[3,1024,1024] at 0.468 mpp` |  |  |
 | do model `episeg-1` | the step above | `scores float32[1,1024,1024] at 0.468 mpp` |  |  |
 | combine `stitch` | the step above | `scores float32[1,?,?] (one item) at 0.468 mpp` | `scores` |  |
@@ -34,7 +34,7 @@ Scores each tile of a prostate slide into a heatmap.
 | Step | Reads | Gives | Kept as | Published as |
 | --- | --- | --- | --- | --- |
 | `tissue_otsu` | `{slide: slide}` | `mask bool (one item)` | `tissue` |  |
-| `roi` | `{slide: slide, regions: region_of_interest}` | `mask bool (one item)` | `roi` |  |
+| `region_mask` | `{slide: slide, regions: region_of_interest}` | `mask bool (one item)` | `roi` |  |
 | foreach `tiles` | `{slide: slide, masks: [tissue, roi]}` | `image uint8[3,512,512] at 0.468 mpp` |  |  |
 | do model `prostate-classifier-1` | the step above | `scores float32[1,1,1] at 239.616 mpp` |  |  |
 | combine `stitch` | the step above | `scores float32[1,?,?] (one item) at 239.616 mpp` |  | `heatmap` |
@@ -51,8 +51,8 @@ Scores each tile of a prostate slide inside a given tissue mask into a heatmap.
 
 | Step | Reads | Gives | Kept as | Published as |
 | --- | --- | --- | --- | --- |
-| `mask_input` | `{slide: slide, image: tissue_mask}` | `mask bool (one item)` | `tissue` |  |
-| `roi` | `{slide: slide, regions: region_of_interest}` | `mask bool (one item)` | `roi` |  |
+| `mask_image` | `{slide: slide, image: tissue_mask}` | `mask bool (one item)` | `tissue` |  |
+| `region_mask` | `{slide: slide, regions: region_of_interest}` | `mask bool (one item)` | `roi` |  |
 | foreach `tiles` | `{slide: slide, masks: [tissue, roi]}` | `image uint8[3,512,512] at 0.468 mpp` |  |  |
 | do model `prostate-classifier-1` | the step above | `scores float32[1,1,1] at 239.616 mpp` |  |  |
 | combine `stitch` | the step above | `scores float32[1,?,?] (one item) at 239.616 mpp` |  | `heatmap` |
@@ -69,7 +69,7 @@ Embeds each tissue tile of a slide with Prov-GigaPath into an HDF5 table.
 | Step | Reads | Gives | Kept as | Published as |
 | --- | --- | --- | --- | --- |
 | `tissue_otsu` | `{slide: slide}` | `mask bool (one item)` | `tissue` |  |
-| `roi` | `{slide: slide, regions: region_of_interest}` | `mask bool (one item)` | `roi` |  |
+| `region_mask` | `{slide: slide, regions: region_of_interest}` | `mask bool (one item)` | `roi` |  |
 | foreach `tiles` | `{slide: slide, masks: [tissue, roi]}` | `image uint8[3,256,256] at 0.5 mpp` |  |  |
 | do model `prov-gigapath` | the step above | `embedding float32[1,1536]` |  |  |
 | combine `stack` | the step above | `table object (one item)` |  | `embeddings` |
@@ -86,7 +86,7 @@ Embeds each tissue tile of a slide with Virchow2 into an HDF5 table.
 | Step | Reads | Gives | Kept as | Published as |
 | --- | --- | --- | --- | --- |
 | `tissue_otsu` | `{slide: slide}` | `mask bool (one item)` | `tissue` |  |
-| `roi` | `{slide: slide, regions: region_of_interest}` | `mask bool (one item)` | `roi` |  |
+| `region_mask` | `{slide: slide, regions: region_of_interest}` | `mask bool (one item)` | `roi` |  |
 | foreach `tiles` | `{slide: slide, masks: [tissue, roi]}` | `image uint8[3,224,224] at 0.5 mpp` |  |  |
 | do model `virchow2` | the step above | `embedding float32[2,1280]` |  |  |
 | combine `stack` | the step above | `table object (one item)` |  | `embeddings` |
