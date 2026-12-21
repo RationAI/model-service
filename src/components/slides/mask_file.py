@@ -10,23 +10,21 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING
 
-from components import InvalidInvocation
-from components.slides.tile_reader import open_slide
-from components.slides.tissue import MAX_PIXELS, TISSUE_MPP
+from components import InvalidInvocation, Mask, Placement
+from components.slides.tile_reader import MAX_PIXELS, open_slide
+from components.slides.tissue import TISSUE_MPP
 
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    import numpy as np
-    from numpy.typing import NDArray
     from ratiopath.openslide import OpenSlide
 
 MAX_SHAPE_DIFFERENCE = 0.02
 """How far the mask level's width/height ratio may differ from the slide level's."""
 
 
-def read_mask(path: Path, name: str, slide: OpenSlide) -> tuple[int, NDArray[np.bool_]]:
+def read_mask(path: Path, name: str, slide: OpenSlide) -> Mask:
     """Read the level of a mask file that is closest in size to the slide's tissue level.
 
     Args:
@@ -35,8 +33,8 @@ def read_mask(path: Path, name: str, slide: OpenSlide) -> tuple[int, NDArray[np.
         slide: The open slide the mask belongs to.
 
     Returns:
-        The slide level that tissue detection uses, which the mask spans, and
-        the mask's pixels, True where non-zero. Transparent pixels are zero.
+        The mask, True where the file is non-zero (transparent pixels are
+        zero), over the slide level that tissue detection uses.
 
     Raises:
         InvalidInvocation: The file is not a readable image, the level
@@ -67,4 +65,4 @@ def read_mask(path: Path, name: str, slide: OpenSlide) -> tuple[int, NDArray[np.
                 f"(closest is {width}x{height} px); give a mask with a coarser level"
             )
         rgb = mask.read_tile(0, 0, width, height, closest, background=0)
-    return level, rgb.any(axis=-1)
+    return Mask(rgb.any(axis=-1), Placement.of_level(slide, level))

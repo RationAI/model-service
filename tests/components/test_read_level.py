@@ -96,7 +96,7 @@ def test_a_level_too_large_to_hold_in_memory_is_refused(tmp_path: Path) -> None:
     placement = Placement(0, 0, 0, 80_000, 60_000, 1.0, (80_000, 60_000), (0.25, 0.25))
     huge = Items.one(HugeSlide(), placement)
 
-    with pytest.raises(InvalidInvocation, match=r"80000x60000.*coarser `mpp`"):
+    with pytest.raises(InvalidInvocation, match=r"80000x60000.*coarser level"):
         a_read_level(0.25).transform(huge, Others())
 
 

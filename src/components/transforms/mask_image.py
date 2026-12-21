@@ -10,8 +10,6 @@ from components import (
     Argument,
     Items,
     ItemTransform,
-    Mask,
-    Placement,
     Value,
 )
 
@@ -57,6 +55,4 @@ class MaskImage(ItemTransform):
         from components.slides.mask_file import read_mask
 
         (slide,) = items.values
-        level, pixels = read_mask(others.one("image").values[0], "image", slide)
-        mask = Mask(pixels, Placement.of_level(slide, level))
-        return Items.one(mask)
+        return Items.one(read_mask(others.one("image").values[0], "image", slide))

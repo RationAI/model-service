@@ -150,7 +150,8 @@ def test_tissue_otsu_gives_the_mask_find_tissue_makes(
     picture = mask.values[0]
     assert isinstance(picture, Mask)
     np.testing.assert_array_equal(picture.pixels, found.pixels)
-    assert picture.placement.level == found.level == 4
+    assert picture.placement == found.placement
+    assert picture.placement.level == 4
     assert picture.placement.level_size == (95, 71)
     assert not found.pixels.all()
 

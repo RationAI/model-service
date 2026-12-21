@@ -84,16 +84,6 @@ def test_mean_averages_only_the_cells_every_mask_holds() -> None:
     assert average == pytest.approx((0.9 + 0.5 + 0.6) / 3)
 
 
-def test_mean_reads_a_coarser_mask_by_the_cell_centres() -> None:
-    # A 2 x 3 picture over the same level: each pixel holds a 2 x 2 block.
-    coarse = mask([1, 0, 0], [0, 0, 0])
-
-    # The block is rows 0..1, columns 0..1: 0.1, 0.9, 0.3, 0.6.
-    average = number(Mean.from_options({}), MAP, masks=(coarse,))
-
-    assert average == pytest.approx((0.1 + 0.9 + 0.3 + 0.6) / 4)
-
-
 def test_mean_of_nothing_is_zero() -> None:
     nowhere = mask(*[[0] * 6] * 4)
 

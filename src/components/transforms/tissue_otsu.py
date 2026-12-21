@@ -9,8 +9,6 @@ from components import (
     SLIDE,
     Items,
     ItemTransform,
-    Mask,
-    Placement,
     Value,
 )
 
@@ -55,6 +53,4 @@ class TissueOtsu(ItemTransform):
         from components.slides.tissue import find_tissue
 
         (slide,) = items.values
-        tissue = find_tissue(slide)
-        mask = Mask(tissue.pixels, Placement.of_level(slide, tissue.level))
-        return Items.one(mask)
+        return Items.one(find_tissue(slide))

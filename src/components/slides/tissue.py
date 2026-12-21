@@ -1,17 +1,17 @@
-"""Find tissue on a slide's coarse level so tiles of empty glass can be skipped.
+"""Find tissue on a slide level, as a `Mask`, so tiles of empty glass can be skipped.
 
-Detection is ratiopath's `tissue_mask` (grayscale, multi-Otsu, closing and
-opening) on the level ratiopath's `read_tile` reads, with transparent regions
-(e.g. in MIRAX slides) composited onto white. Multi-Otsu treats only the
-brightest class as glass, so on a slide with little tissue and a large white
-fill, real glass can come out as tissue: filtering then skips less, it never
-drops tissue. This is a stopgap until QC publishes tissue masks; the
-`tissue_otsu` item transform runs it.
+`find_tissue` is ratiopath's `tissue_mask` (grayscale, multi-Otsu, closing and
+opening) on the level closest to `TISSUE_MPP`, with transparent regions (e.g.
+in MIRAX slides) composited onto white. Multi-Otsu treats only the brightest
+class as glass, so on a slide with little tissue and a large white fill, real
+glass can come out as tissue: filtering then skips less, it never drops
+tissue. This is a stopgap until QC publishes tissue masks; the `tissue_otsu`
+item transform runs it. `find_saturation_tissue` is the prostate cancer app's
+method, on a level the caller picks; `saturation_tissue` runs it.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -25,7 +25,8 @@ from ratiopath.masks.vips_filters import (
     VipsSaturationFilter,
 )
 
-from components import InvalidInvocation
+from components import InvalidInvocation, Mask, Placement
+from components.slides.tile_reader import read_whole_level
 
 
 if TYPE_CHECKING:
@@ -34,34 +35,19 @@ if TYPE_CHECKING:
 
 
 TISSUE_MPP = 8.0
-# The level is read into memory; a slide without a coarse level would not fit.
-MAX_PIXELS = 64_000_000
 
 
-@dataclass(frozen=True, slots=True)
-class TissueMask:
-    """Tissue pixels of one slide level, which spans the whole slide.
-
-    Attributes:
-        pixels: True where a pixel is tissue.
-        level: The slide level the pixels belong to.
-    """
-
-    pixels: NDArray[np.bool_]
-    level: int
-
-
-def find_tissue(slide: OpenSlide) -> TissueMask:
+def find_tissue(slide: OpenSlide) -> Mask:
     """Find tissue on the level closest to `TISSUE_MPP`.
 
     Args:
         slide: Open slide with an mpp.
 
     Returns:
-        The tissue mask.
+        The tissue mask, over the whole level.
 
     Raises:
-        InvalidInvocation: The closest level exceeds `MAX_PIXELS`, or it has
+        InvalidInvocation: The closest level is too large to read, or it has
             fewer than four grey values to threshold.
     """
     level = slide.closest_level(TISSUE_MPP)
@@ -73,11 +59,11 @@ def find_tissue(slide: OpenSlide) -> TissueMask:
             "the slide is too uniform for tissue detection; "
             "use a pipeline without tissue detection"
         ) from error
-    return TissueMask(mask.numpy() > 0, level)
+    return Mask(mask.numpy() > 0, Placement.of_level(slide, level))
 
 
 def _read_level(slide: OpenSlide, level: int) -> pyvips.Image:
-    """Read a whole level, transparent regions composited onto white.
+    """Read a whole level as an sRGB image.
 
     Args:
         slide: Open slide.
@@ -85,17 +71,8 @@ def _read_level(slide: OpenSlide, level: int) -> pyvips.Image:
 
     Returns:
         The level as an sRGB image.
-
-    Raises:
-        InvalidInvocation: The level exceeds `MAX_PIXELS`.
     """
-    width, height = slide.level_dimensions[level]
-    if width * height > MAX_PIXELS:
-        raise InvalidInvocation(
-            f"level {level} of the slide is {width}x{height} px, too large to "
-            "read for tissue detection; use a pipeline without tissue detection"
-        )
-    rgb = slide.read_tile(0, 0, width, height, level)
+    rgb = read_whole_level(slide, level)
     return pyvips.Image.new_from_array(rgb).copy(interpretation="srgb")
 
 
@@ -147,7 +124,7 @@ class _TwoClassOtsu(VipsMultiOtsu):  # type: ignore[misc]  # ratiopath is untype
 _PIXELS = (1.0, 1.0)
 
 
-def find_saturation_tissue(slide: OpenSlide, level: int) -> TissueMask:
+def find_saturation_tissue(slide: OpenSlide, level: int) -> Mask:
     """Find tissue as the prostate app did: saturation, Otsu, closing, opening.
 
     Args:
@@ -158,11 +135,11 @@ def find_saturation_tissue(slide: OpenSlide, level: int) -> TissueMask:
         The tissue mask of that level.
 
     Raises:
-        InvalidInvocation: The level exceeds `MAX_PIXELS`.
+        InvalidInvocation: The level is too large to read.
     """
     level = min(level, slide.level_count - 1)
     image = _read_level(slide, level)
     mask, _ = VipsCompose(
         [VipsSaturationFilter(), _TwoClassOtsu(), VipsClosing(), VipsOpening()]
     )(image, _PIXELS)
-    return TissueMask(mask.numpy() > 0, level)
+    return Mask(mask.numpy() > 0, Placement.of_level(slide, level))
