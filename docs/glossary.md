@@ -4,7 +4,7 @@
 
 - **binding**: `{parameter: <name>}` as an option's value, which then takes the parameter's value.
 - **catalog**: `catalog/models/<id>.yaml` and `catalog/pipelines/<id>.yaml`. The file name is the ID.
-- **argument**: A value a component reads, bound with `from:`. A top-level step binds its main argument to one name.
+- **argument**: A value a component reads, bound with `from:`. A step without `from:` binds its main (first) argument to the value of the step above; with `from:`, a top-level step binds its main argument to one name.
 - **component**: A class in `src/components/` that a catalog file names with `use:` (models) or `step:` (pipelines). Listed in [Components](reference/components.md).
 - **digest**: SHA-256 of what decides a model's outputs: `loader`, `runtime`, `pre`, `post`, `input`, `output` and `batching.max_size`.
 - **environment**: One deployment target, with Helm values and patches in `deploy/helm/environments/<environment>/`.

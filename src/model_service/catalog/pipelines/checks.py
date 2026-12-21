@@ -2,8 +2,9 @@
 
 The check walks the steps in order with a table of names: the declared inputs,
 then each `keep_as:` as its step is met. A top-level step or `foreach:` binds
-each argument to a name with `from:`, and its main argument to exactly one; the
-value bound must fit the argument (`X` fits `X` and `X?`, `X?` fits only
+each argument to a name with `from:`; without `from:` its main argument takes
+the value of the step above, and the first step needs `from:`. With `from:` the
+main argument is bound to exactly one name. The value bound must fit the argument (`X` fits `X` and `X?`, `X?` fits only
 `X?`). The top level holds one-to-one steps and each loop gives one value as a
 whole, which is checked as a chain: what the split cuts, the `do:` steps, the
 `combine:` step. Each published value must be one item with a data format.
@@ -109,6 +110,7 @@ class _Walk:
             for name, declared in inputs.items()
         }
         self._outputs: dict[str, output.PipelineOutput] = {}
+        self._above: Known | None = None
 
     def run(self, items: Sequence[Step | Loop]) -> tuple[Bound, ...] | None:
         """Walk the steps in order.
@@ -265,6 +267,7 @@ class _Walk:
         ok = self._publish(entry.publish, known, entry.path) and ok
         if not ok:
             return None
+        self._above = known
         return Bound(
             entry,
             bound.main.key,
@@ -340,23 +343,34 @@ class _Walk:
             What the step reads; None after an error.
         """
         source, path = step.source, step.path
-        main, given = source.main, step.sources
-        main_name = None if given is None else given.get(main)
-        if given is None or not isinstance(main_name, str):
-            where = path
-            if given is not None:
-                where = (*path, "from", main) if main in given else (*path, "from")
-            self._ctx.error(
-                where,
-                f"{source.label} needs `from:` binding its main argument `{main}` "
-                "to one name",
-                f"`from: {{{main}: <name>}}`",
-                f"bind `{main}` to an input or a kept value",
-            )
-            return None
-        head = self._known(main_name, (*path, "from", main))
-        if head is None:
-            return None
+        main = source.main
+        given = step.sources or {}
+        if step.sources is None:
+            if self._above is None:
+                self._ctx.error(
+                    path,
+                    f"{source.label} is the first step, so it needs `from:` binding its "
+                    f"main argument `{main}`",
+                    f"`from: {{{main}: <name>}}`",
+                    f"add `from: {{{main}: <input>}}`",
+                )
+                return None
+            head = self._above
+        else:
+            main_name = given.get(main)
+            if not isinstance(main_name, str):
+                self._ctx.error(
+                    (*path, "from", main) if main in given else (*path, "from"),
+                    f"{source.label} needs `from:` binding its main argument `{main}` "
+                    "to one name",
+                    f"`from: {{{main}: <name>}}`",
+                    f"bind `{main}` to an input or a kept value",
+                )
+                return None
+            looked = self._known(main_name, (*path, "from", main))
+            if looked is None:
+                return None
+            head = looked
         link = chain.Link.of(path, source, head.value, None)
         ok = chain.takes(self._ctx, link, head)
         arguments = source.arguments(head.value)

@@ -82,7 +82,7 @@ A step has one of three forms:
 
 Keys beside `step` or `model` that are not `from`, `keep_as` or `publish` are the component's options.
 
-`from` binds the step's arguments to names: `from: {slide: slide, regions: region_of_interest}`. Every top-level step and every `foreach` needs `from`, and it binds the step's **main argument** to exactly one name. An argument that takes a list is written `masks: [tissue, positive]`. A list or an optional argument (`regions` of `tiles`) may be left out; every other argument must be bound. [Components](../reference/components.md) lists each component's arguments and what it gives.
+`from` binds the step's arguments to names: `from: {slide: slide, regions: region_of_interest}`. The first step needs `from`. A later top-level step or `foreach` without `from` takes the value of the step above as its **main argument** (the first one listed; after a loop, the combined value), and no other argument. With `from`, the step gets exactly what is listed, and it binds the main argument to exactly one name. An argument that takes a list is written `masks: [tissue, positive]`. A list or an optional argument (`regions` of `tiles`) may be left out; every other argument must be bound. [Components](../reference/components.md) lists each component's arguments and what it gives.
 
 `keep_as: <name>` makes the step's value readable by later steps under that name. Inputs, parameters and kept values share one namespace, so a name appears once. `publish: <name>` writes the value as an output file. A published name differs from every other published name, input and parameter; it may equal the same step's `keep_as`. A pipeline publishes any number of values, none included.
 

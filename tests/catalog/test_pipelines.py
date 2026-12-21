@@ -10,6 +10,7 @@ import pytest
 from components import MASK, Argument, ItemTransform, Value
 from model_service import catalog
 from model_service.catalog import CatalogInvalid
+from model_service.catalog.pipelines.steps import stage_key
 from model_service.registry import Registry
 from tests.support.catalogs import load_catalog
 from tests.support.pipeline_catalog import REGISTRY, model_file, write
@@ -308,7 +309,7 @@ steps:
             f"{INPUTS}\nsteps: [{{step: tissue_otsu, publish: x}}]",
             ["steps[0]"],
             "`from:`",
-            id="a top-level step without from",
+            id="the first step without from",
         ),
         pytest.param(
             f"{INPUTS}\nsteps: [{{step: tissue_otsu, from: {{slide: []}}}}]",
@@ -360,6 +361,29 @@ def test_a_mistake_is_reported_where_it_is(
 
     assert [(e.file, e.path) for e in found] == [(PATH, path) for path in paths]
     assert all(named in e.what for e in found)
+
+
+def test_a_step_without_from_reads_the_value_above_it(root: Path) -> None:
+    write(
+        root,
+        "pipelines/a1.yaml",
+        f"{INPUTS}\nsteps:\n"
+        "  - {step: tissue_otsu, from: {slide: slide}}\n"
+        "  - {step: mask_scores, publish: tissue_mask}\n",
+    )
+
+    assert pipeline(root).steps[1].main == stage_key(0)
+
+
+def test_a_step_after_a_loop_reads_the_combined_value(root: Path) -> None:
+    write(
+        root,
+        "pipelines/a1.yaml",
+        HEATMAP.replace("    publish: heatmap\n", "")
+        + "  - {step: score_pyramid, publish: pyramid}\n",
+    )
+
+    assert pipeline(root).steps[1].main == stage_key(0)
 
 
 def test_a_pipeline_may_publish_several_values_or_none(root: Path) -> None:

@@ -63,7 +63,9 @@ class StepKeys(Reference):
         None,
         alias="from",
         description="Binds each argument to a name of an input or kept value, or a "
-        "list of names for a list argument. The main argument takes exactly one.",
+        "list of names for a list argument. The main argument takes exactly one. "
+        "Without `from:` the main argument takes the value of the step above; "
+        "the first step needs `from:`.",
     )
     keep_as: Name | None = Field(
         None, description="Names the value so later steps can read it."
