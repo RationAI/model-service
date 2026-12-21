@@ -181,8 +181,9 @@ def pipeline_apps(catalog: Catalog) -> tuple[PipelineApp, ...]:
         One app per exposed pipeline, by pipeline ID.
 
     Raises:
-        jsonschema.ValidationError: If a generated EAD fails the EAD v3 schema,
-            or a viewer configuration the case browser's schema.
+        jsonschema.ValidationError: If a generated EAD fails the EAD v3 schema
+            or names a class value over EMPAIA's limit, or a viewer
+            configuration fails the case browser's schema.
     """
     return tuple(
         pipeline_app(pipeline)
@@ -202,7 +203,8 @@ class CatalogApps:
 
         Raises:
             jsonschema.ValidationError: If a generated EAD fails the EAD v3
-                schema, or a viewer configuration the case browser's schema.
+                schema or names a class value over EMPAIA's limit, or a viewer
+                configuration fails the case browser's schema.
         """
         self._catalog = catalog
         self._seen = catalog()
@@ -241,8 +243,9 @@ def pipeline_app(pipeline: Pipeline) -> PipelineApp:
 
     Raises:
         ValueError: If the pipeline has no `providers.empaia`.
-        jsonschema.ValidationError: If the EAD fails the EAD v3 schema, or
-            the viewer configuration the case browser's schema.
+        jsonschema.ValidationError: If the EAD fails the EAD v3 schema or
+            names a class value over EMPAIA's limit, or the viewer
+            configuration fails the case browser's schema.
     """
     empaia = pipeline.offer(EMPAIA)
     if empaia is None:
@@ -275,7 +278,8 @@ def generate_ead(pipeline: Pipeline) -> dict[str, Any]:
 
     Raises:
         ValueError: If the pipeline has no `providers.empaia`.
-        jsonschema.ValidationError: If the EAD fails the EAD v3 schema.
+        jsonschema.ValidationError: If the EAD fails the EAD v3 schema or
+            names a class value over EMPAIA's limit.
     """
     empaia = pipeline.offer(EMPAIA)
     if empaia is None:
@@ -354,7 +358,7 @@ def _classes(publishers: Iterable[Publisher], namespace: str) -> dict[str, Any]:
         Each class's EAD entry, by key.
 
     Raises:
-        ValueError: If a class value is longer than EMPAIA takes.
+        jsonschema.ValidationError: If a class value is longer than EMPAIA takes.
     """
     classes: dict[str, Any] = {}
     for publisher in publishers:
@@ -362,7 +366,7 @@ def _classes(publishers: Iterable[Publisher], namespace: str) -> dict[str, Any]:
     for key in classes:
         value = f"{namespace}.classes.{key}"
         if len(value) > MAX_CLASS_VALUE:
-            raise ValueError(
+            raise ValidationError(
                 f"class value {value!r} is over EMPAIA's {MAX_CLASS_VALUE} "
                 "characters; shorten the class or the pipeline ID"
             )

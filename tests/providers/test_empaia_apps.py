@@ -193,7 +193,7 @@ def test_named_channels_become_ead_classes_the_pixelmap_maps_to(
 
 
 def test_a_class_value_over_empaias_limit_is_refused(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match="100"):
+    with pytest.raises(jsonschema.ValidationError, match="100"):
         channels_app(tmp_path, pipeline_id="a" * 70)
 
 
