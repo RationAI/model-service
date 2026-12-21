@@ -214,6 +214,12 @@ def test_an_optional_input_fits_only_an_argument_that_takes_none(root: Path) -> 
             id="a loop inside a loop",
         ),
         pytest.param(
+            "inputs: {slide: {type: slide}}\nsteps: []\n",
+            ["steps"],
+            "not a list of steps",
+            id="no steps",
+        ),
+        pytest.param(
             HEATMAP.replace("tile_size: 64", "tile_size: 32"),
             ["steps[0].do[0]"],
             "tile_size: 32",

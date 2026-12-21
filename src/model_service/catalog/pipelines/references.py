@@ -192,8 +192,13 @@ def steps(ctx: ResolveContext, value: object) -> list[Step | Loop] | None:
     Returns:
         The steps and loops in order, or None if any failed.
     """
-    if not isinstance(value, list):
-        ctx.not_a_list(slots.STEPS, ("steps",))
+    if not isinstance(value, list) or not value:
+        ctx.error(
+            ("steps",),
+            "not a list of steps",
+            "`steps: [{step: <component>, from: {…}}, …]`",
+            "write `steps:` as a list of at least one step",
+        )
         return None
     found = [_entry(ctx, item, ("steps", i)) for i, item in enumerate(value)]
     return None if None in found else [s for s in found if s is not None]
