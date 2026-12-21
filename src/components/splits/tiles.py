@@ -63,10 +63,11 @@ ValidFraction = Annotated[
         lt=1,
         allow_inf_nan=False,
         description=(
-            "How much of a tile each of `masks` must say is valid for "
-            "the tile to be analysed: from 0 up to but not including 1. 0 "
-            "analyses every tile with any valid pixel; 0.5 needs at least "
-            "half. Drawn regions only need to share some area with the tile."
+            "The share of the mask cells a tile touches that must be in, for "
+            "each of `masks`, for the tile to be analysed: from 0 up to but "
+            "not including 1. Each touched cell counts whole. 0 analyses every "
+            "tile that touches any cell in; 0.5 needs at least half. Drawn "
+            "regions only need to share some area with the tile."
         ),
     ),
 ]
@@ -79,7 +80,7 @@ class TilesOptions(Options):
         tile_size: Tile edge in pixels.
         mpp: Microns per pixel to read at.
         stride_fraction: How far apart tiles are, as a share of `tile_size`.
-        min_valid_fraction: How much of a tile each mask must pass.
+        min_valid_fraction: The share of the cells a tile touches each mask must hold.
         edge_tiles: Whether tiles that overhang the level are kept.
     """
 

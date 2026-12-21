@@ -5,7 +5,8 @@ summary: Prostate cancer probability map, tissue mask and slide statistics.
 inputs:
   slide: {type: slide}
 steps:
-  - {step: saturation_tissue, from: {slide: slide}, keep_as: tissue, publish: background_mask}
+  - {step: saturation_tissue, from: {slide: slide}, keep_as: tissue}
+  - {step: mask_scores, from: {mask: tissue}, publish: background_mask}
   - foreach:
       step: tiles
       from: {slide: slide, masks: [tissue]}
@@ -26,7 +27,7 @@ steps:
   - {step: fraction, from: {mask: positive}, keep_as: positive_share}
   - {step: fraction, from: {mask: tissue}, keep_as: tissue_share}
   - {step: divide, from: {numerator: positive_share, denominator: tissue_share}, publish: positivity_coverage}
-# The prostate cancer app pathologists use; the control plane registers it.
+# The port of the prostate cancer app (AigoPath), with its five outputs.
 providers:
   empaia:
     name: Prostate cancer

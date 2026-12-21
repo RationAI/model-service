@@ -7,10 +7,9 @@ a mask file a caller gave. It answers the two questions a step asks:
 - `covers`: which cells of a grid it holds.
 
 Drawn regions are not masks: they are polygons in level-0 pixels with no grid
-to count, publish or intersect. `Drawn` answers the one question `tiles` asks
-of them. Steps ask these and do no index maths of their own. Masks are never
-resampled into each other: a window is asked of each mask at the mask's own
-scale, and `Mask.intersect` puts one on another's grid only to give a new mask.
+to count or publish. `Drawn` answers the one question `tiles` asks of them.
+Steps ask these and do no index maths of their own. Masks are never resampled
+into each other: a window is asked of each mask at the mask's own scale.
 """
 
 from __future__ import annotations
@@ -53,24 +52,28 @@ class Mask:
     placement: Placement
 
     def passes(self, window: Placement, min_fraction: float) -> bool:
-        """Whether at least `min_fraction` of the window's pixels are in.
+        """Whether at least `min_fraction` of the cells the window touches are in.
 
-        The window is mapped into the raster and covers every cell it touches:
-        the origin floored, the far edge rounded up, so a window smaller than
-        a cell still reads that cell. A window outside the raster does not
-        pass. A share of 0 asks for any pixel in, since every window has at
-        least that much.
+        The window is mapped into the raster and reads every cell it touches
+        inside the raster, each counted whole: the origin floored, the far
+        edge rounded up, so a window smaller than a cell still reads that
+        cell, and a cell the window only overlaps in part counts as much as
+        one it covers. A window outside the raster does not pass. A share of 0
+        asks for any cell in, since every window has at least that much.
 
         Args:
             window: A tile, on the level it is read from.
             min_fraction: The share the window must reach.
 
         Returns:
-            True when the window's share is high enough.
+            True when the share of cells in is high enough.
         """
         rows, columns = self.pixels.shape
         own = self.placement
-        extent_x, extent_y = self._extent_in(window)
+        # The raster's span in the window's pixels, mapped through the two
+        # levels' real sizes.
+        (own_w, own_h), (level_w, level_h) = own.level_size, window.level_size
+        extent_x, extent_y = own.width * level_w / own_w, own.height * level_h / own_h
         offset_x = own.x * extent_x / own.width
         offset_y = own.y * extent_y / own.height
         # Multiplied before divided, so an edge on a cell boundary is exact.
@@ -89,19 +92,6 @@ class Mask:
             return False
         share = float(seen.mean())
         return share >= min_fraction if min_fraction > 0 else share > 0
-
-    def _extent_in(self, window: Placement) -> tuple[float, float]:
-        """The width and height of the raster's span in the window's pixels.
-
-        Args:
-            window: A placement on the level the answer is wanted in.
-
-        Returns:
-            The span, mapped through the two levels' real sizes.
-        """
-        own = self.placement
-        (own_w, own_h), (level_w, level_h) = own.level_size, window.level_size
-        return own.width * level_w / own_w, own.height * level_h / own_h
 
     def covers(self, grid: Placement, rows: int, columns: int) -> NDArray[np.bool_]:
         """Which cells of a grid the picture says yes at, by each cell's centre.
@@ -130,31 +120,6 @@ class Mask:
             np.ix_(row[inside_rows], column[inside_columns])
         ]
         return covered
-
-    def intersect(self, other: Mask) -> Mask:
-        """The part of this mask that another holds, on this mask's grid.
-
-        Args:
-            other: The mask to meet.
-
-        Returns:
-            A picture of the same grid, yes only where both say yes.
-        """
-        return Mask(
-            self.pixels & other.covers(self.placement, *self.pixels.shape),
-            self.placement,
-        )
-
-    @property
-    def cell_size(self) -> tuple[float, float]:
-        """The pixels of the placement's level one raster cell spans, `(x, y)`."""
-        rows, columns = self.pixels.shape
-        placement = self.placement
-        # Rounded: a span over its cells can miss a whole size by an ulp.
-        return (
-            round(placement.width / columns, 9),
-            round(placement.height / rows, 9),
-        )
 
     def share(self) -> float:
         """The share of the picture's cells that are in.

@@ -163,33 +163,9 @@ def _score_grid(path: Path) -> None:
     )
 
 
-def _mask_grid(path: Path) -> None:
-    """Write a small mask grid, half of it in.
-
-    Args:
-        path: The file to write.
-    """
-    from components.value_types import mask as mask_grid
-
-    cells = 8
-    inside = np.zeros((cells, cells), bool)
-    inside[:, : cells // 2] = True
-    mask_grid.write(
-        path,
-        mask_grid.MaskGrid(
-            values=inside,
-            level=0,
-            level_size=(SLIDE_SIZE, SLIDE_SIZE),
-            cell_size=(SLIDE_SIZE / cells, SLIDE_SIZE / cells),
-            mpp=(0.5, 0.5),
-        ),
-    )
-
-
 SAMPLES: dict[str, Callable[[Path], None]] = {
     "value": _value,
     "score_grid": _score_grid,
-    "mask_grid": _mask_grid,
 }
 """A writer of a small file per data format, for publishers to read."""
 

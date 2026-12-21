@@ -19,8 +19,8 @@ from shapely import box
 from components import InvalidInvocation, Items, Mask, Others, Placement
 from components.slides.tissue import find_tissue
 from components.splits.tiles import Tiles
-from components.transforms.intersect import Intersect
 from components.transforms.mask_image import MaskImage
+from components.transforms.mask_scores import MaskScores
 from components.transforms.threshold import Threshold
 from components.transforms.tissue_otsu import TissueOtsu
 from components.value_types import regions
@@ -279,25 +279,22 @@ def test_a_map_with_nothing_at_the_threshold_holds_nothing() -> None:
     assert not mask.passes(replace(LEVEL_0, width=80, height=60), 0.0)
 
 
-def test_intersect_gives_the_part_every_mask_holds_on_the_main_masks_grid() -> None:
-    left = Mask(block(slice(None), slice(0, 50)), TISSUE_LEVEL)
-    top = Mask(block(slice(0, 40), slice(None)), TISSUE_LEVEL)
-    coarse = Mask(np.ones((7, 9), bool), TISSUE_LEVEL)
-
-    out = Intersect.from_options({}).transform(
-        Items.one(left, LEVEL_0),
-        Others(lists={"also": (Items.one(top, LEVEL_0), Items.one(coarse, LEVEL_0))}),
-    )
-
-    meet = out.values[0]
-    np.testing.assert_array_equal(meet.pixels, block(slice(0, 40), slice(0, 50)))
-    assert meet.placement == TISSUE_LEVEL
-    assert out.keys == ((),)
-
-
-def test_intersect_of_no_other_mask_is_the_mask_itself() -> None:
+def test_mask_scores_gives_the_mask_as_one_channel_of_zeros_and_ones_on_its_grid() -> (
+    None
+):
     mask = Mask(YES, TISSUE_LEVEL)
 
-    out = Intersect.from_options({}).transform(Items.one(mask, LEVEL_0), Others())
+    out = MaskScores.from_options({}).transform(Items.one(mask, LEVEL_0), Others())
 
-    np.testing.assert_array_equal(out.values[0].pixels, YES)
+    (scores,), (placement,) = out.values, out.placements
+    assert scores.dtype == np.float32
+    np.testing.assert_array_equal(scores[0], YES.astype(np.float32))
+    assert scores.shape == (1, 71, 95)
+    assert placement == replace(TISSUE_LEVEL, scale=1.0)
+
+
+def test_mask_scores_refuses_a_mask_whose_cells_are_not_square() -> None:
+    mask = Mask(np.ones((71, 190), bool), TISSUE_LEVEL)
+
+    with pytest.raises(InvalidInvocation, match="square"):
+        MaskScores.from_options({}).transform(Items.one(mask, LEVEL_0), Others())
