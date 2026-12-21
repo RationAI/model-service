@@ -157,6 +157,46 @@ def test_every_exposed_pipeline_yields_a_valid_app_in_every_environment() -> Non
         assert "prostate-heatmap" in [app.pipeline_id for app in apps]
 
 
+def channels_app(tmp_path: Path, pipeline_id: str = "a1") -> PipelineApp:
+    """The app of a pipeline whose two-channel scores are named Tumor and Stroma."""
+    root = tmp_path / "catalog"
+    write(root, "models/m1.yaml", model_file(output="type: scores, shape: [2, 1, 1]"))
+    write(
+        root,
+        f"pipelines/{pipeline_id}.yaml",
+        """
+        steps: [{use: roi}, {use: tiles, tile_size: 64, mpp: 0.5}, {model: m1}, {use: stitch}]
+        output: heatmap
+        providers:
+          empaia:
+            name: Test heatmap
+            name_short: TestHM
+            description: Finds things.
+            modes: {standalone: {}}
+            outputs:
+              heatmap: {type: continuous_pixelmap, channels: [Tumor, Stroma]}
+        """,
+    )
+    return pipeline_app(load_catalog(root, registry=REGISTRY).pipelines[pipeline_id])
+
+
+def test_named_channels_become_ead_classes_the_pixelmap_maps_to(
+    tmp_path: Path,
+) -> None:
+    ead = channels_app(tmp_path).ead
+
+    assert ead["classes"] == {"Tumor": {"name": "Tumor"}, "Stroma": {"name": "Stroma"}}
+    assert ead["io"]["heatmap"]["channel_classes"] == [
+        f"{ead['namespace']}.classes.Tumor",
+        f"{ead['namespace']}.classes.Stroma",
+    ]
+
+
+def test_a_class_value_over_empaias_limit_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="100"):
+        channels_app(tmp_path, pipeline_id="a" * 70)
+
+
 def test_a_preprocessing_only_app_leaves_out_the_region_of_interest(
     tmp_path: Path,
 ) -> None:

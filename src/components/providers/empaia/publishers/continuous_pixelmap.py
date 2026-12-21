@@ -27,8 +27,8 @@ if TYPE_CHECKING:
 
 MIN_PIXELS_PER_SCORE = 4
 
-# An EAD class name: 3 to 30 letters, digits, spaces and `_`.
-type ClassName = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_ ]{3,30}$")]
+# A class's EAD key and name at once: 3 to 30 letters, digits and `_`.
+type ClassKey = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_]{3,30}$")]
 
 
 class ContinuousPixelmapOptions(PublisherOptions):
@@ -37,32 +37,24 @@ class ContinuousPixelmapOptions(PublisherOptions):
     tile_size: int = Field(
         512, ge=256, le=2048, description="Pixelmap tile edge in pixels.", strict=True
     )
-    channels: tuple[ClassName, ...] = Field(
+    channels: tuple[ClassKey, ...] = Field(
         (),
-        description="The class each channel of the scores holds, in channel order, "
-        "e.g. `[Tumor, Stroma, Other]`; the app declares them as EAD classes. "
-        "Unset, the scores must have one channel.",
+        description="The class each channel of the scores holds, in channel "
+        "order, e.g. `[Tumor, Stroma, Other]`; each is the key and the name of an "
+        "EAD class the app declares. Unset, the scores must have one channel.",
     )
 
     @model_validator(mode="after")
-    def _distinct_keys(self) -> Self:
-        """Refuse two channels whose names give the same class key."""
-        keys = [class_key(name) for name in self.channels]
-        if len(set(keys)) != len(keys):
-            raise ValueError(f"channels give repeated class keys: {keys}")
+    def _distinct(self) -> Self:
+        """Refuse a class named for two channels."""
+        if len(set(self.channels)) != len(self.channels):
+            raise ValueError(f"channels repeat a class: {list(self.channels)}")
         return self
 
-
-def class_key(name: str) -> str:
-    """The EAD class key of a channel's class name: lower case, `_` for spaces.
-
-    Args:
-        name: The class name, as `channels` gives it.
-
-    Returns:
-        The key.
-    """
-    return name.strip().lower().replace(" ", "_")
+    @property
+    def channel_count(self) -> int:
+        """The channels the scores must have: one per named class, else one."""
+        return len(self.channels) or 1
 
 
 class ContinuousPixelmap(Publisher):
@@ -72,12 +64,13 @@ class ContinuousPixelmap(Publisher):
     in every slide level from the coarsest one that keeps
     `MIN_PIXELS_PER_SCORE` pixels per score down to the slide's coarsest
     level. Tiles are dense, so an unscored cell inside an uploaded tile reads
-    0, but a tile without a scored cell is not uploaded. A grid of several
-    channels needs `channels`, which names the class of each: the app
-    declares them as EAD classes and the pixelmap maps each channel to its
-    class. Without it the grid must have one channel. The SDK declares the pixelmap's range as [0, 1] and a
-    grid with scores outside it is refused, so the grid must hold
-    probabilities, not logits.
+    0, but a tile without a scored cell is not uploaded; a cell counts as
+    scored only if every channel scored it. A grid of several channels needs
+    `channels`, which names the class of each: the app declares them as EAD
+    classes and the pixelmap maps each channel to its class. Without it the
+    grid must have one channel. The SDK declares the pixelmap's range as
+    [0, 1] and a grid with scores outside it is refused, so the grid must
+    hold probabilities, not logits.
     """
 
     name = "continuous_pixelmap"
@@ -111,7 +104,7 @@ class ContinuousPixelmap(Publisher):
         Returns:
             The EAD class entry of each named channel, by key.
         """
-        return {class_key(name): {"name": name} for name in self.options.channels}
+        return {key: {"name": key} for key in self.options.channels}
 
     def check(self, value: Value) -> Problem | None:
         """Refuse a grid whose channels `channels` does not name one for one.
@@ -123,7 +116,7 @@ class ContinuousPixelmap(Publisher):
             The problem, or None when the channels match.
         """
         channels = value.shape[0] if value.shape else None
-        expected = len(self.options.channels) or 1
+        expected = self.options.channel_count
         if channels == expected:
             return None
         if not self.options.channels:
@@ -147,9 +140,7 @@ class ContinuousPixelmap(Publisher):
         Returns:
             The class values, empty without `channels`.
         """
-        return tuple(
-            item.class_value(class_key(name)) for name in self.options.channels
-        )
+        return tuple(item.class_value(key) for key in self.options.channels)
 
     async def prepare(
         self,
@@ -182,7 +173,7 @@ class ContinuousPixelmap(Publisher):
             raise EmpaiaGatewayError.invalid(
                 "EMPAIA output artifact is not a readable score grid"
             ) from error
-        if grid.values.shape[0] != (len(self.options.channels) or 1):
+        if grid.values.shape[0] != self.options.channel_count:
             raise EmpaiaGatewayError.invalid(
                 "the score grid's channels differ from the ones the app declares"
             )
@@ -213,8 +204,7 @@ class ContinuousPixelmap(Publisher):
         source = _matching_level(levels, *grid.level_size)
         target = _coarsest_level(levels, source, grid.cell_size)
         scores = ScalarImageOutput(
-            # Unnamed, the one channel is published as before: a 2D pixelmap.
-            values=grid.values if self.options.channels else grid.values[0],
+            values=grid.values,
             valid_mask=scored_cells,
             source_level=source.index,
             cell_size=int(grid.cell_size),

@@ -7,7 +7,7 @@ import unittest
 from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from aiohttp import web
@@ -440,27 +440,25 @@ class HttpEmpaiaGatewayTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(region.geometry.bounds, (10.2, 20.8, 110.2, 70.8))
             await gateway.close()
 
-    async def test_the_score_grid_publisher_uploads_through_the_sdk(
-        self,
-    ) -> None:
-        uploaded: list[str] = []
+    async def publish_through_the_sdk(
+        self, values: np.ndarray, options: dict[str, Any]
+    ) -> tuple[list[dict[str, Any]], list[int]]:
+        """Publish a score grid over HTTP; give the posted bodies and tile sizes."""
+        posted: list[dict[str, Any]] = []
+        tile_sizes: list[int] = []
 
         async def handle(request: web.Request) -> web.Response:
             if request.path.endswith("/inputs/slide"):
                 return web.json_response(slide_data())
             if request.method == "POST":
                 body = await request.json()
-                self.assertEqual(
-                    [level["slide_level"] for level in body["levels"]], [4, 5]
-                )
+                posted.append(body)
                 return web.json_response(created(body))
             if request.method == "PUT" and "/pixelmaps/" in request.path:
-                uploaded.append(request.path)
+                tile_sizes.append(len(await request.read()))
                 return web.Response(status=204)
             raise AssertionError((request.method, request.path))
 
-        values = np.full((1, 4, 6), np.nan, dtype=np.float32)
-        values[0, 1, 2] = 0.75
         with TemporaryDirectory() as directory:
             path = Path(directory) / "heatmap.npz"
             write_score_grid(
@@ -474,7 +472,7 @@ class HttpEmpaiaGatewayTests(unittest.IsolatedAsyncioTestCase):
             )
             gateway.set_before_mutation(no_guard)
             commit = await ContinuousPixelmap.from_options(
-                {"type": "continuous_pixelmap"}
+                {"type": "continuous_pixelmap", **options}
             ).prepare(
                 gateway,
                 EmpaiaOutput("heatmap", "slide", "org.empaia.rationai.test.v3.0"),
@@ -483,9 +481,40 @@ class HttpEmpaiaGatewayTests(unittest.IsolatedAsyncioTestCase):
             )
             await commit()
             await gateway.close()
+        return posted, tile_sizes
 
+    async def test_the_score_grid_publisher_uploads_through_the_sdk(
+        self,
+    ) -> None:
+        values = np.full((1, 4, 6), np.nan, dtype=np.float32)
+        values[0, 1, 2] = 0.75
+
+        [body], tile_sizes = await self.publish_through_the_sdk(values, {})
+
+        assert [level["slide_level"] for level in body["levels"]] == [4, 5]
+        assert (body["channel_count"], body["channel_class_mapping"]) == (1, None)
         # One tile on each of levels 4 and 5.
-        self.assertEqual(len(uploaded), 2)
+        assert tile_sizes == [512 * 512 * 4] * 2
+
+    async def test_each_channel_is_uploaded_with_its_class(self) -> None:
+        values = np.full((3, 4, 6), np.nan, dtype=np.float32)
+        values[:, 1, 2] = [0.1, 0.5, 0.9]
+
+        [body], tile_sizes = await self.publish_through_the_sdk(
+            # 256-pixel tiles stay under the test server's 1 MiB request limit.
+            values,
+            {"channels": ["Tumor", "Stroma", "Other"], "tile_size": 256},
+        )
+
+        assert body["channel_count"] == 3
+        assert body["channel_class_mapping"] == [
+            {
+                "number_value": index,
+                "class_value": f"org.empaia.rationai.test.v3.0.classes.{key}",
+            }
+            for index, key in enumerate(["Tumor", "Stroma", "Other"])
+        ]
+        assert tile_sizes == [3 * 256 * 256 * 4] * 2
 
     async def test_configuration_rejects_ambiguous_sections(self) -> None:
         """Verify configuration rejects ambiguous sections."""

@@ -36,6 +36,7 @@ from model_service.providers.empaia.tags import ANY, STAINS, TISSUES
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
 
+    from components import Publisher
     from model_service.catalog import Catalog
     from model_service.catalog.pipelines import Pipeline
 
@@ -293,11 +294,7 @@ def generate_ead(pipeline: Pipeline) -> dict[str, Any]:
         name: publisher.io_fragment(EmpaiaOutput(name, empaia.slide, namespace))
         for name, publisher in empaia.outputs.items()
     }
-    classes = {
-        key: entry
-        for publisher in empaia.outputs.values()
-        for key, entry in publisher.classes().items()
-    }
+    classes = _classes(empaia.outputs.values(), namespace)
     parameters = empaia.parameters
     if parameters:
         schema = pipeline.parameters_schema()["properties"]
@@ -340,6 +337,36 @@ def generate_ead(pipeline: Pipeline) -> dict[str, Any]:
         }
     _EAD_SCHEMA.validate(ead)
     return ead
+
+
+# EMPAIA's longest class value.
+MAX_CLASS_VALUE = 100
+
+
+def _classes(publishers: Iterable[Publisher], namespace: str) -> dict[str, Any]:
+    """Merge the EAD classes the outputs name.
+
+    Args:
+        publishers: The outputs' publishers.
+        namespace: The app's EAD namespace.
+
+    Returns:
+        Each class's EAD entry, by key.
+
+    Raises:
+        ValueError: If a class value is longer than EMPAIA takes.
+    """
+    classes: dict[str, Any] = {}
+    for publisher in publishers:
+        classes |= publisher.classes()
+    for key in classes:
+        value = f"{namespace}.classes.{key}"
+        if len(value) > MAX_CLASS_VALUE:
+            raise ValueError(
+                f"class value {value!r} is over EMPAIA's {MAX_CLASS_VALUE} "
+                "characters; shorten the class or the pipeline ID"
+            )
+    return classes
 
 
 def ead_namespace(pipeline_id: str) -> str:

@@ -122,7 +122,8 @@ class ContinuousPixelmapTests(unittest.IsolatedAsyncioTestCase):
             positions = [[t.x, t.y] for t in tile_set.tiles]
             assert positions == before[f"set{i}_positions"].tolist()
             np.testing.assert_array_equal(
-                np.stack([np.asarray(t.data) for t in tile_set.tiles]),
+                # One channel: each tile is (1, size, size).
+                np.stack([np.asarray(t.data)[0] for t in tile_set.tiles]),
                 before[f"set{i}_data"],
             )
 
@@ -142,7 +143,7 @@ class ContinuousPixelmapTests(unittest.IsolatedAsyncioTestCase):
         assert (name, slide_id, gateway.slides_read) == ("heatmap", SLIDE_ID, ["slide"])
         assert [tile_set.level for tile_set in tile_sets] == [4, 5]
         [tile] = tile_sets[0].tiles
-        data = np.asarray(tile.data)
+        [data] = np.asarray(tile.data)
         assert data[4:8, 8:12].tolist() == [[0.75] * 4] * 4
         assert data[12:16, 20:24].tolist() == [[0.25] * 4] * 4
         # Cells the model never scored are 0 in the tile, not scores.
@@ -166,7 +167,7 @@ class ContinuousPixelmapTests(unittest.IsolatedAsyncioTestCase):
         assert gateway.channel_classes == [
             tuple(
                 f"org.empaia.rationai.test.v3.0.classes.{key}"
-                for key in ("tumor", "stroma", "other")
+                for key in ("Tumor", "Stroma", "Other")
             )
         ]
 
