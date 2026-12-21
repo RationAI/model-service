@@ -6,7 +6,7 @@ You need the model in the catalog first, see [Adding New Models](adding-models.m
 
 ## What a Pipeline Does
 
-A pipeline is one YAML file in `catalog/pipelines/`. It declares the `inputs` a run takes and the `steps` that make values from them. A step reads values by name and gives one value; the value you mark `publish` is written as the output file:
+A pipeline is one YAML file in `catalog/pipelines/`. It declares the `inputs` a run takes and the `steps` that make values from them. A step reads values by name and gives one value; each value you mark `publish` is written as an output file:
 
 ```mermaid
 flowchart LR
@@ -83,9 +83,9 @@ Keys beside `step` or `model` that are not `from`, `keep_as` or `publish` are th
 
 `from` binds the step's arguments to names: `from: {slide: slide, regions: region_of_interest}`. A step has a **main argument**, and when `from` leaves it out, it takes the value of the step above. The first step has no step above and needs `from`. An argument that takes a list is written `masks: [tissue, roi]` and may be left out, which gives an empty list; every other argument must be bound. [Components](../reference/components.md) lists each component's arguments and what it gives.
 
-`keep_as: <name>` makes the step's value readable by later steps under that name. Inputs, parameters and kept values share one namespace, so a name appears once. `publish: <name>` writes the value as an output file. A published name differs from every other published name, input and parameter; it may equal the same step's `keep_as`. A pipeline publishes one value for now.
+`keep_as: <name>` makes the step's value readable by later steps under that name. Inputs, parameters and kept values share one namespace, so a name appears once. `publish: <name>` writes the value as an output file. A published name differs from every other published name, input and parameter; it may equal the same step's `keep_as`. A pipeline publishes any number of values, none included.
 
-A run runs the top-level steps in order and holds the inputs and every value a step gives until the last step that reads it is done, then releases it: a score map kept for a later step stays on disk only until that step has read it. The published value is written as its step ends.
+A run runs the top-level steps in order and holds the inputs and every value a step gives until the last step that reads it is done, then releases it: a score map kept for a later step stays on disk only until that step has read it. Each published value is written as its step ends.
 
 The loader follows each value from its input through every step and reports the first step that takes something other than it is given: value type, dtype, shape, resolution, and one item or many. In practice that means the `tile_size` and `mpp` of `tiles` must equal the height and width in the model's `input.shape` and its `input.mpp`. Cut tiles at the encoder's input size rather than adding a [`resize`](../reference/components.md#resize-transform) step: `resize` changes the magnification, and the `mpp` check does not see it.
 
@@ -130,11 +130,12 @@ A caller sends values by name in a run request's `parameters`, see [HTTP API](ht
 
 ### Published value
 
-The value you `publish` must be one item whose value type has a data format: a loop with a gather, or a step after it that keeps one item. The name is snake_case, such as `heatmap`, under which callers find the file in a run's result.
+Each value you `publish` must be one item whose value type has a data format: a loop with a gather, or a step after it that keeps one item. The name is snake_case, such as `heatmap`. A run writes the value to `<name>.<extension>`, for example `heatmap.npz`, and all the files of a run go into one directory, the request's `output_dir`. Callers find each file in the run's result under the name, and `GET /v1/pipelines` lists the file name of each published value. The extension is the data format's. The files appear together at the end of the run or not at all.
 
 - `stitch` gives `scores`, written as a `score_grid` `.npz` file.
 - `stitch` and then `score_pyramid` give `score_pyramid`, written as a pyramidal 8-bit BigTIFF `.tif` that opens lazily in any TIFF viewer, such as QuPath or xOpat. `episeg-heatmap` ends this way, because its map has a score per pixel of the slide level.
 - `stack` gives `table`, written as an `embedding_table` `.h5` file.
+- `max`, `mean`, `fraction` and `divide` give `number`, written as a `value` `.json` file.
 
 [Data Formats](../reference/formats.md) describes each file and how to read it. The catalog's pipelines, their inputs and their steps are listed in [Pipelines](../reference/pipelines.md).
 
@@ -194,12 +195,12 @@ providers:
 | `description` | yes | What the app finds, 3 to 900 characters. |
 | `modes` | yes | `standalone`, `preprocessing` or both. A key with no value turns the mode on. |
 | `inputs` | no | The EAD type of each pipeline input. |
-| `outputs` | yes | The EAD type the pipeline's output is published as. |
+| `outputs` | yes | The EAD type each published value is sent as. The app publishes them in the order listed. |
 | `viewer` | no | Display settings of the case browser, per input and output. |
 
 - **Modes.** In `standalone` mode a user starts the app on a slide; `standalone: {parameters: [stride_fraction]}` lists the parameters the user may set. In `preprocessing` mode EMPAIA runs the app on new slides whose tags match one of the `triggers`, with the slide alone, so a pipeline that requires another input can only be standalone. An input with `required: false` such as `region_of_interest` is fine: preprocessing runs without it, over the whole slide. A trigger's `tissue` and `stain` are EMPAIA tag IDs from `src/model_service/providers/empaia/tags.csv`, or `ANY`.
 - **Inputs.** Each input's `type` picks a [converter](../reference/components.md#converters). Without an entry, an input of type `slide` is a `wsi` and one of type `regions` is a `rectangle`.
-- **Outputs.** The key is the published name and `type` picks a [publisher](../reference/components.md#publishers). `continuous_pixelmap` publishes a one-channel `score_grid`. No publisher takes an `embedding_table` yet, so an embeddings pipeline can't be an app.
+- **Outputs.** Each key is the name of a published value and `type` picks a [publisher](../reference/components.md#publishers). A published name must not equal an input or a parameter, because the app description keeps them all in one dictionary. `continuous_pixelmap` publishes a one-channel `score_grid`. No publisher takes an `embedding_table` yet, so an embeddings pipeline can't be an app.
 - **Viewer.** An output takes `render` (`shader`, `background`, `metric` or `none`), `visible` and `shader`. Which keys fit which EAD type is the case browser's schema, `src/model_service/providers/empaia/ead/aigopath-viewer.schema.json`, checked when the control plane builds the app.
 
 [EMPAIA Integration](../architecture/empaia.md) explains registration and how a job flows.

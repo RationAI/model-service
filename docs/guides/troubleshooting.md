@@ -318,7 +318,7 @@ Then upload `merged-unified-model.onnx` to MLflow. Your server needs enough RAM 
 - `run_deadline_exceeded`, `execution_deadline_exceeded`: The run or the execution ran out of time, most often waiting for a model that never became ready.
 - `run_outcome_unknown` (retried): The connection to the runner broke after the run was sent, typically when a worker pod is replaced, or the runner's answer could not be read.
 - `processing_attempts_exhausted`, `provider_finish_attempts_exhausted`: Attempts or deliveries were abandoned too often because their control-plane pod died or lost its lease.
-- `output_unavailable`: The control plane could not move the output to `output_path`.
+- `output_unavailable`: The control plane could not move the output directory to `output_dir`, for example because it got files meanwhile.
 
 ### Fix
 

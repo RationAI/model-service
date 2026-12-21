@@ -53,6 +53,7 @@ One entry of the reply, shortened:
   },
   "outputs": {
     "heatmap": {
+      "file_name": "heatmap.npz",
       "format": "score_grid",
       "media_type": "application/vnd.rationai.score-grid+npz; version=1"
     }
@@ -68,7 +69,7 @@ One entry of the reply, shortened:
 }
 ```
 
-`inputs` are the files a run names, with their type and whether the run must give them, `outputs` the file it writes, `parameters` what a run may change, `models` the models it calls, and `providers` the file's `providers` block.
+`inputs` are the files a run names, with their type and whether the run must give them, `outputs` each value it publishes with the name of the file it is written to (a pipeline may publish several, or none), `parameters` what a run may change, `models` the models it calls, and `providers` the file's `providers` block.
 
 `GET /v1/models` lists the models. Each has its `id`, its `declaration` (the model file after the environment's patch), its `digest` and the deployed `pipelines` that call it. `GET /v1/models/{model_id}` returns one; an ID that is not deployed is `404` `unknown_model`.
 
@@ -85,7 +86,7 @@ curl -X POST "$API/v1/pipelines/prostate-heatmap/schedule" \
   -d '{
         "inputs": {"slide": {"kind": "shared_path", "path": "slides/a.mrxs"}},
         "input_access": {"kind": "shared_storage", "state": {"root": "/mnt/data"}},
-        "output_path": "out/a-heatmap.npz"
+        "output_dir": "out/a"
       }'
 ```
 
@@ -94,14 +95,14 @@ curl -X POST "$API/v1/pipelines/prostate-heatmap/schedule" \
 | `inputs` | yes | One entry per input the pipeline reads: `{"kind": "shared_path", "path": <relative path>}`. Every required input, and no other name. |
 | `input_access` | yes | Always `{"kind": "shared_storage", "state": {"root": <directory>}}`. |
 | `parameters` | no | Parameters that differ from the defaults, see [Step 5](#step-5-change-a-parameter). |
-| `output_path` | no | Where the output file goes, relative to the root. It must end in the output format's suffix (`.npz` for a `score_grid`, `.tif` for a `score_pyramid`, `.h5` for an `embedding_table`), or the request is refused with `422`. Left out, it is `<output name>-<execution id>.<suffix>` at the root, for example `heatmap-3f2a....npz`; a synchronous run has no execution id, so a random one stands in. |
+| `output_dir` | no | The directory, relative to the root, that gets the run's files: one per published value, named `<published name>.<suffix>` (`heatmap.npz` for a `score_grid`, `.tif` for a `score_pyramid`, `.h5` for an `embedding_table`, `.json` for a number). It must not exist or be empty, or the request is refused with `422`. Left out, it is `<pipeline id>-<execution id>` at the root, for example `prostate-heatmap-3f2a...`; a synchronous run has no execution id, so a random one stands in. A pipeline that publishes nothing creates no directory. |
 | `requested_timeout_seconds` | no | A positive integer. The deadline is admission time plus this, six hours by default. A longer value is cut to 24 hours. |
 
 Any other key is refused. Rules for the paths:
 
 - `root` must be an existing directory within an allowed root (chart value `sharedStorageRoots`).
-- `path` and `output_path` are relative to `root`. An absolute path, a backslash, an empty, `.` or `..` segment, or a symlink out of the root is refused.
-- An input must be an existing regular file. `output_path` must not be one of the inputs or an existing directory. Missing folders are created and an existing file is replaced.
+- `path` and `output_dir` are relative to `root`. An absolute path, a backslash, an empty, `.` or `..` segment, or a symlink out of the root is refused.
+- An input must be an existing regular file. `output_dir` must not exist or be an empty directory; missing folders above it are created. The files appear together: the run writes them into a hidden directory next to it, which is renamed to `output_dir` when the run ends.
 
 `root` is a directory on the shared storage as the deployment mounts it (`/mnt/data` here), not a path on your machine. Ask whoever runs the deployment which root you may use and how to put slides there.
 
@@ -140,7 +141,7 @@ The execution keeps the pipeline as resolved at admission, so a later catalog ch
 curl "$API/v1/executions/d91a79b3-4c14-49e7-8131-d31304e96543"
 ```
 
-`status` moves from `queued` to `running` and ends as `succeeded`, `failed` or `cancelled`. It can return to `queued` before a retry and while it waits for a model replica. Once it has succeeded, `result` names the file:
+`status` moves from `queued` to `running` and ends as `succeeded`, `failed` or `cancelled`. It can return to `queued` before a retry and while it waits for a model replica. Once it has succeeded, `result` names the file of each published value, by its published name:
 
 ```json
 {
@@ -148,7 +149,7 @@ curl "$API/v1/executions/d91a79b3-4c14-49e7-8131-d31304e96543"
   "result": {
     "outputs": {
       "heatmap": {
-        "path": "/mnt/data/out/a-heatmap.npz",
+        "path": "/mnt/data/out/a/heatmap.npz",
         "media_type": "application/vnd.rationai.score-grid+npz; version=1"
       }
     },
@@ -170,7 +171,7 @@ curl "$API/v1/executions/d91a79b3-4c14-49e7-8131-d31304e96543"
 
 `POST /v1/executions/lookup` with `{"ids": [...]}` returns up to 1000 executions in the order asked, leaving out unknown IDs. An unknown ID on `GET` is `404` `unknown_execution`.
 
-To run several slides, schedule one execution per slide, each with its own `output_path`, and follow them with one lookup:
+To run several slides, schedule one execution per slide, each with its own `output_dir`, and follow them with one lookup:
 
 ```python
 import time, uuid
@@ -182,7 +183,7 @@ for name in ["a", "b", "c"]:
     body = {
         "inputs": {"slide": {"kind": "shared_path", "path": f"slides/{name}.mrxs"}},
         "input_access": {"kind": "shared_storage", "state": {"root": "/mnt/data"}},
-        "output_path": f"out/{name}-heatmap.npz",
+        "output_dir": f"out/{name}",
     }
     reply = requests.post(
         f"{API}/v1/pipelines/prostate-heatmap/schedule",
@@ -205,7 +206,7 @@ To stop a run:
 curl -X POST "$API/v1/executions/d91a79b3-4c14-49e7-8131-d31304e96543/cancel"
 ```
 
-It returns the execution as `cancelled`; one that already ended is returned unchanged. If the run was already delivering its output, the file can still appear at `output_path`.
+It returns the execution as `cancelled`; one that already ended is returned unchanged. If the run was already delivering its output, the directory can still appear at `output_dir`.
 
 The execution routes answer `503` `scheduling_unavailable` when the database does not answer.
 
@@ -213,12 +214,12 @@ The execution routes answer `503` `scheduling_unavailable` when the database doe
 
 ## Step 4: Read the Output
 
-The file appears at `output_path` once the run has succeeded. The path in `result` is on the same shared storage, so read the file from wherever you mount that storage. `prostate-heatmap` writes a `score_grid`, a NumPy `.npz` archive:
+The files appear in `output_dir` once the run has succeeded. The paths in `result` are on the same shared storage, so read them from wherever you mount that storage. `prostate-heatmap` writes a `score_grid`, a NumPy `.npz` archive:
 
 ```python
 import numpy as np
 
-grid = np.load("/mnt/data/out/a-heatmap.npz")
+grid = np.load("/mnt/data/out/a/heatmap.npz")
 scores = grid["values"]  # float32, (channels, rows, columns), 0..1
 scored = ~np.isnan(scores[0])  # bool, (rows, columns): False where no tile was analysed
 print(scores.shape, float(scores[0][scored].mean()))
@@ -240,7 +241,7 @@ curl -X POST "$API/v1/pipelines/prostate-heatmap/schedule" \
         "inputs": {"slide": {"kind": "shared_path", "path": "slides/a.mrxs"}},
         "input_access": {"kind": "shared_storage", "state": {"root": "/mnt/data"}},
         "parameters": {"stride_fraction": 1.0},
-        "output_path": "out/a-heatmap-coarse.npz"
+        "output_dir": "out/a-coarse"
       }'
 ```
 
@@ -258,7 +259,7 @@ curl -X POST "$API/v1/pipelines/prostate-heatmap/run" \
   -d '{
         "inputs": {"slide": {"kind": "shared_path", "path": "slides/a.mrxs"}},
         "input_access": {"kind": "shared_storage", "state": {"root": "/mnt/data"}},
-        "output_path": "out/a-heatmap.npz",
+        "output_dir": "out/a",
         "deadline_at": "'"$(date -u -d '+30 minutes' +%Y-%m-%dT%H:%M:%SZ)"'"
       }'
 ```

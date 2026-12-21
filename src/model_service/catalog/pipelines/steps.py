@@ -31,8 +31,8 @@ type Sources = Mapping[str, str | list[str]]
 """A step's `from:`: each argument's name, or list of names."""
 
 type Reads = Mapping[str, str | tuple[str, ...]]
-"""What a checked step reads: each argument, the main one first, to the key of
-the value it takes in the run's value store, or the keys of a list argument."""
+"""What a checked step reads besides its main argument: each argument to the key
+of the value it takes in the run's value store, or the keys of a list argument."""
 
 
 def stage_key(index: int) -> str:
@@ -169,7 +169,9 @@ class Step:
         keep_as: The name later steps read its value under.
         publish: The name it is published under as a run output.
         gives: The value it gives, filled in by the check.
-        reads: What it reads, filled in by the check.
+        main_key: The key of the value its main argument takes, filled in by
+            the check.
+        reads: The keys of the other arguments' values, filled in by the check.
     """
 
     path: YamlPath
@@ -178,6 +180,7 @@ class Step:
     keep_as: str | None = None
     publish: str | None = None
     gives: Value | None = None
+    main_key: str = ""
     reads: Reads = field(default_factory=dict)
 
     @property

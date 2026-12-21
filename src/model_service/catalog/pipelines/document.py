@@ -125,20 +125,12 @@ def build_pipeline(
     checked = checks.check(ctx, steps, declared_inputs, declared)
     if ctx.errors or checked is None:
         return None
-    if len(checked.outputs) != 1:
-        ctx.error(
-            ("steps",),
-            f"the pipeline publishes {len(checked.outputs)} values",
-            "One `publish:`; several published values are delivered later",
-            "keep one `publish:`",
-        )
-        return None
     pipeline = Pipeline(
         id=ctx.document_id,
         summary=fields.summary,
         parameters=declared,
         steps=checked.items,
-        output=checked.outputs[0],
+        outputs=checked.outputs,
         inputs=declared_inputs,
         declaration=document,
         reload=lambda again: resolve_pipeline(document, ctx.fresh(), again),

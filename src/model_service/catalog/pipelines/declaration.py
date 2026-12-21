@@ -33,7 +33,8 @@ class Pipeline:
         parameters: What callers may change, by name.
         steps: The steps and loops as the file declares them, each with the
             value it gives.
-        output: The published value: its name and the value, one item.
+        outputs: The published values, in file order: each its name and the
+            value, one item.
         inputs: The declared inputs, by name.
         declaration: The file after the environment's patch.
         reload: Loads the file again with the parameter values it is given,
@@ -46,7 +47,7 @@ class Pipeline:
     summary: str
     parameters: Mapping[str, Parameter]
     steps: tuple[Step | Loop, ...]
-    output: PipelineOutput
+    outputs: tuple[PipelineOutput, ...]
     inputs: Mapping[str, PipelineInput]
     declaration: dict[str, Any] = field(compare=False, repr=False)
     reload: Callable[[Mapping[str, Any]], Pipeline] = field(compare=False, repr=False)

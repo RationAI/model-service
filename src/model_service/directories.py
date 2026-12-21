@@ -13,6 +13,8 @@ import logging
 import shutil
 from typing import TYPE_CHECKING
 
+from components import InvalidInvocation
+
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -49,6 +51,26 @@ def make_shared_directory(path: Path) -> None:
                 raise
             continue
         directory.chmod(0o777)
+
+
+def check_free_directory(path: Path) -> None:
+    """Refuse a path a run cannot make its output directory.
+
+    The output directory is moved into place by one rename, which needs the
+    destination to be missing or an empty directory.
+
+    Args:
+        path: The destination directory.
+
+    Raises:
+        InvalidInvocation: If the path is a file, or a directory with entries in it.
+    """
+    if not path.exists():
+        return
+    if not path.is_dir():
+        raise InvalidInvocation(f"output directory {path} is a file")
+    if any(path.iterdir()):
+        raise InvalidInvocation(f"output directory {path} is not empty")
 
 
 def remove_directory(path: Path) -> None:

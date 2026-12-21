@@ -8,10 +8,10 @@ top level holds one-to-one steps and each loop gives one value as a whole,
 which is checked as a chain: what the split cuts, the `do:` steps, the
 `combine:` step. Each published value must be one item with a data format.
 
-Each checked step records what it reads (`Step.reads`): every argument bound
-to the key of its value in the run's store, which is the input's name or the
-position of the step that gives it. The engine reads those keys; it asks no
-names.
+Each checked step records what it reads: the key of its main argument's value
+(`Step.main_key`) and of every other argument's (`Step.reads`), in the run's
+store. A key is the input's name or the position of the step that gives it. The
+engine reads those keys; it asks no names.
 """
 
 from __future__ import annotations
@@ -134,13 +134,6 @@ class _Walk:
                 return None
             checked, above = got
             done.append(checked)
-        if not self._outputs:
-            self._ctx.error(
-                ("steps",),
-                "the pipeline publishes nothing",
-                "At least one step with `publish: <name>`",
-                "add `publish: <name>` to the step whose value is the result",
-            )
         if self._ctx.errors:
             return None
         return Checked(tuple(done), tuple(self._outputs))
@@ -161,7 +154,7 @@ class _Walk:
         got = self._bind(step, above)
         if got is None:
             return None
-        link, reads = got
+        link, main_key, reads = got
         giving = link.outgoing
         if giving.count != "one":
             self._ctx.error(
@@ -174,7 +167,9 @@ class _Walk:
             )
             return None
         known = Known(giving, link.named, token)
-        return self._name(replace(step, gives=giving, reads=reads), known)
+        return self._name(
+            replace(step, gives=giving, main_key=main_key, reads=reads), known
+        )
 
     def _loop(
         self, loop: Loop, above: Known | None, token: str
@@ -192,7 +187,7 @@ class _Walk:
         got = self._bind(loop.split, above)
         if got is None:
             return None
-        split, reads = got
+        split, main_key, reads = got
         cut = split.outgoing
         if cut.count != "many":
             self._ctx.error(
@@ -228,7 +223,7 @@ class _Walk:
         known = Known(giving, f"the loop at {gather.named}", token)
         checked = replace(
             loop,
-            split=replace(loop.split, gives=cut, reads=reads),
+            split=replace(loop.split, gives=cut, main_key=main_key, reads=reads),
             do=tuple(
                 replace(s, gives=link.outgoing)
                 for s, link in zip(loop.do, walk.links, strict=True)
@@ -310,7 +305,7 @@ class _Walk:
         self._outputs.append(found)
         return True
 
-    def _bind(self, step: Step, above: Known | None) -> tuple[Link, Reads] | None:
+    def _bind(self, step: Step, above: Known | None) -> tuple[Link, str, Reads] | None:
         """Bind a step's arguments and check what is bound fits.
 
         Args:
@@ -318,8 +313,8 @@ class _Walk:
             above: The value of the step above, if any.
 
         Returns:
-            The step's link after its main value, and what it reads; None
-            after an error.
+            The step's link after its main value, the key of the main value,
+            and what it reads besides; None after an error.
         """
         source, path = step.source, step.path
         main = source.main
@@ -352,8 +347,9 @@ class _Walk:
                 else bound[name][0].token
             )
             for name, wanted in arguments.items()
+            if name != main
         }
-        return link, reads
+        return link, bound[main][0].token, reads
 
     def _lookups(self, step: Step) -> dict[str, list[Known]] | None:
         """Read the names a `from:` binds.

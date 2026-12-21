@@ -44,16 +44,15 @@ class SynchronousPipelineService:
 
         Args:
             pipeline_id: The pipeline to run.
-            invocation: Inputs, parameters, output path and deadline.
+            invocation: Inputs, parameters, output directory and deadline.
 
         Returns:
-            Each output's file and media type.
+            Each published value's file and media type.
 
         Raises:
             UnknownPipelineError: If no deployed pipeline has this ID.
             InvalidInvocation: For an invalid parameter, unknown or missing
-                inputs, an `output_path` without the output format's suffix,
-                or a deadline that has passed.
+                inputs, or a deadline that has passed.
             ConfirmedRejectionError: If the runner refused for lack of capacity.
             RunFailure: If the run failed, e.g. `model_contract_mismatch`.
             UnknownOutcomeError: If it is unknown whether the run happened.

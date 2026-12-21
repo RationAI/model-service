@@ -182,7 +182,7 @@ Each tile is one `infer()` call and follows the model-call path above, from [ste
 **Component**: Pipeline runner, then the control plane's provider.
 
 1.  **Write**: The runner writes the final item atomically. A failed run leaves the destination as it was.
-2.  **Deliver** (scheduled run only): The result is stored, then the provider delivers it: shared storage moves the file to `output_path`; EMPAIA publishes it to the App Service. A failed delivery is retried without running the pipeline again.
+2.  **Deliver** (scheduled run only): The result is stored, then the provider delivers it: shared storage renames the attempt's output directory to `output_dir`; EMPAIA publishes the values `providers.empaia.outputs` lists, in that order, to the App Service. A failed delivery is retried without running the pipeline again.
 
 Delivery is at least once: the pipeline may run again from the first tile, but the execution ends with one result at one path.
 

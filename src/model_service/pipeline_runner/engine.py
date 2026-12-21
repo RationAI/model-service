@@ -15,9 +15,10 @@ folder holds only the gather results still needed, and on any failure or
 cancellation. A gather's result may be a temporary file, so at most two exist
 at once: the one being read and the one being made.
 
-The published value is written in its format into a staging directory as its
-stage ends and committed to its destination at the end of the run, or not at
-all.
+Each published value is written in its format, as `<name>.<extension>`, into a
+staging directory as its stage ends. The directory is committed to its
+destination at the end of the run by one rename, or not at all; a run that
+publishes nothing creates no destination.
 """
 
 from __future__ import annotations
@@ -34,6 +35,7 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from model_service.pipeline_runner.plan import Fan
 from model_service.pipeline_runner.staging import Staging, check_destination
 from model_service.pipeline_runner.store import Store
 from model_service.pipeline_runner.threads import in_thread
@@ -45,7 +47,7 @@ if TYPE_CHECKING:
     from concurrent.futures import Executor, Future
 
     from components import Cut, Items, Key, Others
-    from model_service.pipeline_runner.plan import Fan, Mapper, Plan, Stage
+    from model_service.pipeline_runner.plan import Mapper, Plan, Stage
 
 
 logger = logging.getLogger(__name__)
@@ -104,12 +106,12 @@ class _Run:
 async def run_plan(
     plan: Plan,
     inputs: Mapping[str, Path],
-    output: Path,
+    output_dir: Path,
     *,
     concurrency: Concurrency = Concurrency(),
     report_progress: Callable[[float], None] = ignore_progress,
-) -> Path:
-    """Run a plan and write its output, or nothing.
+) -> dict[str, Path]:
+    """Run a plan and write its published values into a directory, or nothing.
 
     Cancelling the calling task stops the run; like any failure, it leaves no
     output, no staging file and no temporary map behind, and the destination
@@ -119,7 +121,8 @@ async def run_plan(
         plan: The plan, built for this run.
         inputs: Input name to local path; one the pipeline declares optional
             may be left out.
-        output: The path to write the final value to.
+        output_dir: The directory to write the published values to; it must
+            not exist or be empty.
         concurrency: Read threads and keys in flight.
         report_progress: Takes the share of the run done, 0 to 1: the loops
             completed plus the current loop's share of its keys (skipped
@@ -128,21 +131,22 @@ async def run_plan(
             be cheap.
 
     Returns:
-        The written path.
+        The path of each published value by its name; empty if the plan
+        publishes nothing.
 
     Raises:
-        InvalidInvocation: For an output path that replaces an input or
-            cannot be written, or from a component that finds the inputs
-            unusable.
+        InvalidInvocation: For an output directory that is a file, has
+            entries or cannot be made, or from a component that finds the
+            inputs unusable.
         RunFailure: From a model or a component that fails.
     """
-    check_destination(output, inputs.values())
+    check_destination(output_dir)
     started = time.monotonic()
     timings = Timings()
-    artifact: Path | None = None
+    files: dict[str, str] = {}
     loops_done = 0
     with ExitStack() as stack:
-        staging = stack.enter_context(Staging(output))
+        staging = stack.enter_context(Staging(output_dir))
         store = stack.enter_context(Store())
         try:
             for name, declared in plan.inputs.items():
@@ -155,31 +159,29 @@ async def run_plan(
                     share = partial(
                         _loop_share, report_progress, loops_done, plan.loops
                     )
-                    items = await _run_stage(
+                    items, release = await _run_stage(
                         run,
                         stage,
                         store.read(stage.main),
                         store.bind(stage.others),
                         share,
                     )
-                    release = stage.fan.gather.release if stage.fan else None
                     store.put(stage.key, items, release)
-                    loops_done += stage.fan is not None
-                    if stage.publish:
-                        artifact = staging.path(plan.output.format.extension)
+                    loops_done += stage.work.loops
+                    if (output := stage.output) is not None:
                         await in_thread(
                             None,
                             timings.time,
-                            "output",
-                            plan.output.write,
-                            artifact,
+                            f"output {output.name}",
+                            output.write,
+                            staging.path(output.file_name),
                             items,
                         )
+                        files[output.name] = output.file_name
                     store.drop(*stage.done)
             if plan.loops == 0:
                 report_progress(1.0)
-            assert artifact is not None
-            written = staging.commit(artifact)
+            directory = staging.commit() if files else None
         finally:
             logger.info(
                 "pipeline %s: %d stages in %.1f s; per stage: %s",
@@ -188,7 +190,7 @@ async def run_plan(
                 time.monotonic() - started,
                 timings,
             )
-    return written
+    return {name: directory / file for name, file in files.items()} if directory else {}
 
 
 def _loop_share(
@@ -211,7 +213,7 @@ async def _run_stage(
     start: Items | None,
     others: Others,
     progress: Callable[[float], None],
-) -> Items:
+) -> tuple[Items, Callable[[], None] | None]:
     """Run a stage from the item its main argument takes to its value.
 
     If anything fails after the gather opened, it releases the gather.
@@ -224,22 +226,24 @@ async def _run_stage(
         progress: Takes the share of a loop's keys done.
 
     Returns:
-        The step's items, or the gather's one item.
+        The step's items, or the gather's one item, and what frees it, if
+        anything backs it.
     """
     assert start is not None, "a main argument is never an optional input"
-    if stage.fan is None:
-        assert stage.step is not None
-        return await _map(run, stage.step, start, others)
-    fan = stage.fan
+    work = stage.work
+    if not isinstance(work, Fan):
+        return await _map(run, work, start, others), None
+    fan = work
     opened = False
     try:
         with fan.split.cut(start, others) as cut:
             fan.gather.open(cut.grid, fan.collects, fan.producer)
             opened = True
             await _stream(run, fan, cut, progress)
-        return await in_thread(
+        items = await in_thread(
             run.pool, run.timings.time, fan.gather.name, fan.gather.close
         )
+        return items, fan.gather.release
     except BaseException:
         if opened:
             _release_gather(fan)

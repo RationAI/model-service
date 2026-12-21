@@ -320,7 +320,7 @@ class Publication(ProviderWork):
         """
         if claim.result is None:
             raise RuntimeError("provider finish requires a durable result")
-        return ProviderSuccess(claim.result, claim.target.output)
+        return ProviderSuccess(claim.result)
 
     def finished_status(self, execution: ExecutionRecord) -> ExecutionStatus:
         """Succeeded."""

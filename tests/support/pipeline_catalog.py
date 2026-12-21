@@ -127,24 +127,24 @@ def resolve(
 def run(
     resolved: ResolvedPipeline,
     inputs: Mapping[str, Path],
-    output: Path,
+    output_dir: Path,
     handles: Mapping[str, ModelHandle] | None = None,
     **options: Any,
-) -> Path:
+) -> dict[str, Path]:
     """Run a resolved pipeline as a replica does, without the provider around it.
 
     Args:
         resolved: The resolved pipeline.
         inputs: Input name to local path.
-        output: Where to write the output.
+        output_dir: The directory to write the published values to.
         handles: Handle by model ID.
         **options: `concurrency` and `report_progress` for `run_pipeline`.
 
     Returns:
-        The written path.
+        The path of each published value by its name.
     """
     return asyncio.run(
-        run_pipeline(resolved.pipeline, inputs, output, handles or {}, **options)
+        run_pipeline(resolved.pipeline, inputs, output_dir, handles or {}, **options)
     )
 
 

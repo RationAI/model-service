@@ -269,14 +269,6 @@ steps:
             id="a name that is no file name",
         ),
         pytest.param(
-            HEATMAP.replace("publish: heatmap\n", "").replace(
-                "combine", "keep_as: a\n    combine"
-            ),
-            ["steps"],
-            "publishes nothing",
-            id="nothing published",
-        ),
-        pytest.param(
             f"""{INPUTS}
 steps:
   - {{step: tissue_otsu, from: {{slide: slide}}, keep_as: tissue}}
@@ -326,7 +318,7 @@ def test_a_mistake_is_reported_where_it_is(
 def test_a_published_name_may_repeat_the_kept_name_of_its_step(root: Path) -> None:
     write(root, "pipelines/a1.yaml", HEATMAP.replace("publish: heatmap", KEPT))
 
-    assert pipeline(root).output.name == "heatmap"
+    assert [o.name for o in pipeline(root).outputs] == ["heatmap"]
 
 
 def test_a_published_name_may_not_be_a_parameter_or_repeat(root: Path) -> None:
@@ -345,21 +337,19 @@ def test_a_published_name_may_not_be_a_parameter_or_repeat(root: Path) -> None:
     assert "parameter" in error.what
 
 
-def test_a_pipeline_publishes_one_value_until_delivery_takes_several(
-    root: Path,
-) -> None:
+def test_a_pipeline_may_publish_several_values_or_none(root: Path) -> None:
     write(
         root,
         "pipelines/a1.yaml",
         HEATMAP.replace("publish: heatmap", KEPT)
         + "  - {step: score_pyramid, from: {scores: heatmap}, publish: pyramid}\n",
     )
-    write(root, "models/m1.yaml", model_file(output="type: scores, shape: [1, 1, 1]"))
+    write(root, "pipelines/a2.yaml", HEATMAP.replace("publish: heatmap", "keep_as: m"))
 
-    (error,) = errors(root)
+    loaded = load_catalog(root, registry=REGISTRY).pipelines
 
-    assert (error.file, error.path) == (PATH, "steps")
-    assert "2" in error.what
+    assert [o.file_name for o in loaded["a1"].outputs] == ["heatmap.npz", "pyramid.tif"]
+    assert loaded["a2"].outputs == ()
 
 
 def test_a_published_value_must_be_one_item_with_a_data_format(root: Path) -> None:
@@ -432,7 +422,7 @@ def test_steps_that_are_no_list_are_refused(root: Path) -> None:
 def test_the_published_value_is_the_final_value_in_its_format(root: Path) -> None:
     write(root, "pipelines/a1.yaml", HEATMAP)
 
-    output = pipeline(root).output
+    (output,) = pipeline(root).outputs
 
     assert output.name == "heatmap"
     assert output.value == Value(

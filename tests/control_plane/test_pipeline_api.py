@@ -81,7 +81,7 @@ async def post(
     body: dict[str, object] = {
         "inputs": {"slide": {"kind": "shared_path", "path": "slides/a.mrxs"}},
         "input_access": {"kind": "shared_storage", "state": {"root": "/mnt/shared"}},
-        "output_path": "out.npz",
+        "output_dir": "out",
         "deadline_at": (datetime.now(UTC) + timedelta(minutes=5)).isoformat(),
         **changes,
     }
@@ -99,7 +99,7 @@ async def test_pipelines_list_inputs_outputs_parameters_and_models() -> None:
         response = await client.get("/v1/pipelines")
 
     pipeline = CATALOG.pipelines["prostate-heatmap"]
-    output = pipeline.output
+    (output,) = pipeline.outputs
     assert response.status_code == 200
     assert {a["id"] for a in response.json()} == set(CATALOG.pipelines)
     (listed,) = [a for a in response.json() if a["id"] == "prostate-heatmap"]
@@ -112,6 +112,7 @@ async def test_pipelines_list_inputs_outputs_parameters_and_models() -> None:
         },
         "outputs": {
             output.name: {
+                "file_name": output.file_name,
                 "format": output.format.name,
                 "media_type": output.format.media_type,
             }
@@ -150,7 +151,7 @@ async def test_a_run_sends_the_pipeline_resolved_with_its_parameters() -> None:
     expected = resolve_run(CATALOG, "prostate-heatmap", {"stride_fraction": 1.0})
     assert sent.pipeline == expected.document
     assert step_option(sent.pipeline, 2, "stride_fraction") == 1.0
-    assert sent.invocation.output_path == "out.npz"
+    assert sent.invocation.output_dir == "out"
     assert sent.invocation.parameters == {
         "min_valid_fraction": 0.0,
         "stride_fraction": 1.0,
@@ -203,8 +204,6 @@ async def test_a_run_sends_the_pipeline_resolved_with_its_parameters() -> None:
             "invalid_request",
             "deadline_at",
         ),
-        (RUN, {"output_path": "out.h5"}, 422, "invalid_request", ".npz"),
-        (RUN, {"output_path": "out"}, 422, "invalid_request", ".npz"),
         (
             RUN,
             {"deadline_at": "SECRET-not-a-date"},

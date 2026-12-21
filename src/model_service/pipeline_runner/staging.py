@@ -1,8 +1,9 @@
 """All-or-nothing output, written into a staging directory and committed.
 
-The staging directory is hidden next to the destination, so moving the file
-into place is one rename on one file system. The directory is removed on
-exit, success or not.
+The staging directory is hidden next to the destination and holds every
+published value of the run, one file each. Committing is one rename of the
+directory onto the destination, on one file system, so a reader sees all the
+files or none. The directory is removed on exit, success or not.
 """
 
 from __future__ import annotations
@@ -13,23 +14,22 @@ from typing import TYPE_CHECKING, Self
 from uuid import uuid4
 
 from components import InvalidInvocation
-from model_service.directories import make_shared_directory
+from model_service.directories import check_free_directory, make_shared_directory
 
 
 if TYPE_CHECKING:
-    from collections.abc import Collection
     from pathlib import Path
     from types import TracebackType
 
 
 class Staging:
-    """The staging directory of one run's output."""
+    """The staging directory of one run's output files."""
 
     def __init__(self, destination: Path) -> None:
         """Plan the staging directory.
 
         Args:
-            destination: The path the output ends up at.
+            destination: The directory the output files end up in.
         """
         self._destination = destination
         self._dir = destination.parent / _staging_name(destination)
@@ -59,38 +59,29 @@ class Staging:
         """
         shutil.rmtree(self._dir, ignore_errors=True)
 
-    def path(self, extension: str) -> Path:
-        """Where the output is written before it is committed.
+    def path(self, file_name: str) -> Path:
+        """Where a published value is written before it is committed.
 
         Args:
-            extension: The format's file extension, without the dot.
+            file_name: The file's name.
 
         Returns:
             A path in the staging directory.
         """
-        return self._dir / f"output.{extension}"
+        return self._dir / file_name
 
-    def commit(self, artifact: Path) -> Path:
-        """Move the artifact to the destination, replacing what is there.
-
-        Args:
-            artifact: The file written at `path(...)`.
+    def commit(self) -> Path:
+        """Move the staging directory to the destination.
 
         Returns:
-            The destination path.
+            The destination directory.
 
         Raises:
-            RuntimeError: If the artifact is not a regular file in the staging
-                directory.
-            OSError: If the move failed; the destination is as it was.
+            OSError: If the move failed, e.g. the destination got a file
+                meanwhile; the destination is as it was.
         """
-        if not artifact.is_file() or artifact.parent != self._dir:
-            raise RuntimeError("the output wrote no file in its work directory")
-        destination = self._destination
-        if destination.is_dir():
-            raise IsADirectoryError(f"{destination} is a directory")
-        os.replace(artifact, destination)
-        return destination
+        os.rename(self._dir, self._destination)
+        return self._destination
 
 
 # Most file systems cap a file name at 255 bytes.
@@ -101,7 +92,7 @@ def _staging_name(destination: Path) -> str:
     """A fresh name for the hidden staging directory of `destination`.
 
     Args:
-        destination: The output's destination path.
+        destination: The output's destination directory.
 
     Returns:
         The directory name, unique per call.
@@ -109,30 +100,26 @@ def _staging_name(destination: Path) -> str:
     return f".{destination.name}.{uuid4().hex}.partial"
 
 
-def check_destination(destination: Path, inputs: Collection[Path]) -> None:
+def check_destination(destination: Path) -> None:
     """Refuse a destination the staging can't write next to or replace.
 
     Args:
-        destination: The path the output is written to.
-        inputs: The run's input paths.
+        destination: The directory the output is written to.
 
     Raises:
-        InvalidInvocation: If the path is one of the inputs, an existing
-            directory, too long a name to stage, or has a file where a folder
-            should be.
+        InvalidInvocation: If it exists and is a file or a directory with
+            entries, has too long a name to stage, or has a file where a
+            folder should be.
     """
-    if destination.resolve() in {path.resolve() for path in inputs}:
-        raise InvalidInvocation("output must not replace an input")
-    if destination.is_dir():
-        raise InvalidInvocation(
-            f"output path {destination} is a directory; give a file path"
-        )
+    check_free_directory(destination)
     if len(os.fsencode(_staging_name(destination))) > _NAME_MAX:
-        raise InvalidInvocation(f"output file name is too long: {destination.name}")
+        raise InvalidInvocation(
+            f"output directory name is too long: {destination.name}"
+        )
     ancestor = destination.parent
     while not ancestor.exists() and ancestor != ancestor.parent:
         ancestor = ancestor.parent
     if not ancestor.is_dir():
         raise InvalidInvocation(
-            f"output path {destination}: {ancestor} is not a directory"
+            f"output directory {destination}: {ancestor} is not a directory"
         )

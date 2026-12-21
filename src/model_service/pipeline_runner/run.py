@@ -31,22 +31,23 @@ logger = logging.getLogger(__name__)
 async def run_pipeline(
     pipeline: Pipeline,
     inputs: Mapping[str, Path],
-    output: Path,
+    output_dir: Path,
     models: Mapping[str, ModelHandle],
     *,
     concurrency: Concurrency = Concurrency(),  # noqa: B008 - frozen dataclass
     report_progress: Callable[[float], None] = ignore_progress,
-) -> Path:
-    """Run a pipeline and write its output, or nothing.
+) -> dict[str, Path]:
+    """Run a pipeline and write its published values, or nothing.
 
     Cancelling the calling task stops the run; like any failure, it leaves no
-    output and no staging file behind, and the destination as it was.
+    output and no staging directory behind, and the destination as it was.
 
     Args:
         pipeline: The resolved pipeline, with the run's parameters applied.
         inputs: Input name to local path, the names the pipeline reads; the
             replica checks them.
-        output: The path to write the pipeline's output to.
+        output_dir: The directory to write the published values to, one file
+            each; it must not exist or be empty.
         models: Model ID to its handle, for every model step.
         concurrency: Read threads and keys in flight.
         report_progress: Takes the share of the run done, 0 to 1: the loops
@@ -54,10 +55,10 @@ async def run_pipeline(
             number of loops; called once per key, so it must be cheap.
 
     Returns:
-        The written path.
+        The path of each published value by its name.
 
     Raises:
-        InvalidInvocation: For unreadable inputs, or an output path that replaces an input or cannot be written.
+        InvalidInvocation: For unreadable inputs, or an output directory that is a file, has entries or cannot be made.
         RunFailure: `model_failed`, `invalid_model_output`, or
             `run_internal_error` for anything else that went wrong: retryable
             for a file that could not be read or written, as storage errors
@@ -69,7 +70,7 @@ async def run_pipeline(
         return await run_plan(
             plan,
             inputs,
-            output,
+            output_dir,
             concurrency=concurrency,
             report_progress=report_progress,
         )

@@ -67,14 +67,14 @@ curl -X POST "$API/v1/pipelines/prostate-heatmap/schedule" \
   -d '{
         "inputs": {"slide": {"kind": "shared_path", "path": "slides/a.mrxs"}},
         "input_access": {"kind": "shared_storage", "state": {"root": "/mnt/data"}},
-        "output_path": "out/a-heatmap.npz"
+        "output_dir": "out/a"
       }'
 
 # Poll until succeeded, failed or cancelled.
 curl "$API/v1/executions/<execution-id>"
 ```
 
-`root` must lie within a storage root the deployment allows. `path` and `output_path` are relative to it.
+`root` must lie within a storage root the deployment allows. `path` and `output_dir` are relative to it.
 
 ### Clean Up
 

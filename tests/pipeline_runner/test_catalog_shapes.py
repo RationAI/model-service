@@ -90,18 +90,20 @@ def test_a_model_after_an_encoder_scores_each_tile_like_a_scorer_on_pixels(
     def x_of_tile(tile: np.ndarray) -> np.ndarray:
         return x_of(corner_summary(tile))
 
-    assert encoded.pipeline.output.value.resolution is None
+    assert encoded.pipeline.outputs[0].value.resolution is None
     inputs = {"slide": positional}
     chained = score_grid.read(
         run(
             encoded,
             inputs,
-            tmp_path / "chained.npz",
+            tmp_path / "chained",
             {"encoder": FakeHandle(corner_summary), "classifier": FakeHandle(x_of)},
-        )
+        )["heatmap"]
     )
     pixels = score_grid.read(
-        run(direct, inputs, tmp_path / "direct.npz", {"scorer": FakeHandle(x_of_tile)})
+        run(direct, inputs, tmp_path / "direct-out", {"scorer": FakeHandle(x_of_tile)})[
+            "heatmap"
+        ]
     )
 
     # Level 1 is 1600 x 1200; tiles of 200 every 100 pixels.
@@ -138,7 +140,7 @@ def test_a_read_level_then_a_whole_slide_model_gets_the_level_in_one_piece(
     written = run(
         resolved,
         {"slide": positional},
-        tmp_path / "score.npz",
+        tmp_path / "score",
         {"whole": FakeHandle(red_share)},
         report_progress=progress.append,
     )
@@ -148,7 +150,7 @@ def test_a_read_level_then_a_whole_slide_model_gets_the_level_in_one_piece(
     level = level_pixels(positional, 1.0)
     assert len(seen) == 1
     np.testing.assert_array_equal(seen[0], level)
-    score = score_grid.read(written)
+    score = score_grid.read(written["score"])
     assert score.values[0, 0, 0] == np.float32(level[0].mean(dtype=np.float64) / 255)
     # One cell spanning the whole 760 px level.
     assert score.cell_size == 760
@@ -166,7 +168,7 @@ def test_a_level_of_another_size_than_the_model_takes_is_the_callers_error(
     handle = FakeHandle(lambda image: np.zeros((1, 1, 1), np.float32))
 
     with pytest.raises(InvalidInvocation, match=r"takes \[3, 512, 512\]"):
-        run(resolved, {"slide": positional}, tmp_path / "s.npz", {"whole": handle})
+        run(resolved, {"slide": positional}, tmp_path / "s", {"whole": handle})
 
 
 # ---- a mask and drawn regions against an analytic fixture ------------------
@@ -223,7 +225,7 @@ def test_the_map_is_scored_exactly_where_the_mask_and_a_region_both_reach(
     written = run(
         resolved,
         {"slide": slide, "tissue_mask": mask, "region_of_interest": drawn},
-        tmp_path / "heatmap.npz",
+        tmp_path / "heatmap",
         {"segmenter": FakeHandle(stripes)},
     )
 
@@ -240,7 +242,7 @@ def test_the_map_is_scored_exactly_where_the_mask_and_a_region_both_reach(
             window = (slice(y, y + 256), slice(x, x + 256))
             if tissue[window].any() and asked[window].any():
                 scored[window] = True
-    grid = score_grid.read(written)
+    grid = score_grid.read(written["heatmap"])
     width, height = SIZE
     np.testing.assert_array_equal(grid.scored[:height, :width], scored)
     np.testing.assert_array_equal(
@@ -290,9 +292,9 @@ def test_a_mask_image_then_a_thresholded_segmentation_limit_the_second_models_ti
         run(
             resolved,
             {"slide": positional, "tissue_mask": mask},
-            tmp_path / "corners.h5",
+            tmp_path / "corners",
             {"segmenter": FakeHandle(stripes), "grader": FakeHandle(corner_summary)},
-        )
+        )["corners"]
     )
 
     # Tiles of 128 px in the stripes (x % 256 = 128) over the block: the mask
@@ -356,12 +358,12 @@ def test_a_downsampled_map_thresholded_on_an_uneven_level_picks_the_exact_tiles(
         run(
             resolved,
             {"slide": slide},
-            tmp_path / "graded.npz",
+            tmp_path / "graded",
             {
                 "segmenter": FakeHandle(downsampled_stripes),
                 "grader": FakeHandle(lambda _: np.ones((1, 32, 32), np.float32)),
             },
-        )
+        )["graded"]
     )
 
     # The grid of 128 px tiles over 1000 x 700 covers 1024 x 768: 256 x 192

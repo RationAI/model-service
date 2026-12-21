@@ -125,14 +125,15 @@ class Invocation:
             record shows what ran. The resolved pipeline carries them too.
         input_access: How the runner reaches its inputs.
         deadline_at: When the execution must finish.
-        output_path: Where the pipeline's output is written, if set.
+        output_dir: The directory the published values are written to, one
+            file each, if set.
     """
 
     inputs: Annotated[dict[str, RunInput], Field(strict=True)]
     parameters: JsonObject | None
     input_access: InputAccessContext
     deadline_at: Deadline
-    output_path: NonEmptyString | None = None
+    output_dir: NonEmptyString | None = None
 
 
 INVOCATION: TypeAdapter[Invocation] = TypeAdapter(Invocation)

@@ -63,10 +63,17 @@ class FakeRunner:
             raise RunFailure(
                 code=FailureCode.MODEL_FAILED, safe_message="try again", retryable=True
             )
+        access = await SharedStorageAccessFactory([self.root]).create(
+            request.invocation, request.execution_context
+        )
+        assert request.invocation.output_dir is not None
+        directory = access.output_dir(request.invocation.output_dir)
+        directory.mkdir(parents=True)
+        (directory / "heatmap.npz").write_bytes(b"the map")
         return RunResult(
             {
                 "heatmap": SharedArtifact(
-                    str(self.root / "out.npz"), score_grid.FORMAT.media_type
+                    str(directory / "heatmap.npz"), score_grid.FORMAT.media_type
                 )
             },
             models={"prostate-classifier-1": RAN},
@@ -111,6 +118,8 @@ class Deployment:
 def root(tmp_path: Path) -> Path:
     (tmp_path / "slide.mrxs").touch()
     (tmp_path / "slide.npz").touch()
+    (tmp_path / "taken").mkdir()
+    (tmp_path / "taken" / "keep.txt").touch()
     return tmp_path
 
 
@@ -119,7 +128,7 @@ def body(root: Path, **changes: object) -> dict[str, object]:
         "inputs": {"slide": {"kind": "shared_path", "path": "slide.mrxs"}},
         "input_access": {"kind": "shared_storage", "state": {"root": str(root)}},
         "parameters": {"stride_fraction": 1.0},
-        "output_path": "out.npz",
+        "output_dir": "out",
         **changes,
     }
 
@@ -145,7 +154,12 @@ async def test_every_attempt_sends_the_document_admitted(root: Path) -> None:
             view = await wait_for(client, created.json()["execution"]["id"])
 
     assert view["status"] == "succeeded", view
-    # What ran is kept through the provider's finish, which moves the outputs.
+    # The provider's finish renamed the attempt's directory to the requested one.
+    assert view["result"]["outputs"]["heatmap"]["path"] == str(
+        root.resolve() / "out" / "heatmap.npz"
+    )
+    assert (root / "out" / "heatmap.npz").read_bytes() == b"the map"
+    # What ran is kept through it too.
     assert view["result"]["models"] == {
         "prostate-classifier-1": {
             "digest": "d" * 64,
@@ -186,18 +200,9 @@ async def test_every_attempt_sends_the_document_admitted(root: Path) -> None:
             422,
             "invalid_request",
         ),
-        # The output would replace the input slide once the run finishes.
-        (
-            SCHEDULE,
-            {
-                "inputs": {"slide": {"kind": "shared_path", "path": "slide.npz"}},
-                "output_path": "slide.npz",
-            },
-            422,
-            "invalid_request",
-        ),
-        # The score_grid format is an .npz file.
-        (SCHEDULE, {"output_path": "out.h5"}, 422, "invalid_request"),
+        # The directory is renamed into place at the end, so it must be free.
+        (SCHEDULE, {"output_dir": "slide.npz"}, 422, "invalid_request"),
+        (SCHEDULE, {"output_dir": "taken"}, 422, "invalid_request"),
     ],
 )
 async def test_a_run_the_pipeline_cannot_take_is_not_admitted(

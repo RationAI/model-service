@@ -13,10 +13,11 @@
 - **keep_as**: Names a step's value so later steps can read it.
 - **loop**: `foreach` a split, `do` per-item steps, `combine` a gather.
 - **option**: A literal or `{parameter: …}` on a step that sets how its component works.
-- **output**: A file a pipeline writes: the value of its `publish` step.
+- **output**: The file a run writes for one published value: `<published name>.<extension>` in the run's output directory (`output_dir`).
 - **parameter**: An entry of a pipeline's `parameters`, with a `default`, that a caller may set per run.
 - **patch**: `<environment>/models/<id>.yaml` or `<environment>/pipelines/<id>.yaml`: only the keys that differ there, deep-merged over the base file.
 - **pipeline**: A file in `catalog/pipelines/`. See [Adding New Pipelines](guides/adding-pipelines.md).
+- **published value**: A value a step marks `publish: <name>`. A pipeline publishes any number of them; the name is unique and differs from every input and parameter.
 - **step**: An entry of a pipeline's `steps`: `{step: <name>, …}`, `{model: <id>}` or a loop.
 
 ## Data
@@ -40,7 +41,7 @@
 - **execution**: A scheduled run stored in PostgreSQL. Status: `queued`, `running`, `succeeded`, `failed` or `cancelled`.
 - **model host**: The Ray Serve deployment class behind every model, one Serve application each at `/<model-id>`.
 - **pipeline runner**: The Serve application `pipeline-runner` that executes pipelines.
-- **provider**: Where a run's inputs come from and its output goes: `shared_storage` for HTTP callers, the EMPAIA provider for EMPAIA jobs.
+- **provider**: Where a run's inputs come from and its output directory goes: `shared_storage` for HTTP callers, the EMPAIA provider for EMPAIA jobs.
 - **raw inference**: One tile sent straight to a model with `POST /<model-id>/` on Ray Serve.
 - **shared storage**: A file system that callers and the pipeline runner both reach.
 - **synchronous run**: `POST /v1/pipelines/<id>/run`. It waits for the result and stores nothing.
@@ -55,7 +56,7 @@ How these fit together is in [EMPAIA Integration](architecture/empaia.md).
 - **EAD**: EMPAIA App Description: an app's inputs, outputs and modes, generated from the pipeline file.
 - **JES**: Job Execution Service. It posts jobs to `POST /v1/empaia/pipelines/<id>`.
 - **mode**: How an app's jobs start: `standalone` by a user, `preprocessing` by EMPAIA for new slides.
-- **publisher**: Sends a pipeline's output file to EMPAIA as an EAD type, such as `continuous_pixelmap`.
+- **publisher**: Sends one of a pipeline's output files to EMPAIA as an EAD type, such as `continuous_pixelmap`.
 - **trigger**: A tissue and stain tag pair. EMPAIA preprocesses slides that carry it with the app.
 
 ## Ray

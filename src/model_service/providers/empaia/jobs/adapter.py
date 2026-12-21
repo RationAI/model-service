@@ -4,7 +4,8 @@ A job runs a pipeline (`/v1/empaia/pipelines/{id}`). Admission reads the job's
 configuration and parameters, records each input's EAD type and how each
 output is published, and caps deadlines at credential expiry. Finish
 publishes through the recorded publishers: it validates the result,
-prepares every output, commits them in order, and then finalizes. Finish
+prepares every output, commits them in the order of `providers.empaia.outputs`,
+and then finalizes. Finish
 retries are separate from computation and stop when publication's external
 outcome is uncertain.
 """
@@ -391,7 +392,8 @@ class EmpaiaProviderAdapter(ProviderAdapter):
     ) -> Publications:
         """How a result is published, as admitted.
 
-        The result must have the pipeline's output, no more.
+        The result must have every output the app publishes; the pipeline's
+        other published values stay unpublished.
 
         Args:
             context: The job's context, with the publications admission recorded.
@@ -401,12 +403,12 @@ class EmpaiaProviderAdapter(ProviderAdapter):
             The recorded publications.
 
         Raises:
-            EmpaiaGatewayError: Not retryable if the result doesn't match the
-                pipeline.
+            EmpaiaGatewayError: Not retryable if the result lacks an output
+                the app publishes.
         """
-        if set(outcome.result.outputs) != {outcome.output}:
+        if lacking := context.publications.outputs.keys() - outcome.result.outputs:
             raise EmpaiaGatewayError.invalid(
-                "EMPAIA job result does not match its pipeline's output"
+                "EMPAIA job result lacks the outputs " + ", ".join(sorted(lacking))
             )
         return context.publications
 

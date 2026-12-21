@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
 from components import (
     Gather,
@@ -56,10 +56,12 @@ class Mapper(ABC):
     Attributes:
         label: The name timings and logs use.
         batch_size: Items the step wants in flight at once to run at full speed.
+        loops: The progress shares a stage of this map takes: none.
     """
 
     label: str
     batch_size: int = 1
+    loops: ClassVar[int] = 0
 
     @abstractmethod
     async def apply(self, items: Items, others: Others, pool: Executor) -> Items:
@@ -166,6 +168,7 @@ class Fan:
         collects: The value it collects, with every size the chain knows.
         producer: The last model among the maps of each piece, which the
             gather is told even when no piece is made.
+        loops: The progress shares a stage of this loop takes: one.
     """
 
     split: Split
@@ -173,6 +176,7 @@ class Fan:
     gather: Gather
     collects: Value
     producer: Producer | None
+    loops: ClassVar[int] = 1
 
     @property
     def batch_size(self) -> int:
@@ -184,16 +188,12 @@ class Fan:
 class Stage:
     """One top-level step or loop: what it reads, what it does and what it frees.
 
-    A stage has a `step` or a `fan`, never both: one map of the main
-    argument's items, or a loop.
-
     Attributes:
         key: Where its value is held in the run's store.
         main: The key of the value its main argument takes.
         others: The keys of the values its other arguments take.
-        step: The map, for a stage that is one step.
-        fan: The loop, for a stage that is one.
-        publish: Whether its value is the pipeline's output.
+        work: One map of the main argument's items, or a loop.
+        output: The published value its value is, if it is one.
         done: The keys of the values nothing reads after this stage, which the
             run releases once it is done: an input or an earlier value for
             the last time, or its own value if nothing reads it.
@@ -202,9 +202,8 @@ class Stage:
     key: str
     main: str
     others: Reads
-    step: Mapper | None
-    fan: Fan | None
-    publish: bool
+    work: Mapper | Fan
+    output: PipelineOutput | None
     done: tuple[str, ...]
 
 
@@ -216,19 +215,16 @@ class Plan:
         name: What logs call the run.
         inputs: The declared inputs, which the run reads into the store.
         stages: The stages in order; at least one.
-        output: The pipeline's output: the published value, one item, is
-            written in its format.
     """
 
     name: str
     inputs: Mapping[str, PipelineInput]
     stages: tuple[Stage, ...]
-    output: PipelineOutput
 
     @property
     def loops(self) -> int:
         """The number of loops, each of which has an equal share of progress."""
-        return sum(stage.fan is not None for stage in self.stages)
+        return sum(stage.work.loops for stage in self.stages)
 
 
 def compile_plan(pipeline: Pipeline, handles: Mapping[str, ModelHandle]) -> Plan:
@@ -250,25 +246,23 @@ def compile_plan(pipeline: Pipeline, handles: Mapping[str, ModelHandle]) -> Plan
         raise ValueError(f"no handle for the models {missing}")
     last: dict[str, int] = {}
     for index, item in enumerate(pipeline.steps):
-        for key in _keys(item.head.reads):
+        for key in (item.head.main_key, *_keys(item.head.reads)):
             last[key] = index
     for index in range(len(pipeline.steps)):
         last.setdefault(stage_key(index), index)
-    stages = []
-    for index, item in enumerate(pipeline.steps):
-        reads = dict(item.head.reads)
-        main = reads.pop(item.head.source.main)
-        stages.append(
-            Stage(
-                stage_key(index),
-                str(main),
-                reads,
-                *_work(item, handles),
-                item.publish is not None,
-                tuple(key for key, at in last.items() if at == index),
-            )
+    outputs = {o.name: o for o in pipeline.outputs}
+    stages = [
+        Stage(
+            stage_key(index),
+            item.head.main_key,
+            item.head.reads,
+            _work(item, handles),
+            outputs[item.publish] if item.publish is not None else None,
+            tuple(key for key, at in last.items() if at == index),
         )
-    return Plan(pipeline.id, pipeline.inputs, tuple(stages), pipeline.output)
+        for index, item in enumerate(pipeline.steps)
+    ]
+    return Plan(pipeline.id, pipeline.inputs, tuple(stages))
 
 
 def _keys(reads: Reads) -> Iterator[str]:
@@ -284,9 +278,7 @@ def _keys(reads: Reads) -> Iterator[str]:
         yield from (key,) if isinstance(key, str) else key
 
 
-def _work(
-    item: Step | Loop, handles: Mapping[str, ModelHandle]
-) -> tuple[Mapper | None, Fan | None]:
+def _work(item: Step | Loop, handles: Mapping[str, ModelHandle]) -> Mapper | Fan:
     """The map or the loop a step or loop runs.
 
     Args:
@@ -294,11 +286,11 @@ def _work(
         handles: Each model's handle by ID.
 
     Returns:
-        The map and the loop; one of them is None.
+        The map for a step, the loop for a loop.
     """
     match item:
         case Step(source=source):
-            return _mapper(source, handles), None
+            return _mapper(source, handles)
         case Loop(
             split=Step(source=Split() as split),
             do=do,
@@ -309,14 +301,13 @@ def _work(
             producer = None
             for step in do:
                 producer = step.source.producer_after(producer)
-            fan = Fan(
+            return Fan(
                 split.fresh(),
                 tuple(_mapper(s.source, handles) for s in do),
                 gather.fresh(),
                 collects,
                 producer,
             )
-            return None, fan
     raise TypeError("a loop is a split, maps and a gather")
 
 

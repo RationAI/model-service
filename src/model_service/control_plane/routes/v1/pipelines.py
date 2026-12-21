@@ -84,13 +84,16 @@ class PipelineInputView:
 
 @dataclass(frozen=True, slots=True)
 class PipelineOutputView:
-    """A pipeline output, as the catalog lists it; a run writes it as a file on shared storage.
+    """A published value, as the catalog lists it; a run writes it as a file on shared storage.
 
     Attributes:
+        file_name: The file's name in the run's output directory,
+            `<name>.<extension>`.
         format: The data format's name, e.g. `score_grid`.
         media_type: The format's versioned media type.
     """
 
+    file_name: str
     format: str
     media_type: str
 
@@ -116,7 +119,7 @@ class PipelineView:
         id: The pipeline ID, also its route.
         summary: What it does.
         inputs: What the components read, by name.
-        outputs: What the pipeline writes, by name.
+        outputs: The values the pipeline publishes, by name, each with its file.
         parameters: What a run's `parameters` may set, by name.
         models: The models it calls, in step order.
         providers: Where else it is offered (the file's `providers`); empty for none.
@@ -140,9 +143,9 @@ def pipeline_view(pipeline: Pipeline) -> PipelineView:
     Returns:
         Its inputs, outputs with formats, parameters, models and providers.
     """
-    output = pipeline.output
     outputs = {
-        output.name: PipelineOutputView(output.format.name, output.format.media_type)
+        o.name: PipelineOutputView(o.file_name, o.format.name, o.format.media_type)
+        for o in pipeline.outputs
     }
     return PipelineView(
         id=pipeline.id,

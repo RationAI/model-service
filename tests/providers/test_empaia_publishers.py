@@ -301,12 +301,11 @@ class PrimitiveTests(unittest.IsolatedAsyncioTestCase):
                 assert gateway.posted == []
 
 
-def pipeline_success(
-    outputs: dict[str, SharedArtifact], output: str
-) -> ProviderSuccess:
-    return ProviderSuccess(RunResult(outputs=dict(outputs)), output)
+def pipeline_success(outputs: dict[str, SharedArtifact]) -> ProviderSuccess:
+    return ProviderSuccess(RunResult(outputs=dict(outputs)))
 
 
+INTEGER = {"use": "primitive", "options": {"type": "integer"}}
 PIXELMAP = {
     "use": "continuous_pixelmap",
     "options": {"type": "continuous_pixelmap"},
@@ -336,7 +335,9 @@ class FinishTests(unittest.IsolatedAsyncioTestCase):
             registry=default_registry(),
         )
 
-    async def test_a_result_unlike_the_pipeline_is_never_published(self) -> None:
+    async def test_a_result_lacking_an_output_the_app_publishes_is_never_published(
+        self,
+    ) -> None:
         gateway = AsyncMock()
 
         with self.assertRaises(ProviderFinishFailureError) as raised:
@@ -347,8 +348,7 @@ class FinishTests(unittest.IsolatedAsyncioTestCase):
                         "extra": SharedArtifact(
                             "/shared/x.npz", score_grid.FORMAT.media_type
                         )
-                    },
-                    "heatmap",
+                    }
                 ),
                 before_mutation=no_guard,
             )
@@ -356,6 +356,32 @@ class FinishTests(unittest.IsolatedAsyncioTestCase):
         assert not raised.exception.retryable
         assert not raised.exception.outcome_unknown
         gateway.finalize.assert_not_awaited()
+
+    async def test_every_output_is_published_in_the_apps_order_and_other_values_are_not(
+        self,
+    ) -> None:
+        class Finalizing(PyramidGateway):
+            finalized = False
+
+            async def finalize(self) -> None:
+                self.finalized = True
+
+        gateway = Finalizing()
+        with TemporaryDirectory() as directory:
+            artifacts = {}
+            for name, number in (("first", 1), ("second", 2), ("unlisted", 3)):
+                path = Path(directory) / f"{name}.json"
+                value.write(path, number)
+                artifacts[name] = SharedArtifact(str(path), value.FORMAT.media_type)
+
+            await self.provider(gateway).finish(
+                admitted(second=INTEGER, first=INTEGER),
+                pipeline_success(artifacts),
+                before_mutation=no_guard,
+            )
+
+        assert [name for name, _ in gateway.posted] == ["second", "first"]
+        assert gateway.finalized
 
     async def test_an_unreadable_artifact_is_invalid_not_retried(self) -> None:
         gateway = AsyncMock()
@@ -371,8 +397,7 @@ class FinishTests(unittest.IsolatedAsyncioTestCase):
                             "heatmap": SharedArtifact(
                                 str(path), score_grid.FORMAT.media_type
                             )
-                        },
-                        "heatmap",
+                        }
                     ),
                     before_mutation=no_guard,
                 )

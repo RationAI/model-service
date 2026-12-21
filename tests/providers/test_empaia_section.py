@@ -7,6 +7,8 @@ from pathlib import Path
 import pytest
 
 from model_service.catalog import CatalogError, CatalogInvalid
+from model_service.providers.empaia.ead.apps import generate_ead
+from model_service.providers.empaia.section import EMPAIA
 from tests.support.catalogs import load_catalog
 from tests.support.pipeline_catalog import REGISTRY, model_file, write
 
@@ -154,3 +156,53 @@ def test_a_multi_channel_grid_is_no_continuous_pixelmap(root: Path) -> None:
     (error,) = errors(root)
     assert (error.file, error.path) == (FILE, "providers.empaia.outputs.heatmap.type")
     assert "2" in error.what
+
+
+SEVERAL = APP.replace(
+    "        publish: heatmap",
+    "        keep_as: scores\n        publish: heatmap\n"
+    "      - {step: max, from: {scores: scores}, publish: peak}",
+).replace(
+    "          heatmap: {type: continuous_pixelmap}",
+    "          peak: {type: float}\n          heatmap: {type: continuous_pixelmap}",
+)
+
+
+def test_the_app_publishes_every_listed_value_in_the_order_listed(root: Path) -> None:
+    write(root, "pipelines/a1.yaml", SEVERAL)
+
+    pipeline = load_catalog(root, registry=REGISTRY).pipelines["a1"]
+    ead = generate_ead(pipeline)
+
+    assert list(pipeline.offer(EMPAIA).outputs) == ["peak", "heatmap"]  # type: ignore[union-attr]
+    assert ead["modes"]["standalone"]["outputs"] == ["peak", "heatmap"]
+    assert {"peak", "heatmap"} <= set(ead["io"])
+
+
+def test_a_published_value_may_stay_out_of_the_app(root: Path) -> None:
+    write(
+        root,
+        "pipelines/a1.yaml",
+        SEVERAL.replace("          peak: {type: float}\n", ""),
+    )
+
+    pipeline = load_catalog(root, registry=REGISTRY).pipelines["a1"]
+
+    assert [o.name for o in pipeline.outputs] == ["heatmap", "peak"]
+    assert list(generate_ead(pipeline)["modes"]["standalone"]["outputs"]) == ["heatmap"]
+
+
+def test_an_output_the_pipeline_does_not_publish_is_refused(root: Path) -> None:
+    write(
+        root,
+        "pipelines/a1.yaml",
+        APP.replace(
+            "          heatmap: {type: continuous_pixelmap}",
+            "          heatmap: {type: continuous_pixelmap}\n          peak: {type: float}",
+        ),
+    )
+
+    (error,) = errors(root)
+
+    assert (error.file, error.path) == (FILE, "providers.empaia.outputs.peak")
+    assert "peak" in error.what and "heatmap" in error.fits

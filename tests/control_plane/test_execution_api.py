@@ -182,7 +182,7 @@ class ApiTestCase(unittest.IsolatedAsyncioTestCase):
     def run_request(self) -> dict[str, object]:
         return {
             **self.request(),
-            "output_path": "outputs/heatmap.npz",
+            "output_dir": "outputs",
             "deadline_at": (datetime.now(UTC) + timedelta(minutes=5)).isoformat(),
         }
 

@@ -1,9 +1,9 @@
 """Shared-storage provider, control-plane side: admission and finish of shared-storage jobs.
 
 The caller's idempotency key identifies a submission. Scheduled attempts write
-below `.attempts/<execution>/` in the shared-storage root; finish moves the
-accepted attempt's artifacts to their requested paths and removes that
-directory, including failed and superseded attempts. Only the control plane
+below `.attempts/<execution>/` in the shared-storage root; finish renames the
+accepted attempt's output directory, whole, to the requested one and removes
+the attempts directory, including failed and superseded attempts. Only the control plane
 imports this module; the pipeline runner loads runner.py and access.py.
 """
 
@@ -38,7 +38,11 @@ from model_service.contracts.scheduling import (
     ProviderSuccess,
     SubmissionIdentity,
 )
-from model_service.directories import make_shared_directory, remove_directory
+from model_service.directories import (
+    check_free_directory,
+    make_shared_directory,
+    remove_directory,
+)
 from model_service.providers.shared_storage.access import (
     ATTEMPTS_DIR,
     SharedStorageAccess,
@@ -130,7 +134,7 @@ class SharedStorageProviderAdapter(ProviderAdapter):
         Raises:
             InvalidScheduleRequestError: If the body is invalid, input access is
                 not shared storage, a shared input is not a regular file below
-                an allowed root, or the output path is an input or a directory.
+                an allowed root, or the output directory is a file or has entries.
         """
         try:
             body = RunRequest.model_validate(request.body)
@@ -141,19 +145,13 @@ class SharedStorageProviderAdapter(ProviderAdapter):
         invocation = body.invocation(deadline_at)
         try:
             access = await self._shared_storage.create(invocation, ExecutionContext())
-            inputs = {
-                access.input_path(name)
-                for name, value in invocation.inputs.items()
-                if isinstance(value, SharedPathInput)
-            }
-            # The run writes below the attempt's prefix; `finish` then moves the
-            # output here, so the runner's own check never sees this path.
-            if invocation.output_path is not None:
-                output = access.output_path(invocation.output_path)
-                if output in inputs or output.is_dir():
-                    raise InvalidInvocation(
-                        "output_path must not be an input or a directory"
-                    )
+            for name, value in invocation.inputs.items():
+                if isinstance(value, SharedPathInput):
+                    access.input_path(name)
+            # The run writes below the attempt's prefix; `finish` then renames
+            # the directory here, so the runner's own check never sees this path.
+            if invocation.output_dir is not None:
+                check_free_directory(access.output_dir(invocation.output_dir))
             root = self._shared_storage.root(invocation.input_access.state)
         except InvalidInvocation as error:
             raise InvalidScheduleRequestError(str(error)) from error
@@ -171,9 +169,9 @@ class SharedStorageProviderAdapter(ProviderAdapter):
         *,
         before_mutation: BeforeMutation,
     ) -> RunResult | None:
-        """Move accepted artifacts to their requested paths and remove the attempts.
+        """Move the accepted output directory to its requested path and remove the attempts.
 
-        A retry after a partial move finds the moved files in place.
+        A retry after the move finds the files in place.
 
         Args:
             protected_context: The execution's shared-storage root and attempts group.
@@ -184,7 +182,8 @@ class SharedStorageProviderAdapter(ProviderAdapter):
             On success, the result with the requested paths; otherwise None.
 
         Raises:
-            ProviderFinishFailureError: An artifact could not be moved; retryable.
+            ProviderFinishFailureError: The directory could not be moved, or is
+                neither there nor at its destination; retryable.
         """
         del before_mutation
         stored = SharedStorageContext.model_validate(protected_context)
@@ -210,33 +209,37 @@ class SharedStorageProviderAdapter(ProviderAdapter):
 def _move_outputs(
     root: Path, attempts: Path, outputs: Mapping[str, SharedArtifact]
 ) -> dict[str, SharedArtifact]:
-    """Move an attempt's artifacts to their requested paths under the root.
+    """Rename an attempt's output directory to its requested path under the root.
 
     Blocking file work, so the caller runs it in a thread.
 
     Args:
         root: The caller's shared storage root.
         attempts: The execution's attempts directory.
-        outputs: The run's outputs.
+        outputs: The run's outputs, all files of one directory.
 
     Returns:
-        The outputs, with moved artifacts at their requested paths.
+        The outputs, with their files in the requested directory.
 
     Raises:
-        OSError: A file could not be moved.
-        InvalidInvocation: A requested path leaves the root.
+        OSError: The directory could not be moved, or is gone from the attempt
+            without its files at the destination.
+        InvalidInvocation: The requested path leaves the root.
     """
-    moved = dict(outputs)
-    storage = SharedStorageAccess(root, {})
-    for name, output in outputs.items():
-        source = Path(output.path)
-        if not source.is_relative_to(attempts):
-            continue
-        # Drop the attempt's own directory from the relative path.
-        relative = source.relative_to(attempts).parts[1:]
-        destination = storage.output_path("/".join(relative))
-        if source.exists():
-            make_shared_directory(destination.parent)
-            os.replace(source, destination)
-        moved[name] = replace(output, path=str(destination))
+    if not outputs:
+        return {}
+    (source,) = {Path(output.path).parent for output in outputs.values()}
+    # Drop the attempt's own directory from the relative path.
+    relative = source.relative_to(attempts).parts[1:]
+    destination = SharedStorageAccess(root, {}).output_dir("/".join(relative))
+    if source.exists():
+        make_shared_directory(destination.parent)
+        os.rename(source, destination)
+    moved = {
+        name: replace(output, path=str(destination / Path(output.path).name))
+        for name, output in outputs.items()
+    }
+    for output in moved.values():
+        if not Path(output.path).is_file():
+            raise FileNotFoundError(output.path)
     return moved

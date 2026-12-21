@@ -55,8 +55,7 @@ def heatmap_success(artifact: Path) -> ProviderSuccess:
             outputs={
                 "heatmap": SharedArtifact(str(artifact), score_grid.FORMAT.media_type)
             }
-        ),
-        "heatmap",
+        )
     )
 
 

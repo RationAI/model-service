@@ -45,7 +45,8 @@ class ResolvedEmpaiaApp:
         triggers: The slides EMPAIA preprocesses with it.
         inputs: The converter of each input, in the pipeline's input order.
         slide: The input that is the slide, which other entries reference.
-        outputs: The publisher of the pipeline's output, by its name.
+        outputs: The publisher of each published value the app offers, by its
+            name, in the order of `providers.empaia.outputs`.
         viewer: The case browser's display settings.
     """
 
@@ -303,7 +304,7 @@ def _viewer(ctx: ResolveContext, fields: EmpaiaFields, pipeline: Pipeline) -> No
 def _outputs(
     ctx: ResolveContext, fields: EmpaiaFields, pipeline: Pipeline
 ) -> dict[str, Publisher] | None:
-    """Pick the output's publisher by the value type it writes and its declared type.
+    """Pick each output's publisher by the value type it writes and its declared type.
 
     Args:
         ctx: Collects errors.
@@ -313,17 +314,18 @@ def _outputs(
     Returns:
         The publisher by output name, or None after an error.
     """
-    output = pipeline.output
+    published = {o.name: o for o in pipeline.outputs}
     publishers: dict[str, Publisher] = {}
     ok = True
     for name, declared in fields.outputs.items():
         path: YamlPath = (*PATH, "outputs", name)
-        if name != output.name:
+        output = published.get(name)
+        if output is None:
             ctx.error(
                 path,
-                f"{pipeline.id} has no output `{name}`",
-                f"Its output: `{output.name}`",
-                "name the pipeline's `output:`",
+                f"{pipeline.id} publishes no value `{name}`",
+                f"Its published values: {', '.join(published) or 'none'}",
+                "name a value the pipeline publishes with `publish:`",
             )
             ok = False
             continue

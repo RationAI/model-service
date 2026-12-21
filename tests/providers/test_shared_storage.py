@@ -155,8 +155,8 @@ class SharedStorageTests(unittest.IsolatedAsyncioTestCase):
                 ),
             )
 
-        old = (await access("old")).output_path("outputs/heatmap.tiff")
-        new = (await access("new")).output_path("outputs/heatmap.tiff")
+        old = (await access("old")).output_dir("outputs/heatmap.tiff")
+        new = (await access("new")).output_dir("outputs/heatmap.tiff")
         self.assertNotEqual(old, new)
         self.assertTrue(old.is_relative_to(self.allowed.resolve()))
         self.assertTrue(new.is_relative_to(self.allowed.resolve()))
@@ -166,13 +166,13 @@ class SharedStorageTests(unittest.IsolatedAsyncioTestCase):
         old.write_bytes(b"late old attempt")
         self.assertEqual(new.read_bytes(), b"accepted")
         with self.assertRaises(InvalidInvocation):
-            (await access("new")).output_path("../escape.tiff")
+            (await access("new")).output_dir("../escape.tiff")
         self.assertEqual(
-            (await access(None)).output_path("outputs/heatmap.tiff"),
+            (await access(None)).output_dir("outputs/heatmap.tiff"),
             self.allowed.resolve() / "outputs" / "heatmap.tiff",
         )
 
-    async def test_finish_moves_the_accepted_artifact_and_removes_every_attempt(
+    async def test_finish_renames_the_accepted_directory_and_removes_every_attempt(
         self,
     ) -> None:
         context: dict[str, JsonValue] = {
@@ -180,39 +180,58 @@ class SharedStorageTests(unittest.IsolatedAsyncioTestCase):
             "attempts": "execution",
         }
 
-        async def write(attempt: str) -> Path:
-            path = (
+        async def write(attempt: str) -> dict[str, SharedArtifact]:
+            directory = (
                 await self.adapter.create(
                     shared(self.allowed),
                     ExecutionContext(attempt, protected_context=context),
                 )
-            ).output_path("outputs/heatmap.tiff")
-            path.parent.mkdir(parents=True)
-            path.write_bytes(attempt.encode())
-            return path
+            ).output_dir("outputs/run")
+            directory.mkdir(parents=True)
+            for name in ("heatmap.npz", "peak.json"):
+                (directory / name).write_bytes(attempt.encode())
+            return {
+                "heatmap": SharedArtifact(str(directory / "heatmap.npz")),
+                "peak": SharedArtifact(str(directory / "peak.json")),
+            }
 
         await write("failed")
-        success = ProviderSuccess(
-            RunResult({"heatmap": SharedArtifact(str(await write("accepted")))}),
-            "heatmap",
-        )
+        success = ProviderSuccess(RunResult(await write("accepted")))
         finish = SharedStorageProviderAdapter(self.adapter).finish
 
         async def noop() -> None:
             return None
 
         moved = await finish(context, success, before_mutation=noop)
-        # A retry after the move finds the file already in place.
+        # A retry after the move finds the files already in place.
         retried = await finish(context, success, before_mutation=noop)
 
         root = self.allowed.resolve()
-        final = root / "outputs" / "heatmap.tiff"
-        # Only the slide and the accepted artifact remain; every attempt is gone.
-        kept = [root / "project" / "slide.tiff", final]
-        self.assertEqual(moved, RunResult({"heatmap": SharedArtifact(str(final))}))
+        final = root / "outputs" / "run"
+        # Only the slide and the accepted files remain; every attempt is gone.
+        kept = [
+            root / "project" / "slide.tiff",
+            final / "heatmap.npz",
+            final / "peak.json",
+        ]
+        self.assertEqual(
+            moved,
+            RunResult(
+                {
+                    "heatmap": SharedArtifact(str(final / "heatmap.npz")),
+                    "peak": SharedArtifact(str(final / "peak.json")),
+                }
+            ),
+        )
         self.assertEqual(retried, moved)
-        self.assertEqual(final.read_bytes(), b"accepted")
+        self.assertEqual((final / "peak.json").read_bytes(), b"accepted")
         self.assertCountEqual([p for p in root.rglob("*") if p.is_file()], kept)
+
+        # A run that published nothing has no directory to move.
+        nothing = await finish(
+            context, ProviderSuccess(RunResult({})), before_mutation=noop
+        )
+        self.assertEqual(nothing, RunResult({}))
 
         await write("failed-again")
         failure = ProviderFailure(ExecutionError("failed", "failed"))

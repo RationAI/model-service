@@ -68,9 +68,9 @@ sequenceDiagram
     Note over CP: Scheduler Worker
     CP->>PR: run the resolved pipeline
     PR->>AS: locate the slide, read drawn shapes, report progress
-    Note over PR: write the output in the job's workspace
+    Note over PR: write the outputs in the job's workspace
     PR-->>CP: result
-    CP->>AS: publish the output, then finalize the job
+    CP->>AS: publish the outputs, then finalize the job
 ```
 
 ### Submission
@@ -123,12 +123,12 @@ A path that does not exist in the runner's pod is a retryable failure.
 
 ### Outputs
 
-When the run has succeeded, the control plane publishes its output file through the publisher recorded at admission:
+When the run has succeeded, the control plane publishes each output file listed under `providers.empaia.outputs`, in that order, through the publisher recorded at admission. Every listed output must be in the run's result. A published value left out of the list stays a file of the run and is never sent. The control plane prepares every output (reads and checks its file) before the first write, so a bad file fails the job before EMPAIA has changed:
 
 - `continuous_pixelmap` publishes a one-channel score grid as a pixelmap on the slide. The pixelmap's range is [0, 1] and the publisher refuses a grid with scores outside it, so the grid must hold probabilities, not logits.
 - `primitive` publishes a `value` file as one `bool`, `integer`, `float` or `string`.
 
-Other value types have no publisher, so a pipeline whose output is an embedding table, regions or a multi-channel score grid cannot be offered in EMPAIA. Publishing a new EAD type means writing a publisher ([Writing Components](../guides/writing-components.md#empaia-converters-and-publishers)).
+Other value types have no publisher, so a pipeline whose listed output is an embedding table, regions or a multi-channel score grid cannot be offered in EMPAIA. Publishing a new EAD type means writing a publisher ([Writing Components](../guides/writing-components.md#empaia-converters-and-publishers)).
 ## Failure Behaviour
 
 **A job that cannot be admitted** is refused at submission: 422 for a request that will never work, and 503 `scheduling_unavailable` with the message "EMPAIA AppService is temporarily unavailable" when the App Service does not answer or answers 429 or 5xx, so JES can try again.
@@ -137,7 +137,7 @@ Other value types have no publisher, so a pipeline whose output is an embedding 
 
 **A publication that fails** is retried while nothing may have been written: a refused 429, or a failed read before the first write. Once a write may have landed, the execution fails with `empaia_finish_failed` or `provider_finish_outcome_unknown`, see [Troubleshooting](../guides/troubleshooting.md#empaia-jobs).
 
-A resent write can misreport one that already landed, so a failure after the first write is never retried.
+A resent write can misreport one that already landed, so a failure after the first write, even between two outputs, is never retried.
 
 **Deadlines.** The execution's deadline never lies beyond the job token's expiry, since reporting a failure needs the token.
 

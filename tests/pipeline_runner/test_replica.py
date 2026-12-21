@@ -80,7 +80,7 @@ def request(
     resolved: ResolvedPipeline,
     root: Path,
     *,
-    output_path: str | None = "out/heatmap.npz",
+    output_dir: str | None = "out",
     deadline: timedelta = timedelta(minutes=5),
     **inputs: str,
 ) -> PipelineRunRequest:
@@ -93,7 +93,7 @@ def request(
             parameters=None,
             input_access=InputAccessContext("shared_storage", {"root": str(root)}),
             deadline_at=datetime.now(UTC) + deadline,
-            output_path=output_path,
+            output_dir=output_dir,
         ),
         pipeline=resolved.document,
     )
@@ -134,28 +134,26 @@ def test_a_run_writes_its_output_where_the_request_says(
     assert model.calls == 49
 
 
-def test_without_an_output_path_the_output_is_named_after_itself_and_the_execution(
+def test_without_an_output_directory_it_is_named_after_the_pipeline_and_the_execution(
     resolved: ResolvedPipeline, storage: Path
 ) -> None:
     run_request = replace(
-        request(resolved, storage, output_path=None),
+        request(resolved, storage, output_dir=None),
         execution_context=ExecutionContext(execution_id="exec-1"),
     )
 
     result = run(run_request, handle(resolved), storage)
 
-    assert result.outputs["heatmap"].path == str(storage / "heatmap-exec-1.npz")
+    assert result.outputs["heatmap"].path == str(storage / "p1-exec-1" / "heatmap.npz")
 
 
 def test_a_run_without_an_execution_id_gets_a_random_one_in_the_name(
     resolved: ResolvedPipeline, storage: Path
 ) -> None:
-    result = run(
-        request(resolved, storage, output_path=None), handle(resolved), storage
-    )
+    result = run(request(resolved, storage, output_dir=None), handle(resolved), storage)
 
     assert re.fullmatch(
-        rf"{re.escape(str(storage))}/heatmap-[0-9a-f]{{32}}\.npz",
+        rf"{re.escape(str(storage))}/p1-[0-9a-f]{{32}}/heatmap\.npz",
         result.outputs["heatmap"].path,
     )
 
@@ -232,7 +230,7 @@ def test_a_root_outside_the_allowed_ones_is_refused(
     with pytest.raises(InvalidInvocation, match="not allowed"):
         run(request(resolved, storage), model, other)
     with pytest.raises(InvalidInvocation):
-        run(request(resolved, storage, output_path="../escape.npz"), model, storage)
+        run(request(resolved, storage, output_dir="../escape"), model, storage)
     assert model.calls == 0
 
 
@@ -276,8 +274,8 @@ class Watched(InputAccess):
     def input_path(self, name: str) -> Path:
         return self._shared.input_path(name)
 
-    def output_path(self, relative_path: str) -> Path:
-        return self._shared.output_path(relative_path)
+    def output_dir(self, relative_path: str) -> Path:
+        return self._shared.output_dir(relative_path)
 
     async def report_progress(self, fraction: float) -> None:
         if self._progress is not None:
@@ -485,10 +483,10 @@ def files(storage: Path) -> list[str]:
     return sorted(p.name for p in storage.rglob("*") if p.is_file())
 
 
-def test_a_model_failing_in_the_second_stage_keeps_the_file_it_would_have_replaced(
+def test_a_model_failing_in_the_second_stage_leaves_the_empty_destination_as_it_was(
     storage: Path, cascade: ResolvedPipeline
 ) -> None:
-    (storage / "map.npz").write_bytes(b"the previous map")
+    (storage / "map").mkdir()
     models = cascade_handles(cascade, fail_at=3)
     core = PipelineReplica(
         ReplicaSettings(shared_storage_roots=(storage,)),
@@ -497,12 +495,12 @@ def test_a_model_failing_in_the_second_stage_keeps_the_file_it_would_have_replac
     )
 
     with pytest.raises(RunFailure) as raised:
-        asyncio.run(core.run(request(cascade, storage, output_path="map.npz")))
+        asyncio.run(core.run(request(cascade, storage, output_dir="map")))
 
     assert raised.value.code == FailureCode.MODEL_FAILED
     assert models["second"].calls >= 3
-    assert (storage / "map.npz").read_bytes() == b"the previous map"
-    assert files(storage) == ["map.npz", "slide.tiff"]
+    assert list((storage / "map").iterdir()) == []
+    assert files(storage) == ["slide.tiff"]
 
 
 def test_cancelling_a_run_in_its_second_stage_leaves_nothing_behind(
@@ -565,7 +563,7 @@ def test_progress_across_both_stages_reaches_the_provider_in_order_and_ends_at_o
         progress_interval_seconds=0.001,
     )
 
-    asyncio.run(core.run(request(cascade, storage, output_path="map.npz")))
+    asyncio.run(core.run(request(cascade, storage, output_dir="map")))
 
     assert sent == sorted(sent)
     # Full once, at the end; a share of half belongs to each stage before it.

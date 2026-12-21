@@ -179,7 +179,7 @@ def resolve_run(
             for name, i in pipeline.inputs.items()
         },
         steps=[s.spelled_out() for s in pipeline.steps],
-        published=[pipeline.output.name],
+        published=[o.name for o in pipeline.outputs],
         models={
             model_id: ServedModel(digest=model.digest, declaration=model.declaration)
             for model_id, model in pipeline.models.items()

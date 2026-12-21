@@ -82,14 +82,14 @@ class EmpaiaInputAccess(InputAccess):
             raise InvalidInvocation(f"EMPAIA input {name!r} is unavailable")
         return path
 
-    def output_path(self, relative_path: str) -> Path:
-        """Resolve an output below the workspace's `outputs` and reject targets that escape the root.
+    def output_dir(self, relative_path: str) -> Path:
+        """Resolve an output directory below the workspace's `outputs` and reject targets that escape the root.
 
         Args:
-            relative_path: The path below `outputs`.
+            relative_path: The directory path below `outputs`.
 
         Returns:
-            The output path; it need not exist.
+            The output directory; it need not exist.
 
         Raises:
             InvalidInvocation: If the path escapes the attempt workspace.
@@ -100,7 +100,7 @@ class EmpaiaInputAccess(InputAccess):
         # Python 3.12 raises RuntimeError for a symlink loop.
         except (RuntimeError, ValueError) as error:
             raise InvalidInvocation(
-                "output path escapes the attempt workspace"
+                "output directory escapes the attempt workspace"
             ) from error
         return path
 

@@ -114,7 +114,7 @@ def test_progress_is_the_share_of_keys_done_skipped_tiles_included(
             ),
         ),
         {"slide": slide},
-        out / "heatmap.npz",
+        out / "heatmap",
         {"m1": model},
         concurrency=Concurrency(in_flight=1),
         report_progress=progress.append,
@@ -160,7 +160,7 @@ def test_progress_counts_every_key_of_a_stage_whose_tiles_are_all_dropped(
     written = run(
         resolved,
         {"slide": small},
-        tmp_path / "corners.h5",
+        tmp_path / "corners",
         {
             "segmenter": FakeHandle(lambda _: np.zeros((1, 256, 256), np.float32)),
             "grader": FakeHandle(lambda tile: corner(tile)[np.newaxis]),
@@ -169,7 +169,7 @@ def test_progress_counts_every_key_of_a_stage_whose_tiles_are_all_dropped(
     )
 
     # Nothing was found, so no tile was read; the header still names the producer.
-    table = embedding_table.read(written)
+    table = embedding_table.read(written["corners"])
     assert len(table.coordinates) == 0
     assert table.header.model_id == "grader"
     first_stage, second_stage = 8 * 6, 16 * 12
@@ -200,7 +200,7 @@ def test_inputs_are_read_under_the_names_the_file_gives_them(
 
     def tiles_read(inputs: dict[str, Path]) -> int:
         model = FakeHandle()
-        run(resolved, inputs, out / "heatmap.npz", {"m1": model})
+        run(resolved, inputs, out / f"run-{len(inputs)}", {"m1": model})
         return model.calls
 
     # Tiles start every 32 px: the 70 px region reaches 3 columns and 3 rows.
@@ -233,12 +233,12 @@ def test_the_published_value_is_written_when_its_stage_ends_and_later_stages_sti
     written = run(
         resolved,
         {"slide": slide},
-        out / "first_map.npz",
+        out / "first_map",
         {"first": FakeHandle(), "second": second},
     )
 
     assert second.calls == KEYS
-    assert score_grid.read(written).scored.all()
+    assert score_grid.read(written["first_map"]).scored.all()
 
 
 def test_a_run_keeps_a_full_model_batch_in_flight(
@@ -252,7 +252,7 @@ def test_a_run_keeps_a_full_model_batch_in_flight(
     run(
         resolved,
         {"slide": slide},
-        out / "heatmap.npz",
+        out / "heatmap",
         {"m1": model},
         concurrency=Concurrency(in_flight=1),
     )
@@ -289,10 +289,10 @@ def test_stacked_embeddings_come_out_in_key_order_whatever_order_they_finish(
         run(
             resolved,
             {"slide": pyramid},
-            tmp_path / "embeddings.h5",
+            tmp_path / "embeddings",
             {"encoder": FakeHandle(two_summaries, jitter=True)},
             concurrency=Concurrency(2, 16),
-        )
+        )["embeddings"]
     )
 
     rows = [(int(c[0]), int(c[1])) for c in table.coordinates]
@@ -343,7 +343,7 @@ def test_a_gathers_result_is_released_once_its_last_reader_is_done(
     run(
         resolved,
         {"slide": pyramid},
-        tmp_path / "map.npz",
+        tmp_path / "map",
         {tag: model(tag) for tag in "abc"},
     )
 
@@ -389,7 +389,7 @@ def test_a_run_that_stops_in_its_second_stage_releases_every_gather_it_opened(
             run_pipeline(
                 resolved.pipeline,
                 {"slide": pyramid},
-                tmp_path / "map.npz",
+                tmp_path / "map",
                 {"a": first, "b": second},
             )
         )
@@ -403,7 +403,7 @@ def test_a_run_that_stops_in_its_second_stage_releases_every_gather_it_opened(
 
     lines = log.read_text().splitlines()
     assert {"a release", "b release"} <= set(lines)
-    assert not (tmp_path / "map.npz").exists()
+    assert not (tmp_path / "map").exists()
 
 
 def test_a_model_free_pipeline_runs_without_handles(
@@ -419,7 +419,7 @@ def test_a_model_free_pipeline_runs_without_handles(
         ),
     )
 
-    grid = score_grid.read(run(resolved, {"slide": slide}, out / "heatmap.npz"))
+    grid = score_grid.read(run(resolved, {"slide": slide}, out / "heatmap")["heatmap"])
 
     assert grid.values.shape == (1, 8, 8)
     assert grid.scored.all()
@@ -468,7 +468,7 @@ def test_a_failing_model_fails_the_run_with_its_code_and_writes_nothing(
     retryable: bool,
 ) -> None:
     with pytest.raises(RunFailure) as raised:
-        run(heatmap(tmp_path), {"slide": slide}, out / "heatmap.npz", {"m1": model})
+        run(heatmap(tmp_path), {"slide": slide}, out / "heatmap", {"m1": model})
 
     assert (raised.value.code, raised.value.retryable) == (code, retryable)
     assert list(out.iterdir()) == []
@@ -480,7 +480,9 @@ def test_a_model_call_that_fails_once_is_retried_and_the_run_succeeds(
     model = FakeHandle(fail_at=5, failures=1)
 
     grid = score_grid.read(
-        run(heatmap(tmp_path), {"slide": slide}, out / "heatmap.npz", {"m1": model})
+        run(heatmap(tmp_path), {"slide": slide}, out / "heatmap", {"m1": model})[
+            "heatmap"
+        ]
     )
 
     assert grid.scored.all()
@@ -529,7 +531,7 @@ def test_an_unexpected_error_fails_the_run_as_internal_retrying_storage_errors(
         run(
             heatmap(tmp_path),
             {"slide": slide},
-            out / "heatmap.npz",
+            out / "heatmap",
             {"m1": FakeHandle()},
             report_progress=broken,
         )
@@ -557,7 +559,7 @@ def test_cancelling_a_run_twice_still_waits_for_running_reads_before_closing_the
 
     async def cancel_while_reading() -> None:
         task = asyncio.create_task(
-            run_pipeline(resolved.pipeline, {"slide": slide}, out / "t.npz", {})
+            run_pipeline(resolved.pipeline, {"slide": slide}, out / "t", {})
         )
         await asyncio.sleep(0.1)
         task.cancel()
@@ -574,7 +576,7 @@ def test_the_run_logs_the_time_each_step_takes(
     tmp_path: Path, slide: Path, out: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     with caplog.at_level(logging.INFO, logger="model_service.pipeline_runner"):
-        run(heatmap(tmp_path), {"slide": slide}, out / "h.npz", {"m1": FakeHandle()})
+        run(heatmap(tmp_path), {"slide": slide}, out / "h", {"m1": FakeHandle()})
 
     summary = caplog.records[-1].getMessage()
     assert "1 stages" in summary
@@ -584,13 +586,15 @@ def test_the_run_logs_the_time_each_step_takes(
 
 @pytest.mark.parametrize(
     "output",
-    ["slide.tiff", "slide.tiff/h.npz", "x" * 250 + ".npz"],
-    ids=["the input itself", "below a file", "a name too long"],
+    ["slide.tiff", "slide.tiff/h", "x" * 250, "taken"],
+    ids=["a file", "below a file", "a name too long", "a directory with entries"],
 )
-def test_an_output_that_does_not_fit_is_refused(
+def test_an_output_directory_that_does_not_fit_is_refused_and_left_intact(
     tmp_path: Path, slide: Path, output: str
 ) -> None:
     resolved = heatmap(tmp_path)
+    (tmp_path / "taken").mkdir()
+    (tmp_path / "taken" / "keep.txt").write_text("results")
     before = {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
 
     with pytest.raises(InvalidInvocation):
@@ -599,15 +603,51 @@ def test_an_output_that_does_not_fit_is_refused(
     assert {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()} == before
 
 
-def test_a_directory_given_as_an_output_is_refused_and_left_intact(
+def test_every_published_value_lands_in_one_directory_named_after_it(
     tmp_path: Path, slide: Path, out: Path
 ) -> None:
-    (out / "keep.txt").write_text("results")
+    resolved = resolve(
+        tmp_path / "catalog",
+        loop(
+            "tile_size: 64, mpp: 0.5",
+            "{model: m1}",
+            "stitch",
+            keys="keep_as: scores, publish: heatmap",
+        )
+        + ", {step: max, from: {scores: scores}, publish: peak}",
+        {"m1": model_file()},
+    )
+    destination = out / "empty"
+    destination.mkdir()
 
-    with pytest.raises(InvalidInvocation, match="is a directory"):
-        run(heatmap(tmp_path), {"slide": slide}, out, {"m1": FakeHandle()})
+    written = run(resolved, {"slide": slide}, destination, {"m1": FakeHandle()})
 
-    assert (out / "keep.txt").read_text() == "results"
+    assert written == {
+        "heatmap": destination / "heatmap.npz",
+        "peak": destination / "peak.json",
+    }
+    assert sorted(p.name for p in destination.iterdir()) == ["heatmap.npz", "peak.json"]
+    assert score_grid.read(written["heatmap"]).scored.all()
+    peak = value_file.read(written["peak"])
+    assert isinstance(peak, float)
+    assert 0 <= peak <= 1
+
+
+def test_a_run_that_publishes_nothing_creates_no_directory(
+    tmp_path: Path, slide: Path, out: Path
+) -> None:
+    resolved = resolve(
+        tmp_path / "catalog",
+        loop(
+            "tile_size: 64, mpp: 0.5", "{model: m1}", "stitch", keys="keep_as: scores"
+        ),
+        {"m1": model_file()},
+    )
+
+    written = run(resolved, {"slide": slide}, out / "run", {"m1": FakeHandle()})
+
+    assert written == {}
+    assert list(out.iterdir()) == []
 
 
 def test_a_pipeline_runs_again_with_components_of_its_own(
@@ -615,10 +655,10 @@ def test_a_pipeline_runs_again_with_components_of_its_own(
 ) -> None:
     resolved = heatmap(tmp_path)
 
-    first = run(resolved, {"slide": slide}, out / "a.npz", {"m1": FakeHandle()})
-    second = run(resolved, {"slide": slide}, out / "b.npz", {"m1": FakeHandle()})
+    first = run(resolved, {"slide": slide}, out / "a", {"m1": FakeHandle()})
+    second = run(resolved, {"slide": slide}, out / "b", {"m1": FakeHandle()})
 
-    a, b = score_grid.read(first), score_grid.read(second)
+    a, b = score_grid.read(first["heatmap"]), score_grid.read(second["heatmap"])
     # Tiles arrive in key order, so the maps are the same to the bit.
     np.testing.assert_array_equal(a.values, b.values)
     np.testing.assert_array_equal(a.scored, b.scored)
@@ -641,7 +681,7 @@ def test_a_statistic_of_a_stitched_map_is_published_as_a_value(
     )
     handle = FakeHandle()
 
-    written = run(resolved, {"slide": slide}, out / "average.json", {"m1": handle})
+    written = run(resolved, {"slide": slide}, out / "average", {"m1": handle})
 
     # The disc is pinker than the glass; every cell above 0.5 averages above it.
-    assert 0.5 <= value_file.read(written) <= 1.0
+    assert 0.5 <= value_file.read(written["average"]) <= 1.0

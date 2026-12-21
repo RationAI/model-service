@@ -137,11 +137,11 @@ curl -X POST http://localhost:8080/v1/pipelines/virchow2-embeddings/schedule \
   -d '{
         "inputs": {"slide": {"kind": "shared_path", "path": "slides/a.mrxs"}},
         "input_access": {"kind": "shared_storage", "state": {"root": "/mnt/data"}},
-        "output_path": "out/a-embeddings.h5"
+        "output_dir": "out/a"
       }'
 ```
 
-The answer is `202 Accepted` with the new execution. Poll it with its `id` until `status` is `succeeded`; the embeddings are then at `/mnt/data/out/a-embeddings.h5`:
+The answer is `202 Accepted` with the new execution. Poll it with its `id` until `status` is `succeeded`; the embeddings are then at `/mnt/data/out/a/embeddings.h5`:
 
 ```bash
 curl http://localhost:8080/v1/executions/<execution-id>
