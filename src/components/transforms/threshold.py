@@ -8,15 +8,11 @@ import numpy as np
 from pydantic import Field
 
 from components import MASK, Items, ItemTransform, Options, PictureMask, Value
+from components.transforms._rows import row_blocks
 
 
 if TYPE_CHECKING:
     from components import Others
-
-
-# Rows of the map compared with the threshold at once, so a map the size of a
-# slide level is never held as floats beside its boolean result.
-ROWS_AT_ONCE = 1024
 
 
 class ThresholdOptions(Options):
@@ -75,8 +71,7 @@ class Threshold(ItemTransform):
             raise ValueError("threshold reads one stitched map")
         ((scores,),), (stitched,) = items.values, items.placements
         positive = np.empty(scores.shape, bool)
-        for first in range(0, len(scores), ROWS_AT_ONCE):
-            rows = slice(first, first + ROWS_AT_ONCE)
+        for rows in row_blocks(len(scores)):
             # NaN, a cell no tile scored, is below every threshold.
             positive[rows] = scores[rows] >= self.options.at_least
         mask = PictureMask(positive, stitched.over(*positive.shape))

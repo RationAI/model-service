@@ -150,7 +150,7 @@ pipeline ends in `stitch` and then `score_pyramid`.
 - **Media type:** `application/vnd.rationai.value+json; version=1`
 - **File suffix:** `.json`
 - **Value type:** `value`
-- **Made by:** no component yet
+- **Made by:** [`divide`](components.md#divide-item-transform), [`fraction`](components.md#fraction-item-transform), [`max`](components.md#max-item-transform), [`mean`](components.md#mean-item-transform)
 - **Published to EMPAIA by:** [`primitive`](components.md#primitive-publisher) as `bool`, `float`, `integer`, `string`
 - **Code:** `src/components/value_types/value.py`
 

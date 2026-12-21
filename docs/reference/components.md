@@ -193,6 +193,34 @@ the transform runs.
 | --- | --- | --- | --- |
 | `registers` | integer ≥ 0 | `0` | Register tokens after the class token, left out of the mean (Virchow2 has 4). |
 
+### `divide` (item transform)
+
+Gives the numerator over the denominator.
+
+`{step: divide, from: {numerator: positive_share, denominator: tissue_share}}`.
+A zero denominator gives 0.0, as a statistic of nothing does.
+
+- **Usable in:** pipeline `steps:`
+- **Example:** `{step: divide, from: {numerator: <name>}}`
+- **Arguments:** `numerator` (main): `value float64 (one item)`<br>`denominator`: `value float64 (one item)`
+- **Gives:** `value float64 (one item)`
+- **Code:** `src/components/transforms/divide.py`
+
+### `fraction` (item transform)
+
+Gives the share of a mask's cells that are in, from 0 to 1.
+
+`{step: fraction, from: {mask: positive}, keep_as: positive_share}`.
+Every cell of the mask's own grid counts, those no tile scored included, so
+the share of a threshold mask is of the whole map. A mask of regions has
+no cells and is refused; intersect it with a picture first.
+
+- **Usable in:** pipeline `steps:`
+- **Example:** `{step: fraction, from: {mask: <name>}}`
+- **Arguments:** `mask` (main): `mask bool (one item)`
+- **Gives:** `value float64 (one item)`
+- **Code:** `src/components/transforms/fraction.py`
+
 ### `intersect` (item transform)
 
 Makes one mask of what several masks all hold.
@@ -225,6 +253,34 @@ one closest in size to the slide's coarse tissue level, the level
 - **Arguments:** `slide` (main): `slide object (one item)`<br>`image`: `image uint8[3,?,?] (one item)`
 - **Gives:** `mask bool (one item)`
 - **Code:** `src/components/transforms/mask_image.py`
+
+### `max` (item transform)
+
+Gives the highest score of a stitched map.
+
+`{step: max, from: {scores: probability}, publish: maximum_prediction}`.
+Cells no tile scored are ignored; a map with none gives 0.0.
+
+- **Usable in:** pipeline `steps:`
+- **Example:** `{step: max, from: {scores: <name>}}`
+- **Arguments:** `scores` (main): `scores float32[1,?,?] (one item)`
+- **Gives:** `value float64 (one item)`
+- **Code:** `src/components/transforms/max.py`
+
+### `mean` (item transform)
+
+Gives the average score of a stitched map.
+
+`{step: mean, from: {scores: probability, masks: [positive]}, publish: average_prediction}`.
+With `masks`, only cells every mask holds count; each mask is asked by the
+cells' centres, whatever its own grid. Cells no tile scored are ignored.
+Nothing to average gives 0.0.
+
+- **Usable in:** pipeline `steps:`
+- **Example:** `{step: mean, from: {scores: <name>}}`
+- **Arguments:** `scores` (main): `scores float32[1,?,?] (one item)`<br>`masks`: list of `mask bool (one item)`
+- **Gives:** `value float64 (one item)`
+- **Code:** `src/components/transforms/mean.py`
 
 ### `normalize` (transform)
 

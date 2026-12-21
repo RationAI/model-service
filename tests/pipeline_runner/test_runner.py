@@ -21,6 +21,7 @@ from components import InvalidInvocation
 from components.value_types import regions
 from components.value_types import scores as score_grid
 from components.value_types import table as embedding_table
+from components.value_types import value as value_file
 from model_service.contracts.failures import RunFailure
 from model_service.model_host.guards import (
     ModelInputError,
@@ -621,3 +622,26 @@ def test_a_pipeline_runs_again_with_components_of_its_own(
     # Tiles arrive in key order, so the maps are the same to the bit.
     np.testing.assert_array_equal(a.values, b.values)
     np.testing.assert_array_equal(a.scored, b.scored)
+
+
+def test_a_statistic_of_a_stitched_map_is_published_as_a_value(
+    tmp_path: Path, slide: Path, out: Path
+) -> None:
+    resolved = resolve(
+        tmp_path / "catalog",
+        loop(
+            "tile_size: 64, mpp: 0.5",
+            "{model: m1}",
+            "stitch",
+            keys="keep_as: scores",
+        )
+        + ", {step: threshold, from: {scores: scores}, at_least: 0.5, keep_as: bright}"
+        + ", {step: mean, from: {scores: scores, masks: [bright]}, publish: average}",
+        {"m1": model_file()},
+    )
+    handle = FakeHandle()
+
+    written = run(resolved, {"slide": slide}, out / "average.json", {"m1": handle})
+
+    # The disc is pinker than the glass; every cell above 0.5 averages above it.
+    assert 0.5 <= value_file.read(written) <= 1.0

@@ -109,6 +109,15 @@ Put them before the loop they should affect, keep each one with `keep_as`, and l
 
 A picture mask can be published like a score map, as a [`mask_grid`](../reference/formats.md#mask_grid), for example `{step: tissue_otsu, from: {slide: slide}, keep_as: tissue, publish: tissue_mask}`. A mask of regions has no grid and cannot be written. A `providers.empaia` output of type `continuous_pixelmap` shows a mask as 1 where it says yes.
 
+### Numbers About a Slide
+
+These steps give one number, which a step can `publish` (an EMPAIA output of type `float`) or `keep_as` for `divide`. A map with nothing to count gives 0.0, and cells no tile scored are ignored where a score is read.
+
+- `max`: the highest score of a stitched map.
+- `mean`: the average score, `from: {scores: <name>, masks: [<name>, ...]}`; with `masks` only the cells every mask holds count, each asked by the cell's centre.
+- `fraction`: the share of a mask's own grid that is in, those no tile scored included. A mask of regions has no grid and is refused; intersect it with a picture first.
+- `divide`: `from: {numerator: <name>, denominator: <name>}`; a zero denominator gives 0.0.
+
 ### `parameters`
 
 Declare a parameter with a default, then bind an option to it with `{parameter: <name>}`, as `stride_fraction` in the file above.

@@ -177,3 +177,7 @@ class Value:
 MASK = Value(type="mask", dtype="bool", count="one")
 """Where on a slide something holds: a `PictureMask` or a `PolygonMask`, which
 `tiles` and the steps that read masks take."""
+
+
+NUMBER = Value(type="value", dtype="float64", shape=(), count="one")
+"""One number about a slide, what the statistics steps give and a publisher posts."""

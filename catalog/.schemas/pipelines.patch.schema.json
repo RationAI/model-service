@@ -1304,6 +1304,174 @@
       "title": "cls_mean_pool (transform)",
       "type": "object"
     },
+    "components__transforms__divide__transform_divide__1": {
+      "additionalProperties": false,
+      "description": "Gives the numerator over the denominator.",
+      "properties": {
+        "step": {
+          "const": "divide",
+          "description": "The transform `divide`.",
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "title": "divide (transform)",
+      "type": "object"
+    },
+    "components__transforms__divide__transform_divide__2": {
+      "additionalProperties": false,
+      "description": "Gives the numerator over the denominator.",
+      "properties": {
+        "from": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Binds each argument to a name of an input or kept value, or a list of names for a list argument. Without it the main argument takes the value of the step above.",
+          "title": "From"
+        },
+        "keep_as": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Names the value so later steps can read it.",
+          "title": "Keep As"
+        },
+        "publish": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Writes the value as a run output under this name.",
+          "title": "Publish"
+        },
+        "step": {
+          "const": "divide",
+          "description": "The transform `divide`.",
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "title": "divide (transform)",
+      "type": "object"
+    },
+    "components__transforms__fraction__transform_fraction__1": {
+      "additionalProperties": false,
+      "description": "Gives the share of a mask's cells that are in, from 0 to 1.",
+      "properties": {
+        "step": {
+          "const": "fraction",
+          "description": "The transform `fraction`.",
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "title": "fraction (transform)",
+      "type": "object"
+    },
+    "components__transforms__fraction__transform_fraction__2": {
+      "additionalProperties": false,
+      "description": "Gives the share of a mask's cells that are in, from 0 to 1.",
+      "properties": {
+        "from": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Binds each argument to a name of an input or kept value, or a list of names for a list argument. Without it the main argument takes the value of the step above.",
+          "title": "From"
+        },
+        "keep_as": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Names the value so later steps can read it.",
+          "title": "Keep As"
+        },
+        "publish": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Writes the value as a run output under this name.",
+          "title": "Publish"
+        },
+        "step": {
+          "const": "fraction",
+          "description": "The transform `fraction`.",
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "title": "fraction (transform)",
+      "type": "object"
+    },
     "components__transforms__intersect__transform_intersect__1": {
       "additionalProperties": false,
       "description": "Makes one mask of what several masks all hold.",
@@ -1470,6 +1638,174 @@
         }
       },
       "title": "mask_image (transform)",
+      "type": "object"
+    },
+    "components__transforms__max__transform_max__1": {
+      "additionalProperties": false,
+      "description": "Gives the highest score of a stitched map.",
+      "properties": {
+        "step": {
+          "const": "max",
+          "description": "The transform `max`.",
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "title": "max (transform)",
+      "type": "object"
+    },
+    "components__transforms__max__transform_max__2": {
+      "additionalProperties": false,
+      "description": "Gives the highest score of a stitched map.",
+      "properties": {
+        "from": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Binds each argument to a name of an input or kept value, or a list of names for a list argument. Without it the main argument takes the value of the step above.",
+          "title": "From"
+        },
+        "keep_as": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Names the value so later steps can read it.",
+          "title": "Keep As"
+        },
+        "publish": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Writes the value as a run output under this name.",
+          "title": "Publish"
+        },
+        "step": {
+          "const": "max",
+          "description": "The transform `max`.",
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "title": "max (transform)",
+      "type": "object"
+    },
+    "components__transforms__mean__transform_mean__1": {
+      "additionalProperties": false,
+      "description": "Gives the average score of a stitched map.",
+      "properties": {
+        "step": {
+          "const": "mean",
+          "description": "The transform `mean`.",
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "title": "mean (transform)",
+      "type": "object"
+    },
+    "components__transforms__mean__transform_mean__2": {
+      "additionalProperties": false,
+      "description": "Gives the average score of a stitched map.",
+      "properties": {
+        "from": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Binds each argument to a name of an input or kept value, or a list of names for a list argument. Without it the main argument takes the value of the step above.",
+          "title": "From"
+        },
+        "keep_as": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Names the value so later steps can read it.",
+          "title": "Keep As"
+        },
+        "publish": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Writes the value as a run output under this name.",
+          "title": "Publish"
+        },
+        "step": {
+          "const": "mean",
+          "description": "The transform `mean`.",
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "title": "mean (transform)",
       "type": "object"
     },
     "components__transforms__normalize__transform_normalize__1": {
@@ -2613,10 +2949,22 @@
                   "$ref": "#/$defs/components__transforms__cls_mean_pool__transform_cls_mean_pool__2"
                 },
                 {
+                  "$ref": "#/$defs/components__transforms__divide__transform_divide__2"
+                },
+                {
+                  "$ref": "#/$defs/components__transforms__fraction__transform_fraction__2"
+                },
+                {
                   "$ref": "#/$defs/components__transforms__intersect__transform_intersect__2"
                 },
                 {
                   "$ref": "#/$defs/components__transforms__mask_image__transform_mask_image__2"
+                },
+                {
+                  "$ref": "#/$defs/components__transforms__max__transform_max__2"
+                },
+                {
+                  "$ref": "#/$defs/components__transforms__mean__transform_mean__2"
                 },
                 {
                   "$ref": "#/$defs/components__transforms__normalize__transform_normalize__2"
@@ -2685,10 +3033,22 @@
                     "$ref": "#/$defs/components__transforms__cls_mean_pool__transform_cls_mean_pool__1"
                   },
                   {
+                    "$ref": "#/$defs/components__transforms__divide__transform_divide__1"
+                  },
+                  {
+                    "$ref": "#/$defs/components__transforms__fraction__transform_fraction__1"
+                  },
+                  {
                     "$ref": "#/$defs/components__transforms__intersect__transform_intersect__1"
                   },
                   {
                     "$ref": "#/$defs/components__transforms__mask_image__transform_mask_image__1"
+                  },
+                  {
+                    "$ref": "#/$defs/components__transforms__max__transform_max__1"
+                  },
+                  {
+                    "$ref": "#/$defs/components__transforms__mean__transform_mean__1"
                   },
                   {
                     "$ref": "#/$defs/components__transforms__normalize__transform_normalize__1"
@@ -2756,10 +3116,22 @@
                   "$ref": "#/$defs/components__transforms__cls_mean_pool__transform_cls_mean_pool__1"
                 },
                 {
+                  "$ref": "#/$defs/components__transforms__divide__transform_divide__1"
+                },
+                {
+                  "$ref": "#/$defs/components__transforms__fraction__transform_fraction__1"
+                },
+                {
                   "$ref": "#/$defs/components__transforms__intersect__transform_intersect__1"
                 },
                 {
                   "$ref": "#/$defs/components__transforms__mask_image__transform_mask_image__1"
+                },
+                {
+                  "$ref": "#/$defs/components__transforms__max__transform_max__1"
+                },
+                {
+                  "$ref": "#/$defs/components__transforms__mean__transform_mean__1"
                 },
                 {
                   "$ref": "#/$defs/components__transforms__normalize__transform_normalize__1"
@@ -2902,10 +3274,22 @@
                 "$ref": "#/$defs/components__transforms__cls_mean_pool__transform_cls_mean_pool__2"
               },
               {
+                "$ref": "#/$defs/components__transforms__divide__transform_divide__2"
+              },
+              {
+                "$ref": "#/$defs/components__transforms__fraction__transform_fraction__2"
+              },
+              {
                 "$ref": "#/$defs/components__transforms__intersect__transform_intersect__2"
               },
               {
                 "$ref": "#/$defs/components__transforms__mask_image__transform_mask_image__2"
+              },
+              {
+                "$ref": "#/$defs/components__transforms__max__transform_max__2"
+              },
+              {
+                "$ref": "#/$defs/components__transforms__mean__transform_mean__2"
               },
               {
                 "$ref": "#/$defs/components__transforms__normalize__transform_normalize__2"

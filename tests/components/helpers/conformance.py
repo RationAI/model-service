@@ -240,7 +240,11 @@ def _one_item_transform(
         count=takes.count,
     )
     want = replace(contract.gives.given(contract.takes, taken), count="many")
-    return failures + _value_matches(want, np.asarray(out.values), "gives")
+    values = np.asarray(out.values)
+    if transform.gives.type == "value":
+        # A number is held as a Python float, which an object array stores.
+        values = values.astype(np.float64)
+    return failures + _value_matches(want, values, "gives")
 
 
 def _value_matches(declared: Value, values: np.ndarray, what: str) -> list[str]:

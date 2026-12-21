@@ -19,6 +19,7 @@ from components import (
     Gather,
     Grid,
     Items,
+    PictureMask,
     Placement,
     Producer,
     Split,
@@ -83,6 +84,8 @@ def fake_run(component: Chained, work_dir: Path) -> Iterator[tuple[Items, Others
                 others[name] = []
             elif argument.value.optional:
                 others[name] = None
+            elif argument.value.type == "value":
+                others[name] = Items.one(0.5, UNPLACED)
             elif argument.value.type == "image":
                 path = mask_file(work_dir / f"{name}.tiff", np.ones((64, 64), bool))
                 others[name] = Items.one(path, UNPLACED)
@@ -117,12 +120,18 @@ def fake_items(value: Value, count: int, first: int = 0) -> Items:
         first: The index of the first item, so later batches follow earlier ones.
 
     Returns:
-        The items, keyed `(0, 8 i)` from `i = first`.
+        The items, keyed `(0, 8 i)` from `i = first`; a mask is a picture of
+        the whole tile.
     """
     indices = range(first, first + count)
+    values = fake_values(value, count)
+    if value.type == "mask":
+        values = np.empty(count, dtype=object)
+        for i in range(count):
+            values[i] = PictureMask(np.ones((4, 4), bool), FAKE_LEVEL)
     return Items(
         tuple((0, 8 * i) for i in indices),
-        fake_values(value, count),
+        values,
         tuple(replace(FAKE_LEVEL, x=8 * i, width=64, height=64) for i in indices),
     )
 

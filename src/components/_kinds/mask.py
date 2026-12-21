@@ -63,6 +63,17 @@ class Mask(ABC):
         """
 
     @abstractmethod
+    def share(self) -> float:
+        """The share of the mask's own grid that is in.
+
+        Returns:
+            True cells over all cells, from 0 to 1.
+
+        Raises:
+            InvalidInvocation: If the mask has no grid.
+        """
+
+    @abstractmethod
     def as_picture(self) -> PictureMask:
         """The mask as a picture, for what is written as a file.
 
@@ -195,6 +206,14 @@ class PictureMask(Mask):
             self.placement,
         )
 
+    def share(self) -> float:
+        """The share of the picture's cells that are in.
+
+        Returns:
+            True cells over all cells of the raster.
+        """
+        return int(np.count_nonzero(self.pixels)) / self.pixels.size
+
     def as_picture(self) -> PictureMask:
         """The picture itself.
 
@@ -284,6 +303,17 @@ class PolygonMask(Mask):
             grid.y * scale,
         )
         return geometry_mask(shapes, (rows, columns), transform, invert=True)
+
+    def share(self) -> float:
+        """Refuse: regions have no cells to count.
+
+        Raises:
+            InvalidInvocation: Always.
+        """
+        raise InvalidInvocation(
+            "a mask of regions has no cells to take a share of; intersect it "
+            "with a picture mask, such as tissue, first"
+        )
 
     def as_picture(self) -> PictureMask:
         """Refuse: regions have no grid.
