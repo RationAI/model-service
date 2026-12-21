@@ -243,7 +243,7 @@ class Tiles(Split):
             partial(held.values[0].passes, min_fraction=self.options.min_valid_fraction)
             for held in others.many("masks")
         ]
-        if drawn := others.optional("regions"):
+        if (drawn := others.optional("regions")) is not None:
             passes.append(Drawn(tuple(r.geometry for r in drawn.values[0])).passes)
 
         def load(key: Key) -> Items:

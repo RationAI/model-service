@@ -23,17 +23,15 @@ from components.transforms.mask_image import MaskImage
 from components.transforms.mask_scores import MaskScores
 from components.transforms.threshold import Threshold
 from components.transforms.tissue_otsu import TissueOtsu
-from components.value_types import regions
+from components.value_types import image_file, regions
 from components.value_types.regions import Region
 from components.value_types.slide import as_input as as_slide
 from tests.components.helpers import fake_slide, mask_file
-from tests.components.helpers.splitting import make_mask, run_split
+from tests.components.helpers.splitting import run_split, tissue_mask
 
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-    from components import ItemTransform
 
 
 TILES = {"tile_size": 256, "mpp": 0.25, "stride_fraction": 1.0}
@@ -53,13 +51,17 @@ YES = block(slice(10, 30), slice(20, 50))
 YES_CORNERS = {(x, y) for x in range(512, 1537, 256) for y in (256, 512, 768)}
 
 
-def corners(
-    mask_steps: list[ItemTransform], slide: Path, tmp_path: Path, **inputs: Path
-) -> Any:
+def mask_image(slide: Path, image: Path) -> Items:
+    with (
+        as_slide(slide, "slide") as item,
+        image_file.as_input(image, "tissue_mask") as given,
+    ):
+        return MaskImage.from_options({}).transform(item, Others({"image": given}))
+
+
+def corners(slide: Path, masks: list[Items] | None = None, **inputs: Path) -> Any:
     cut = run_split(
-        Tiles.from_options(TILES),
-        {"slide": slide, **inputs},
-        mask_steps=mask_steps,
+        Tiles.from_options(TILES), {"slide": slide, **inputs}, masks=masks or ()
     )
     return {(k[-1], k[-2]) for k in cut.items.keys}
 
@@ -69,12 +71,7 @@ def test_a_mask_image_lets_through_exactly_the_tiles_over_its_yes_block(
 ) -> None:
     mask = mask_file(tmp_path / "mask.tiff", YES)
 
-    kept = corners(
-        [MaskImage.from_options({})],
-        positional,
-        tmp_path,
-        tissue_mask=mask,
-    )
+    kept = corners(positional, [mask_image(positional, mask)])
 
     assert kept == YES_CORNERS
 
@@ -87,12 +84,7 @@ def test_a_mask_image_reads_the_level_closest_in_size_to_the_tissue_level(
     everything = np.ones((142, 190), bool)
     mask = mask_file(tmp_path / "mask.tiff", everything, levels=[YES])
 
-    kept = corners(
-        [MaskImage.from_options({})],
-        positional,
-        tmp_path,
-        tissue_mask=mask,
-    )
+    kept = corners(positional, [mask_image(positional, mask)])
 
     assert kept == YES_CORNERS
 
@@ -103,7 +95,7 @@ def test_a_mask_of_another_shape_than_the_slide_is_refused(
     mask = mask_file(tmp_path / "mask.tiff", np.ones((95, 95), bool))
 
     with pytest.raises(InvalidInvocation, match="different shape"):
-        corners([MaskImage.from_options({})], positional, tmp_path, tissue_mask=mask)
+        corners(positional, [mask_image(positional, mask)])
 
 
 def test_a_mask_image_of_another_resolution_lines_up_with_the_slide(
@@ -114,12 +106,7 @@ def test_a_mask_image_of_another_resolution_lines_up_with_the_slide(
         tmp_path / "mask.tiff", block(slice(20, 60), slice(40, 100), (142, 190))
     )
 
-    kept = corners(
-        [MaskImage.from_options({})],
-        positional,
-        tmp_path,
-        tissue_mask=mask,
-    )
+    kept = corners(positional, [mask_image(positional, mask)])
 
     assert kept == YES_CORNERS
 
@@ -131,20 +118,13 @@ def test_a_mask_image_refuses_an_unreadable_file(
     garbage.write_text("not an image")
 
     with pytest.raises(InvalidInvocation, match="'image' is not a readable"):
-        corners(
-            [MaskImage.from_options({})],
-            positional,
-            tmp_path,
-            tissue_mask=garbage,
-        )
+        corners(positional, [mask_image(positional, garbage)])
 
 
-def test_tissue_otsu_gives_the_mask_find_tissue_makes(
-    tmp_path: Path, pyramid: Path
-) -> None:
+def test_tissue_otsu_gives_the_mask_find_tissue_makes(pyramid: Path) -> None:
     with ExitStack() as stack:
         slide = stack.enter_context(as_slide(pyramid, "slide"))
-        mask = make_mask(TissueOtsu.from_options({}), slide, {}, stack)
+        mask = TissueOtsu.from_options({}).transform(slide, Others())
         found = find_tissue(slide.values[0])
 
     picture = mask.values[0]
@@ -162,7 +142,7 @@ def test_a_slide_tissue_detection_cannot_work_on_is_the_callers_error(
     flat = fake_slide(tmp_path / "flat.tiff", np.full((256, 256, 3), 240, np.uint8))
 
     with pytest.raises(InvalidInvocation) as raised:
-        corners([TissueOtsu.from_options({})], flat, tmp_path)
+        corners(flat, [tissue_mask(flat)])
 
     assert "too uniform" in str(raised.value)
 
@@ -177,16 +157,14 @@ def test_regions_let_through_the_tiles_that_share_area_with_a_region(
 ) -> None:
     drawn = write_regions(tmp_path / "roi.geojson", box(300, 300, 700, 500))
 
-    kept = corners([], positional, tmp_path, region_of_interest=drawn)
+    kept = corners(positional, region_of_interest=drawn)
 
     # x 300..700 touches tiles at 256, 512; y 300..500 touches the row at 256.
     assert kept == {(256, 256), (512, 256)}
 
 
-def test_without_regions_the_whole_slide_is_cut(
-    tmp_path: Path, positional: Path
-) -> None:
-    unbounded = corners([], positional, tmp_path)
+def test_without_regions_the_whole_slide_is_cut(positional: Path) -> None:
+    unbounded = corners(positional)
 
     assert len(unbounded) == 12 * 9
 
@@ -194,7 +172,7 @@ def test_without_regions_the_whole_slide_is_cut(
 def test_a_file_of_no_regions_holds_nothing(tmp_path: Path, positional: Path) -> None:
     empty = write_regions(tmp_path / "roi.geojson")
 
-    kept = corners([], positional, tmp_path, region_of_interest=empty)
+    kept = corners(positional, region_of_interest=empty)
 
     assert kept == set()
 
@@ -206,7 +184,7 @@ def test_a_malformed_region_of_interest_is_the_callers_error(
     path.write_text("not json")
 
     with pytest.raises(InvalidInvocation, match="region_of_interest"):
-        corners([], positional, tmp_path, region_of_interest=path)
+        corners(positional, region_of_interest=path)
 
 
 def test_masks_and_regions_must_all_let_a_tile_through(
@@ -215,13 +193,7 @@ def test_masks_and_regions_must_all_let_a_tile_through(
     mask = mask_file(tmp_path / "mask.tiff", YES)
     drawn = write_regions(tmp_path / "roi.geojson", box(1000, 0, 3040, 2280))
 
-    kept = corners(
-        [MaskImage.from_options({})],
-        positional,
-        tmp_path,
-        tissue_mask=mask,
-        region_of_interest=drawn,
-    )
+    kept = corners(positional, [mask_image(positional, mask)], region_of_interest=drawn)
 
     # The block's tiles at x from 1024 on, which the region reaches (x 1000..).
     assert kept == {(x, y) for (x, y) in YES_CORNERS if x >= 768}
@@ -238,8 +210,8 @@ def test_a_tile_must_be_valid_by_at_least_the_minimum_fraction(
     mask = mask_file(tmp_path / "mask.tiff", block(slice(None), slice(20, None)))
     cut = run_split(
         Tiles.from_options({**TILES, "min_valid_fraction": fraction}),
-        {"slide": positional, "tissue_mask": mask},
-        mask_steps=[MaskImage.from_options({})],
+        {"slide": positional},
+        masks=[mask_image(positional, mask)],
     )
 
     assert ((512, 256) in {(k[-1], k[-2]) for k in cut.items.keys}) is expected

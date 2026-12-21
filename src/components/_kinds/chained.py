@@ -11,7 +11,7 @@ a pipeline step, beside the catalog's model step.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from components._kinds.component import Component
@@ -84,8 +84,7 @@ class Others:
             Its item.
         """
         value = self._single[name]
-        if value is None:
-            raise KeyError(name)
+        assert value is not None
         return value
 
     def optional(self, name: str) -> Items | None:
@@ -124,7 +123,7 @@ class Chained(Component):
         takes: The value its main argument takes.
         gives: The value it gives.
         main: The name of the main argument, which `takes` describes and which
-            a step without `from:` binds to the value of the step above.
+            a step's `from:` must bind.
         others: Its other arguments, by name, in order.
         counts: The item counts a kind's `takes` and `gives` must declare,
             e.g. one and many for a split; None for the transform kind,
@@ -146,24 +145,20 @@ class Chained(Component):
                 option or argument is named like a step key or twice.
         """
         super().__init_subclass__(**kwargs)
-        if "name" in cls.__dict__ and (
-            clash := sorted(
-                RESERVED & {*cls.Options.model_fields, cls.main, *cls.others}
-            )
+        if "name" not in cls.__dict__:
+            return
+        if clash := sorted(
+            RESERVED & {*cls.Options.model_fields, cls.main, *cls.others}
         ):
             raise TypeError(
                 f"{cls.__qualname__}: {', '.join(clash)} is a step key, not a "
                 "name for an option or an argument"
             )
-        if "name" in cls.__dict__ and cls.main in cls.others:
+        if cls.main in cls.others:
             raise TypeError(
                 f"{cls.__qualname__}: argument {cls.main!r} is declared twice"
             )
-        if (
-            "name" in cls.__dict__
-            and cls.counts is not None
-            and (cls.takes.count, cls.gives.count) != cls.counts
-        ):
+        if cls.counts is not None and (cls.takes.count, cls.gives.count) != cls.counts:
             takes, gives = (_items(count) for count in cls.counts)
             raise TypeError(
                 f"{cls.__qualname__} is a {cls.kind}: `takes` must be {takes} and "
@@ -226,13 +221,7 @@ class Chained(Component):
         Returns:
             Argument name to what it takes.
         """
-        return {
-            self.main: Argument(self.link(incoming).takes),
-            **{
-                name: replace(a, value=a.value.resolve(self.options))
-                for name, a in self.others.items()
-            },
-        }
+        return {self.main: Argument(self.link(incoming).takes), **self.others}
 
     def as_step(self) -> dict[str, Any]:
         """The component as a pipeline step with every option written out.

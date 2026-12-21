@@ -38,7 +38,7 @@ class Placement:
         downsample: The level's downsample from level 0.
         level_size: The level's whole width and height. Levels of a slide
             file have their own sizes, so a downsample alone does not map a
-            window of one level onto another exactly; a picture mask maps
+            window of one level onto another exactly; a mask maps
             through these sizes.
         level_mpp: The level's microns per pixel, `(x, y)`.
         scale: The resolution of the data: data pixels per pixel of the

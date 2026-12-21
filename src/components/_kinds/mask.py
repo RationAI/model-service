@@ -135,7 +135,7 @@ class Drawn:
     """Regions in level-0 pixels, such as the area a pathologist drew.
 
     Attributes:
-        regions: The polygons. None leaves nothing in.
+        regions: The polygons. An empty tuple leaves nothing in.
     """
 
     regions: tuple[BaseGeometry, ...]

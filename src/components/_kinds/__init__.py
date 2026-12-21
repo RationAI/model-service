@@ -24,7 +24,7 @@ Nothing here imports `model_service` at run time, so a component module can
 import its kind without loading the service.
 """
 
-from components._kinds.chained import RESERVED, Argument, Chained, Contract, Others
+from components._kinds.chained import Argument, Chained, Contract, Others
 from components._kinds.component import NAME, Component
 from components._kinds.converter import EmpaiaInput, InputConverter
 from components._kinds.empaia import (
@@ -86,7 +86,6 @@ __all__ = [
     "NAME",
     "NUMBER",
     "REGIONS",
-    "RESERVED",
     "SCORE_MAP",
     "SLIDE",
     "Argument",

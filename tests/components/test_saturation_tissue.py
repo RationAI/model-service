@@ -2,17 +2,15 @@
 
 from __future__ import annotations
 
-from contextlib import ExitStack
 from typing import TYPE_CHECKING
 
 import numpy as np
 
-from components import Mask
+from components import Mask, Others
 from components.slides.tissue import _TwoClassOtsu
 from components.transforms.saturation_tissue import SaturationTissue
 from components.value_types.slide import as_input as as_slide
 from tests.components.helpers import fake_slide
-from tests.components.helpers.splitting import make_mask
 
 
 if TYPE_CHECKING:
@@ -29,9 +27,8 @@ def painted() -> np.ndarray:
 
 
 def tissue(path: Path, **options: int) -> Mask:
-    with ExitStack() as stack:
-        slide = stack.enter_context(as_slide(path, "slide"))
-        mask = make_mask(SaturationTissue.from_options(options), slide, {}, stack)
+    with as_slide(path, "slide") as slide:
+        mask = SaturationTissue.from_options(options).transform(slide, Others())
     picture = mask.values[0]
     assert isinstance(picture, Mask)
     return picture

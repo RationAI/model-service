@@ -17,10 +17,9 @@ from ratiopath.openslide import OpenSlide
 from components import Items, Placement, Value
 from components.gathers.stitch import Stitch
 from components.splits.tiles import Tiles
-from components.transforms.tissue_otsu import TissueOtsu
 from components.value_types import scores as score_grid
 from tests.components.helpers import fake_slide
-from tests.components.helpers.splitting import run_split
+from tests.components.helpers.splitting import run_split, tissue_mask
 
 
 if TYPE_CHECKING:
@@ -45,7 +44,7 @@ def cut_and_stitch(
     cut = run_split(
         Tiles.from_options(tile_options),
         {"slide": slide},
-        mask_steps=[TissueOtsu.from_options({})] if tissue else [],
+        masks=[tissue_mask(slide)] if tissue else [],
     )
     scores = np.stack([score(tile) for tile in cut.items.values]).astype(np.float32)
     stitch = Stitch.from_options({})
