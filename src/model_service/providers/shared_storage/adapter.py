@@ -10,6 +10,7 @@ imports this module; the pipeline runner loads runner.py and access.py.
 from __future__ import annotations
 
 import asyncio
+import errno
 import hashlib
 import json
 import os
@@ -182,8 +183,9 @@ class SharedStorageProviderAdapter(ProviderAdapter):
             On success, the result with the requested paths; otherwise None.
 
         Raises:
-            ProviderFinishFailureError: The directory could not be moved, or is
-                neither there nor at its destination; retryable.
+            ProviderFinishFailureError: The directory could not be moved: not
+                retryable if the destination has entries or the files are at
+                neither place, else retryable.
         """
         del before_mutation
         stored = SharedStorageContext.model_validate(protected_context)
@@ -196,10 +198,21 @@ class SharedStorageProviderAdapter(ProviderAdapter):
                     _move_outputs, Path(root), attempts, outcome.result.outputs
                 )
             except (OSError, InvalidInvocation) as error:
+                # Entries at the destination, or files at neither place, do not
+                # change on a retry.
+                final = isinstance(error, FileNotFoundError) or (
+                    isinstance(error, OSError)
+                    and error.errno in (errno.ENOTEMPTY, errno.EEXIST)
+                )
                 raise ProviderFinishFailureError(
                     code="output_unavailable",
-                    safe_message="could not move the result to its output path",
-                    retryable=True,
+                    safe_message=(
+                        "the output path already has entries, or the result is gone; "
+                        "retrying will not help"
+                        if final
+                        else "could not move the result to its output path"
+                    ),
+                    retryable=not final,
                 ) from error
             result = RunResult(outputs)
         await asyncio.to_thread(remove_directory, attempts)

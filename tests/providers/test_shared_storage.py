@@ -19,6 +19,7 @@ from model_service.contracts.result import RunResult, SharedArtifact
 from model_service.contracts.scheduling import (
     ExecutionError,
     ProviderFailure,
+    ProviderFinishFailureError,
     ProviderSuccess,
 )
 from model_service.providers.shared_storage.access import SharedStorageAccessFactory
@@ -155,21 +156,21 @@ class SharedStorageTests(unittest.IsolatedAsyncioTestCase):
                 ),
             )
 
-        old = (await access("old")).output_dir("outputs/heatmap.tiff")
-        new = (await access("new")).output_dir("outputs/heatmap.tiff")
+        old = (await access("old")).output_dir("outputs/run")
+        new = (await access("new")).output_dir("outputs/run")
         self.assertNotEqual(old, new)
         self.assertTrue(old.is_relative_to(self.allowed.resolve()))
         self.assertTrue(new.is_relative_to(self.allowed.resolve()))
-        new.parent.mkdir(parents=True)
-        new.write_bytes(b"accepted")
-        old.parent.mkdir(parents=True)
-        old.write_bytes(b"late old attempt")
-        self.assertEqual(new.read_bytes(), b"accepted")
+        new.mkdir(parents=True)
+        (new / "heatmap.npz").write_bytes(b"accepted")
+        old.mkdir(parents=True)
+        (old / "heatmap.npz").write_bytes(b"late old attempt")
+        self.assertEqual((new / "heatmap.npz").read_bytes(), b"accepted")
         with self.assertRaises(InvalidInvocation):
             (await access("new")).output_dir("../escape.tiff")
         self.assertEqual(
-            (await access(None)).output_dir("outputs/heatmap.tiff"),
-            self.allowed.resolve() / "outputs" / "heatmap.tiff",
+            (await access(None)).output_dir("outputs/run"),
+            self.allowed.resolve() / "outputs" / "run",
         )
 
     async def test_finish_renames_the_accepted_directory_and_removes_every_attempt(
@@ -237,3 +238,32 @@ class SharedStorageTests(unittest.IsolatedAsyncioTestCase):
         failure = ProviderFailure(ExecutionError("failed", "failed"))
         self.assertIsNone(await finish(context, failure, before_mutation=noop))
         self.assertCountEqual([p for p in root.rglob("*") if p.is_file()], kept)
+
+    async def test_finish_does_not_retry_into_a_destination_that_has_entries(
+        self,
+    ) -> None:
+        context: dict[str, JsonValue] = {
+            "root": str(self.allowed.resolve()),
+            "attempts": "execution",
+        }
+        access = await self.adapter.create(
+            shared(self.allowed),
+            ExecutionContext("accepted", protected_context=context),
+        )
+        directory = access.output_dir("outputs/run")
+        directory.mkdir(parents=True)
+        (directory / "heatmap.npz").write_bytes(b"accepted")
+        taken = self.allowed.resolve() / "outputs" / "run"
+        taken.mkdir(parents=True)
+        (taken / "other.txt").write_bytes(b"someone else's")
+        success = ProviderSuccess(
+            RunResult({"heatmap": SharedArtifact(str(directory / "heatmap.npz"))})
+        )
+
+        async def noop() -> None:
+            return None
+
+        finish = SharedStorageProviderAdapter(self.adapter).finish
+        with self.assertRaises(ProviderFinishFailureError) as raised:
+            await finish(context, success, before_mutation=noop)
+        self.assertFalse(raised.exception.retryable)
