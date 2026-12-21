@@ -63,11 +63,11 @@ ValidFraction = Annotated[
         lt=1,
         allow_inf_nan=False,
         description=(
-            "The share of the mask cells a tile touches that must be in, for "
-            "each of `masks`, for the tile to be analysed: from 0 up to but "
-            "not including 1. Each touched cell counts whole. 0 analyses every "
-            "tile that touches any cell in; 0.5 needs at least half. Drawn "
-            "regions only need to share some area with the tile."
+            "How much of a tile each of `masks` must hold for the tile to be "
+            "analysed, as the share of the mask cells the tile touches that "
+            "are in, each counted whole: from 0 up to but not including 1. 0 "
+            "analyses every tile touching any cell in; 0.5 needs at least "
+            "half. Drawn regions only need to share some area with the tile."
         ),
     ),
 ]
