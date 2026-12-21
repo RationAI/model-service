@@ -283,14 +283,20 @@ def generate_ead(pipeline: Pipeline) -> dict[str, Any]:
         mode: empaia.mode_inputs(mode, pipeline.inputs) for mode in empaia.modes
     }
     used = {name for names in mode_inputs.values() for name in names}
+    namespace = ead_namespace(pipeline.id)
     io: dict[str, Any] = {
         name: converter.io_fragment(EmpaiaInput(name, empaia.slide))
         for name, converter in empaia.inputs.items()
         if name in used
     }
     io |= {
-        name: publisher.io_fragment(EmpaiaOutput(name, empaia.slide))
+        name: publisher.io_fragment(EmpaiaOutput(name, empaia.slide, namespace))
         for name, publisher in empaia.outputs.items()
+    }
+    classes = {
+        key: entry
+        for publisher in empaia.outputs.values()
+        for key, entry in publisher.classes().items()
     }
     parameters = empaia.parameters
     if parameters:
@@ -300,7 +306,7 @@ def generate_ead(pipeline: Pipeline) -> dict[str, Any]:
         "$schema": EAD_SCHEMA_URL,
         "name": empaia.name,
         "name_short": empaia.name_short,
-        "namespace": f"{NAMESPACE_PREFIX}{_identifier(pipeline.id)}.{EAD_VERSION}",
+        "namespace": namespace,
         "description": " ".join(
             [empaia.description, *(m.description for m in empaia.modes)]
         ),
@@ -309,6 +315,7 @@ def generate_ead(pipeline: Pipeline) -> dict[str, Any]:
             "data_transmission_to_external_service_provider": True,
             "wsi_raw_file_access": True,
         },
+        **({"classes": classes} if classes else {}),
         "io": io,
         "modes": {
             mode.value: {
@@ -333,6 +340,18 @@ def generate_ead(pipeline: Pipeline) -> dict[str, Any]:
         }
     _EAD_SCHEMA.validate(ead)
     return ead
+
+
+def ead_namespace(pipeline_id: str) -> str:
+    """The EAD namespace of a pipeline's app.
+
+    Args:
+        pipeline_id: The pipeline's ID.
+
+    Returns:
+        The namespace, e.g. `org.empaia.rationai.prostate_heatmap.v3.0`.
+    """
+    return f"{NAMESPACE_PREFIX}{_identifier(pipeline_id)}.{EAD_VERSION}"
 
 
 def stable_id(kind: str, namespace: str) -> str:

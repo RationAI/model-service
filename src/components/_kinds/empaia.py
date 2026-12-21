@@ -145,7 +145,19 @@ class EmpaiaJobGateway(Protocol):
         ...
 
     async def publish_pixelmap(
-        self, name: str, slide_id: str, tile_sets: tuple[PixelmapTileSet, ...]
+        self,
+        name: str,
+        slide_id: str,
+        tile_sets: tuple[PixelmapTileSet, ...],
+        channel_classes: tuple[str, ...],
     ) -> None:
-        """Create one output pixelmap on the slide and upload its levels."""
+        """Create one output pixelmap on the slide and upload its levels.
+
+        Args:
+            name: The EMPAIA output key, also the pixelmap's name.
+            slide_id: The slide the pixelmap belongs to.
+            tile_sets: The pyramid levels to upload.
+            channel_classes: The class value of each channel, in channel
+                order; empty for a pixelmap whose channels name no class.
+        """
         ...

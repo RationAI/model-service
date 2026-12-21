@@ -409,7 +409,9 @@ def _publisher(publisher: Publisher, work_dir: Path) -> list[str]:
     Returns:
         What failed.
     """
-    item = EmpaiaOutput("output", slide="slide")
+    item = EmpaiaOutput(
+        "output", slide="slide", namespace="org.empaia.rationai.test.v3.0"
+    )
     failures = []
     fragment = publisher.io_fragment(item)
     if not isinstance(fragment, dict) or fragment.get("type") not in publisher.emits:

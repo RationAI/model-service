@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 
 from aiohttp import ClientError, ClientResponseError, ContentTypeError
 from rationai.empaia import Client
+from rationai.empaia.typing import pixelmaps
 
 from components import EmpaiaGatewayError
 from model_service.providers.empaia.app_service.gateway import (
@@ -226,7 +227,11 @@ class HttpEmpaiaGateway(EmpaiaGateway):
         return await self._call(self._client.get_input(name))
 
     async def publish_pixelmap(
-        self, name: str, slide_id: str, tile_sets: tuple[PixelmapTileSet, ...]
+        self,
+        name: str,
+        slide_id: str,
+        tile_sets: tuple[PixelmapTileSet, ...],
+        channel_classes: tuple[str, ...],
     ) -> None:
         """Create the pixelmap and upload its levels.
 
@@ -234,17 +239,27 @@ class HttpEmpaiaGateway(EmpaiaGateway):
             name: The EMPAIA output key, also the pixelmap's name.
             slide_id: The slide the pixelmap belongs to.
             tile_sets: The pyramid levels to upload.
+            channel_classes: The class value of each channel, in channel order;
+                empty for none.
 
         Raises:
             EmpaiaGatewayError: Not retryable with an unknown outcome if the SDK
                 gives up on a tile or cannot write its storage directly; otherwise
                 as `_call` classifies a failed request as a mutation.
         """
+        mapping = [
+            pixelmaps.NumberClassMapping(number_value=index, class_value=value)
+            for index, value in enumerate(channel_classes)
+        ]
 
         async def upload() -> str:
             try:
                 return await self._client.upload_pixelmap_pyramid(
-                    key=name, name=name, wsi_id=slide_id, tile_sets=tile_sets
+                    key=name,
+                    name=name,
+                    wsi_id=slide_id,
+                    tile_sets=tile_sets,
+                    channel_class_mapping=mapping or None,
                 )
             except (ClientError, TimeoutError):
                 raise  # for _call to classify

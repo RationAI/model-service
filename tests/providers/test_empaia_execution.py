@@ -290,7 +290,11 @@ class FakeGateway(StrictGateway):
         return slide_info(256, 256, 4)
 
     async def publish_pixelmap(
-        self, name: str, slide_id: str, tile_sets: tuple[PixelmapTileSet, ...]
+        self,
+        name: str,
+        slide_id: str,
+        tile_sets: tuple[PixelmapTileSet, ...],
+        channel_classes: tuple[str, ...],
     ) -> None:
         """Await the mutation guard, inject any queued failure, and record the pixelmap."""
         if self._before_mutation is not None:

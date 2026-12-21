@@ -132,7 +132,11 @@ class Gateway(StrictGateway):
         return slide_info(256, 256, 4)
 
     async def publish_pixelmap(
-        self, name: str, slide_id: str, tile_sets: tuple[Any, ...]
+        self,
+        name: str,
+        slide_id: str,
+        tile_sets: tuple[Any, ...],
+        channel_classes: tuple[str, ...],
     ) -> None:
         await self.guard()
         assert tile_sets

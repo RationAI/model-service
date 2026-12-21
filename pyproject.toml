@@ -94,8 +94,8 @@ docs = ["mkdocs>=1.6.0", "mkdocs-material>=9.6.0", "pymdown-extensions>=10.0"]
 conflicts = [[{ extra = "cpu" }, { extra = "gpu" }]]
 
 [tool.uv.sources]
-# The EMPAIA SDK from its development branch, until a release has the job data getters.
-rationai-empaia = { git = "ssh://git@gitlab.ics.muni.cz/rationai/digital-pathology/libraries/empaia.git", rev = "cac731d83540df2bce77d0d08909e6490e4d4deb" }
+# The EMPAIA SDK with multi-channel pixelmaps, from a fork branch until it is merged upstream.
+rationai-empaia = { git = "ssh://git@gitlab.ics.muni.cz/524810/empaia.git", rev = "e7be88489adcc2bdf8bc79da99eb415206ff35d4" }
 # TODO: pin a ratiopath release once one includes RationAI/ratiopath#59; v1.5.1 does not.
 ratiopath = { git = "https://github.com/RationAI/ratiopath.git", rev = "c93bcca0f2118ec91af5f4e9d98c18ac7522d8aa" }
 # PyPI only has a download stub for this package.

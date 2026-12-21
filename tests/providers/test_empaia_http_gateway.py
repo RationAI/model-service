@@ -476,7 +476,10 @@ class HttpEmpaiaGatewayTests(unittest.IsolatedAsyncioTestCase):
             commit = await ContinuousPixelmap.from_options(
                 {"type": "continuous_pixelmap"}
             ).prepare(
-                gateway, EmpaiaOutput("heatmap", "slide"), path, FORMAT.media_type
+                gateway,
+                EmpaiaOutput("heatmap", "slide", "org.empaia.rationai.test.v3.0"),
+                path,
+                FORMAT.media_type,
             )
             await commit()
             await gateway.close()
