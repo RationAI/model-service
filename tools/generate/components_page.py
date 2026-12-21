@@ -172,16 +172,19 @@ def _example(component: type[Component]) -> dict[str, Any]:
         return {"inputs": {"<name>": {"type": component.ead_type, **options}}}
     if issubclass(component, Publisher):
         return {"outputs": {"<output>": options}}
-    if issubclass(component, Transform):
+    if issubclass(component, (Loader, Runtime, Transform)):
         return {"use": component.name, **options}
     if issubclass(component, Chained):
+        required = [
+            name
+            for name, a in component.others.items()
+            if not (a.many or a.value.optional)
+        ]
         return {
             "step": component.name,
-            "from": {component.main: "<name>"},
+            "from": dict.fromkeys((component.main, *required), "<name>"),
             **options,
         }
-    if issubclass(component, (Loader, Runtime)):
-        return {"use": component.name, **options}
     raise TypeError(f"no example form for the {component.kind} kind")
 
 
