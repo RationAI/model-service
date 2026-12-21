@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, ClassVar
 
 from components import (
     MASK,
+    SLIDE,
     UNPLACED,
     Argument,
     Items,
@@ -37,7 +38,7 @@ class MaskImage(ItemTransform):
     others: ClassVar[Mapping[str, Argument]] = {
         "image": Argument(Value(type="image_file", dtype="object", count="one"))
     }
-    takes: ClassVar[Value] = Value(type="slide", dtype="object", count="one")
+    takes: ClassVar[Value] = SLIDE
     gives: ClassVar[Value] = MASK
 
     def transform(self, items: Items, others: Others) -> Items:

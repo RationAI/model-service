@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Annotated, ClassVar
 import numpy as np
 from pydantic import Field
 
-from components import MASK, Items, ItemTransform, Mask, Options, Value
+from components import MASK, SCORE_MAP, Items, ItemTransform, Mask, Options, Value
 from components.transforms._rows import row_blocks
 
 
@@ -48,9 +48,7 @@ class Threshold(ItemTransform):
     name = "threshold"
     Options = ThresholdOptions
     main: ClassVar[str] = "scores"
-    takes: ClassVar[Value] = Value(
-        type="scores", dtype="float32", shape=(1, None, None), count="one"
-    )
+    takes: ClassVar[Value] = SCORE_MAP
     gives: ClassVar[Value] = MASK
     options: ThresholdOptions
 

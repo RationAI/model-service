@@ -8,6 +8,7 @@ from pydantic import Field
 
 from components import (
     MASK,
+    SLIDE,
     UNPLACED,
     Items,
     ItemTransform,
@@ -54,7 +55,7 @@ class SaturationTissue(ItemTransform):
     name = "saturation_tissue"
     Options = SaturationTissueOptions
     main: ClassVar[str] = "slide"
-    takes: ClassVar[Value] = Value(type="slide", dtype="object", count="one")
+    takes: ClassVar[Value] = SLIDE
     gives: ClassVar[Value] = MASK
     options: SaturationTissueOptions
 

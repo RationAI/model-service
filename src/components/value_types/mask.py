@@ -132,18 +132,13 @@ def write_item(path: Path, item: Items) -> None:
     """
     mask = item.values[0]
     placement = mask.placement
-    rows, columns = mask.pixels.shape
     write(
         path,
         MaskGrid(
             values=mask.pixels,
             level=placement.level,
             level_size=placement.level_size,
-            # Rounded: a span over its cells can miss a whole size by an ulp.
-            cell_size=(
-                round(placement.width / columns, 9),
-                round(placement.height / rows, 9),
-            ),
+            cell_size=mask.cell_size,
             mpp=placement.level_mpp,
         ),
     )

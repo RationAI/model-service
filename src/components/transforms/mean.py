@@ -6,7 +6,16 @@ from typing import TYPE_CHECKING, ClassVar
 
 import numpy as np
 
-from components import MASK, NUMBER, UNPLACED, Argument, Items, ItemTransform, Value
+from components import (
+    MASK,
+    NUMBER,
+    SCORE_MAP,
+    UNPLACED,
+    Argument,
+    Items,
+    ItemTransform,
+    Value,
+)
 from components.transforms._rows import row_blocks
 
 
@@ -30,9 +39,7 @@ class Mean(ItemTransform):
     others: ClassVar[Mapping[str, Argument]] = {
         "masks": Argument(MASK, many=True),
     }
-    takes: ClassVar[Value] = Value(
-        type="scores", dtype="float32", shape=(1, None, None), count="one"
-    )
+    takes: ClassVar[Value] = SCORE_MAP
     gives: ClassVar[Value] = NUMBER
 
     def transform(self, items: Items, others: Others) -> Items:

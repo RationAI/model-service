@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, ClassVar
 
 from pydantic import Field
 
-from components import Cut, Grid, Items, Options, Placement, Split, Value
+from components import SLIDE, Cut, Grid, Items, Options, Placement, Split, Value
 
 
 if TYPE_CHECKING:
@@ -40,7 +40,7 @@ class MyComponent(Split):
     name = "my_component"
     Options = MyComponentOptions
     options: MyComponentOptions
-    takes: ClassVar[Value] = Value(type="slide", dtype="object", count="one")
+    takes: ClassVar[Value] = SLIDE
     gives: ClassVar[Value] = Value(
         type="image", dtype="uint8", shape=(3, "tile_size", "tile_size")
     )

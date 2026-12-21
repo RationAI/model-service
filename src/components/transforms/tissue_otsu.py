@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, ClassVar
 
 from components import (
     MASK,
+    SLIDE,
     UNPLACED,
     Items,
     ItemTransform,
@@ -35,7 +36,7 @@ class TissueOtsu(ItemTransform):
 
     name = "tissue_otsu"
     main: ClassVar[str] = "slide"
-    takes: ClassVar[Value] = Value(type="slide", dtype="object", count="one")
+    takes: ClassVar[Value] = SLIDE
     gives: ClassVar[Value] = MASK
 
     def transform(self, items: Items, others: Others) -> Items:

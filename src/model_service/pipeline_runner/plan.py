@@ -33,7 +33,7 @@ from components import (
     Value,
 )
 from model_service.catalog.pipelines import ModelStep
-from model_service.catalog.pipelines.steps import Loop, Step, stage_key
+from model_service.catalog.pipelines.steps import Loop, Step, split_reads, stage_key
 from model_service.pipeline_runner.models import model_call
 from model_service.pipeline_runner.threads import in_thread
 
@@ -274,8 +274,10 @@ def _keys(reads: Reads) -> Iterator[str]:
     Yields:
         Every key, once per argument it is bound to.
     """
-    for key in reads.values():
-        yield from (key,) if isinstance(key, str) else key
+    single, lists = split_reads(reads)
+    yield from single.values()
+    for keys in lists.values():
+        yield from keys
 
 
 def _work(item: Step | Loop, handles: Mapping[str, ModelHandle]) -> Mapper | Fan:

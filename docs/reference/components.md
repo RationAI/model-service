@@ -224,8 +224,8 @@ the share of a threshold mask is of the whole map.
 
 Makes one mask of what the main mask holds and every other mask holds too.
 
-`{step: intersect, from: {mask: positive, within: [tissue]}, keep_as: kept}`.
-The result is on the main mask's grid; each mask in `within` is asked by
+`{step: intersect, from: {mask: positive, also: [tissue]}, keep_as: kept}`.
+The result is on the main mask's grid; each mask in `also` is asked by
 the cells' centres, whatever its own grid. Use it to publish or reuse one
 mask; `tiles` takes the list itself. The difference: `tiles` asks each mask
 on its own, so `min_valid_fraction` applies to each, while the mask
@@ -233,7 +233,7 @@ on its own, so `min_valid_fraction` applies to each, while the mask
 
 - **Usable in:** pipeline `steps:`
 - **Example:** `{step: intersect, from: {mask: <name>}}`
-- **Arguments:** `mask` (main): `mask object (one item)`<br>`within`: list of `mask object (one item)`
+- **Arguments:** `mask` (main): `mask object (one item)`<br>`also`: list of `mask object (one item)`
 - **Gives:** `mask object (one item)`
 - **Code:** `src/components/transforms/intersect.py`
 
@@ -675,8 +675,9 @@ Publishes a mask grid as a continuous pixelmap on the app's slide.
 The pixelmap is 1 where the mask says yes and 0 elsewhere, over the whole
 raster: a cell outside the mask is a known answer, not one nobody gave.
 A mask that holds nothing is published as all zeros. It is built into the
-same pyramid as a score grid. EMPAIA pixelmaps need a whole-pixel square cell, so a mask
-from a file of another size than its slide level is refused at publish.
+same pyramid as a score grid. EMPAIA pixelmaps need a whole-pixel square
+cell, so a mask whose cell is not a whole square of pixels is refused at
+publish.
 
 - **Usable in:** EMPAIA provider settings `outputs:`
 - **Example:** `{outputs: {<output>: {type: continuous_pixelmap}}}`

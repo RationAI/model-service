@@ -103,7 +103,7 @@ A pipeline with only `tiles` sends every grid tile of the slide to the model, gl
 - `saturation_tissue`: tissue by colour saturation on the level of a given index (`level`, default 6), as the prostate cancer app finds it.
 - `mask_image`: a picture of an `image_file` the caller sends as the run input `tissue_mask`.
 - `threshold`: cells of a stitched score map at or above `at_least`.
-- `intersect`: one mask of what the main mask and every mask in `within` hold, on the main mask's grid, `from: {mask: <name>, within: [<name>, ...]}`.
+- `intersect`: one mask of what the main mask and every mask in `also` hold, on the main mask's grid, `from: {mask: <name>, also: [<name>, ...]}`.
 
 Put them before the loop they should affect, keep each one with `keep_as`, and list the ones that loop should cut with in the `masks` of `tiles`; a mask made from a score map, such as `threshold`, reads only that map, so list the earlier masks again. A tile must pass every listed mask. `min_valid_fraction` of `tiles` sets how much of a tile each mask must mark as in, at least that share; at the default `0.0` any pixel is enough.
 

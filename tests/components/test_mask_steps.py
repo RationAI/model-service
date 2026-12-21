@@ -286,7 +286,7 @@ def test_intersect_gives_the_part_every_mask_holds_on_the_main_masks_grid() -> N
 
     out = Intersect.from_options({}).transform(
         Items.one(left, LEVEL_0),
-        Others(lists={"within": (Items.one(top, LEVEL_0), Items.one(coarse, LEVEL_0))}),
+        Others(lists={"also": (Items.one(top, LEVEL_0), Items.one(coarse, LEVEL_0))}),
     )
 
     meet = out.values[0]

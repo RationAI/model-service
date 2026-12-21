@@ -60,7 +60,15 @@ from components._kinds.runtime import (
 from components._kinds.slots import Slot
 from components._kinds.split import Cut, Split
 from components._kinds.transform import ItemTransform, Transform
-from components._kinds.values import MASK, NUMBER, Dim, Value
+from components._kinds.values import (
+    MASK,
+    NUMBER,
+    REGIONS,
+    SCORE_MAP,
+    SLIDE,
+    Dim,
+    Value,
+)
 
 
 KINDS = (
@@ -78,7 +86,10 @@ __all__ = [
     "MASK",
     "NAME",
     "NUMBER",
+    "REGIONS",
     "RESERVED",
+    "SCORE_MAP",
+    "SLIDE",
     "UNPLACED",
     "Argument",
     "BatchFunction",

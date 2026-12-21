@@ -219,8 +219,20 @@ def test_the_step_above_is_the_main_argument_unless_from_says_otherwise(
         pytest.param(
             HEATMAP.replace("do: [{model: m1}]", "do: [{foreach: {step: tiles}}]"),
             ["steps[0].do[0]"],
-            "foreach",
+            "loops don't nest",
             id="a loop inside a loop",
+        ),
+        pytest.param(
+            HEATMAP.replace("tile_size: 64", "tile_size: 32"),
+            ["steps[0].do[0]"],
+            "tile_size: 32",
+            id="tiles of another size than the model takes",
+        ),
+        pytest.param(
+            HEATMAP.replace("mpp: 0.5", "mpp: 1.0"),
+            ["steps[0].do[0]"],
+            "1 mpp",
+            id="tiles at another resolution than the model takes",
         ),
         pytest.param(
             HEATMAP.replace("{slide: slide}", "{slide: sl1de}"),

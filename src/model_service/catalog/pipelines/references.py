@@ -238,6 +238,15 @@ def _inner(
     Returns:
         The step, or None after an error.
     """
+    if isinstance(item, dict) and "foreach" in item:
+        ctx.error(
+            path,
+            "the entry is a loop inside a loop; loops don't nest",
+            "A step `{step: …}` or a model `{model: …}` here",
+            "move the inner loop out to the top level of `steps:`, "
+            "or replace it with a step",
+        )
+        return None
     forms = {k: f for k, f in REFERENCES.items() if f is not LoopRef}
     keys = [key for key in forms if isinstance(item, dict) and key in item]
     if len(keys) != 1:

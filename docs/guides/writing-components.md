@@ -141,7 +141,7 @@ A mask is a picture: one item whose data is a `Mask`, a boolean raster and the p
 
 - `mask.passes(window, min_fraction)`: whether a tile window is inside the mask enough, at least `min_fraction` of it (any pixel at 0).
 - `mask.covers(grid, rows, columns)`: which cells of a grid the mask holds, by each cell's centre, as a `(rows, columns)` boolean array. A statistic that reads a mask over score cells asks this.
-- `mask.within(other)`: the part of this mask that `other` holds, on this mask's grid. `intersect` is this.
+- `mask.intersect(other)`: the part of this mask that `other` holds, on this mask's grid. `intersect` is this.
 - `mask.share()`: the share of its cells that are in; `fraction` is this.
 
 A step that makes a mask is an item transform from the slide (or a map) that gives a `mask` value, as `mask_image` does:

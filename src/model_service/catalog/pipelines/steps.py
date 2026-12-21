@@ -35,6 +35,22 @@ type Reads = Mapping[str, str | tuple[str, ...]]
 of the value it takes in the run's value store, or the keys of a list argument."""
 
 
+def split_reads(
+    reads: Reads,
+) -> tuple[dict[str, str], dict[str, tuple[str, ...]]]:
+    """Tell the arguments that take one value from those that take a list.
+
+    Args:
+        reads: A step's reads.
+
+    Returns:
+        The key of each single argument, and the keys of each list argument.
+    """
+    single = {name: key for name, key in reads.items() if isinstance(key, str)}
+    lists = {name: key for name, key in reads.items() if not isinstance(key, str)}
+    return single, lists
+
+
 def stage_key(index: int) -> str:
     """The run's value store key of the value the step at a position gives.
 

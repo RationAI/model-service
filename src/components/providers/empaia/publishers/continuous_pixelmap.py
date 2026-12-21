@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from pydantic import Field
@@ -143,21 +144,34 @@ class ContinuousPixelmap(Publisher):
         return await build_pixelmap(
             gateway,
             item,
-            grid.values[0],
-            scored_cells,
-            grid.level_size,
-            int(grid.cell_size),
+            PixelGrid(
+                grid.values[0], scored_cells, grid.level_size, int(grid.cell_size)
+            ),
             self.options.tile_size,
         )
+
+
+@dataclass(frozen=True)
+class PixelGrid:
+    """A grid of scores laid over a slide level, as a pixelmap is built from it.
+
+    Attributes:
+        values: `(rows, columns)` scores in [0, 1].
+        valid: `(rows, columns)`, True where a cell holds a score.
+        level_size: The width and height of the level the grid is laid over.
+        cell_size: Pixels of that level one cell covers.
+    """
+
+    values: NDArray[np.float32]
+    valid: NDArray[np.bool_]
+    level_size: tuple[int, int]
+    cell_size: int
 
 
 async def build_pixelmap(
     gateway: EmpaiaJobGateway,
     item: EmpaiaOutput,
-    values: NDArray[np.float32],
-    valid: NDArray[np.bool_],
-    level_size: tuple[int, int],
-    cell_size: int,
+    grid: PixelGrid,
     tile_size: int,
 ) -> Commit:
     """Build the pixelmap pyramid of a grid of scores without writing.
@@ -166,10 +180,7 @@ async def build_pixelmap(
         gateway: The job's gateway; slide info is read now, the upload
             happens on commit.
         item: The output; also the pixelmap's name.
-        values: `(rows, columns)` scores in [0, 1].
-        valid: `(rows, columns)`, True where a cell holds a score.
-        level_size: The width and height of the level the grid is laid over.
-        cell_size: Pixels of that level one cell covers.
+        grid: The scores and where they lie.
         tile_size: The pixelmap tile edge.
 
     Returns:
@@ -183,13 +194,13 @@ async def build_pixelmap(
         for index, level in enumerate(slide.levels)
     )
     # The grid names its level by size, EMPAIA's levels by index.
-    source = _matching_level(levels, *level_size)
-    target = _coarsest_level(levels, source, cell_size)
+    source = _matching_level(levels, *grid.level_size)
+    target = _coarsest_level(levels, source, grid.cell_size)
     scores = ScalarImageOutput(
-        values=values,
-        valid_mask=valid,
+        values=grid.values,
+        valid_mask=grid.valid,
         source_level=source.index,
-        cell_size=cell_size,
+        cell_size=grid.cell_size,
         legacy_target_level=source.index,
         pixelmap_target_level=target.index,
     )

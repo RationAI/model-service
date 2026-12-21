@@ -181,3 +181,15 @@ the steps that read masks take."""
 
 NUMBER = Value(type="value", dtype="float64", shape=(), count="one")
 """One number about a slide, what the statistics steps give and a publisher posts."""
+
+
+SLIDE = Value(type="slide", dtype="object", count="one")
+"""A whole-slide image, which the steps that read pixels or find tissue take."""
+
+
+REGIONS = Value(type="regions", dtype="object", count="one")
+"""Regions drawn on a slide, in level-0 pixels."""
+
+
+SCORE_MAP = Value(type="scores", dtype="float32", shape=(1, None, None), count="one")
+"""One channel of scores over a grid: what the steps that threshold or sum scores take."""

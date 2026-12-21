@@ -10,6 +10,7 @@ import numpy as np
 from components import Commit, EmpaiaGatewayError, EmpaiaOutput, Publisher
 from components.providers.empaia.publishers.continuous_pixelmap import (
     ContinuousPixelmapOptions,
+    PixelGrid,
     build_pixelmap,
 )
 from components.value_types import mask as mask_grid
@@ -27,8 +28,9 @@ class MaskPixelmap(Publisher):
     The pixelmap is 1 where the mask says yes and 0 elsewhere, over the whole
     raster: a cell outside the mask is a known answer, not one nobody gave.
     A mask that holds nothing is published as all zeros. It is built into the
-    same pyramid as a score grid. EMPAIA pixelmaps need a whole-pixel square cell, so a mask
-    from a file of another size than its slide level is refused at publish.
+    same pyramid as a score grid. EMPAIA pixelmaps need a whole-pixel square
+    cell, so a mask whose cell is not a whole square of pixels is refused at
+    publish.
     """
 
     name = "mask_pixelmap"
@@ -89,9 +91,11 @@ class MaskPixelmap(Publisher):
         return await build_pixelmap(
             gateway,
             item,
-            grid.values.astype(np.float32),
-            np.ones(grid.values.shape, bool),
-            grid.level_size,
-            int(cell_x),
+            PixelGrid(
+                grid.values.astype(np.float32),
+                np.ones(grid.values.shape, bool),
+                grid.level_size,
+                int(cell_x),
+            ),
             self.options.tile_size,
         )

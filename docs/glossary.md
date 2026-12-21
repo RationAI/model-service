@@ -31,8 +31,8 @@
 - **placement**: An item's position, size and level scale on the slide.
 - **split**: Turns one item into many: `tiles`.
 - **transform**: Maps each item to one item. One that works on bare arrays also fits `pre` and `post`.
-- **value store**: What a run holds while it runs: its inputs and each step's value, each released after the last step that reads it.
 - **value**: What flows from step to step: value type, dtype, shape, resolution, and whether it is one item or many.
+- **value store**: What a run holds while it runs: its inputs and each step's value, each released after the last step that reads it.
 - **value type**: `slide`, `image`, `image_file`, `mask`, `scores`, `score_pyramid`, `embedding`, `table`, `value` or `regions`.
 
 ## Running

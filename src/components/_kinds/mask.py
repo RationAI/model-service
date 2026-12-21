@@ -10,7 +10,7 @@ Drawn regions are not masks: they are polygons in level-0 pixels with no grid
 to count, publish or intersect. `Drawn` answers the one question `tiles` asks
 of them. Steps ask these and do no index maths of their own. Masks are never
 resampled into each other: a window is asked of each mask at the mask's own
-scale, and `Mask.within` puts one on another's grid only to give a new mask.
+scale, and `Mask.intersect` puts one on another's grid only to give a new mask.
 """
 
 from __future__ import annotations
@@ -41,8 +41,8 @@ class Mask:
 
     Levels of a slide file are sized on their own, so the downsample between
     two levels only approximates how their pixels line up. The picture maps
-    through the levels' real sizes (`level_size`), as the original service
-    did for a tissue mask; it differs in reading every cell a window touches.
+    through the levels' real sizes (`level_size`), and a window reads every
+    cell it touches.
 
     Attributes:
         pixels: `(rows, columns)`, True where the spot is in.
@@ -131,7 +131,7 @@ class Mask:
         ]
         return covered
 
-    def within(self, other: Mask) -> Mask:
+    def intersect(self, other: Mask) -> Mask:
         """The part of this mask that another holds, on this mask's grid.
 
         Args:
@@ -143,6 +143,17 @@ class Mask:
         return Mask(
             self.pixels & other.covers(self.placement, *self.pixels.shape),
             self.placement,
+        )
+
+    @property
+    def cell_size(self) -> tuple[float, float]:
+        """The pixels of the placement's level one raster cell spans, `(x, y)`."""
+        rows, columns = self.pixels.shape
+        placement = self.placement
+        # Rounded: a span over its cells can miss a whole size by an ulp.
+        return (
+            round(placement.width / columns, 9),
+            round(placement.height / rows, 9),
         )
 
     def share(self) -> float:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, ClassVar
 
-from components import Items, ItemTransform, Value
+from components import SCORE_MAP, Items, ItemTransform, Value
 
 
 if TYPE_CHECKING:
@@ -23,9 +23,7 @@ class ScorePyramid(ItemTransform):
 
     name = "score_pyramid"
     main: ClassVar[str] = "scores"
-    takes: ClassVar[Value] = Value(
-        type="scores", dtype="float32", shape=(1, None, None), count="one"
-    )
+    takes: ClassVar[Value] = SCORE_MAP
     gives: ClassVar[Value] = Value(
         type="score_pyramid", dtype="float32", shape=None, count="one"
     )

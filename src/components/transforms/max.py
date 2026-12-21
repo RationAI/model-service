@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, ClassVar
 
 import numpy as np
 
-from components import NUMBER, UNPLACED, Items, ItemTransform, Value
+from components import NUMBER, SCORE_MAP, UNPLACED, Items, ItemTransform, Value
 from components.transforms._rows import row_blocks
 
 
@@ -23,9 +23,7 @@ class Max(ItemTransform):
 
     name = "max"
     main: ClassVar[str] = "scores"
-    takes: ClassVar[Value] = Value(
-        type="scores", dtype="float32", shape=(1, None, None), count="one"
-    )
+    takes: ClassVar[Value] = SCORE_MAP
     gives: ClassVar[Value] = NUMBER
 
     def transform(self, items: Items, others: Others) -> Items:

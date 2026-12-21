@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from dataclasses import replace
+from functools import partial
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 
 import numpy as np
@@ -19,6 +20,8 @@ from pydantic import Field, ValidationInfo, field_validator
 
 from components import (
     MASK,
+    REGIONS,
+    SLIDE,
     Argument,
     Contract,
     Cut,
@@ -33,7 +36,7 @@ from components import (
 
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping
+    from collections.abc import Callable, Iterator, Mapping
 
     from components import Key, Others
 
@@ -180,11 +183,9 @@ class Tiles(Split):
     main: ClassVar[str] = "slide"
     others: ClassVar[Mapping[str, Argument]] = {
         "masks": Argument(MASK, many=True),
-        "regions": Argument(
-            Value(type="regions", dtype="object", count="one", optional=True)
-        ),
+        "regions": Argument(replace(REGIONS, optional=True)),
     }
-    takes: ClassVar[Value] = Value(type="slide", dtype="object", count="one")
+    takes: ClassVar[Value] = SLIDE
     gives: ClassVar[Value] = Value(
         type="image", dtype="uint8", shape=(3, "tile_size", "tile_size")
     )
@@ -233,10 +234,13 @@ class Tiles(Split):
             mpp=float(mpp),
             drop_edges=self.options.edge_tiles == "drop",
         )
-        min_fraction = self.options.min_valid_fraction
-        masks = [held.values[0] for held in others.many("masks")]
-        drawn = others.optional("regions")
-        area = Drawn(tuple(r.geometry for r in drawn.values[0])) if drawn else None
+        # Every test takes the tile's window; a mask's also takes its minimum share.
+        passes: list[Callable[[Placement], bool]] = [
+            partial(held.values[0].passes, min_fraction=self.options.min_valid_fraction)
+            for held in others.many("masks")
+        ]
+        if drawn := others.optional("regions"):
+            passes.append(Drawn(tuple(r.geometry for r in drawn.values[0])).passes)
 
         def load(key: Key) -> Items:
             """Read the tile at a key, unless a mask rules it out.
@@ -248,9 +252,7 @@ class Tiles(Split):
                 The tile with its placement, or no item.
             """
             placement = grid.tile(key)
-            if not all(mask.passes(placement, min_fraction) for mask in masks) or (
-                area is not None and not area.passes(placement)
-            ):
+            if not all(test(placement) for test in passes):
                 empty = np.empty((0, 3, tile_size, tile_size), np.uint8)
                 return Items((), empty, ())
             y, x = key

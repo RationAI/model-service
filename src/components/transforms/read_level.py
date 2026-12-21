@@ -9,6 +9,7 @@ import numpy as np
 from pydantic import Field
 
 from components import (
+    SLIDE,
     Contract,
     InvalidInvocation,
     Items,
@@ -62,7 +63,7 @@ class ReadLevel(ItemTransform):
     main: ClassVar[str] = "slide"
     Options = ReadLevelOptions
     example_options: ClassVar[dict[str, Any]] = {"mpp": 0.5}
-    takes: ClassVar[Value] = Value(type="slide", dtype="object", count="one")
+    takes: ClassVar[Value] = SLIDE
     gives: ClassVar[Value] = Value(
         type="image", dtype="uint8", shape=(3, None, None), count="one"
     )

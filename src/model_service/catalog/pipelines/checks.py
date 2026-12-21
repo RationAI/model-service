@@ -44,13 +44,13 @@ class Known:
     Attributes:
         value: What it holds.
         giver: Who gives it, as errors name it.
-        token: The key of the value in the run's store: the input's name, or
+        key: The key of the value in the run's store: the input's name, or
             the position of the step that gives it.
     """
 
     value: Value
     giver: str
-    token: str
+    key: str
 
 
 @dataclass(frozen=True)
@@ -124,12 +124,12 @@ class _Walk:
         done: list[Step | Loop] = []
         got: tuple[Step | Loop, Known] | None
         for i, item in enumerate(items):
-            token = stage_key(i)
+            key = stage_key(i)
             match item:
                 case Step():
-                    got = self._single(item, above, token)
+                    got = self._single(item, above, key)
                 case Loop():
-                    got = self._loop(item, above, token)
+                    got = self._loop(item, above, key)
             if got is None:
                 return None
             checked, above = got
@@ -139,14 +139,14 @@ class _Walk:
         return Checked(tuple(done), tuple(self._outputs))
 
     def _single(
-        self, step: Step, above: Known | None, token: str
+        self, step: Step, above: Known | None, key: str
     ) -> tuple[Step | Loop, Known] | None:
         """Check one top-level step.
 
         Args:
             step: The step.
             above: The value of the step above, if any.
-            token: Tells this step's value from others.
+            key: The key of the value the step gives.
 
         Returns:
             The step with its value, and that value as a name; None after an error.
@@ -166,20 +166,20 @@ class _Walk:
                 "and a gather under `combine:`",
             )
             return None
-        known = Known(giving, link.named, token)
-        return self._name(
+        known = Known(giving, link.named, key)
+        return self._record(
             replace(step, gives=giving, main_key=main_key, reads=reads), known
         )
 
     def _loop(
-        self, loop: Loop, above: Known | None, token: str
+        self, loop: Loop, above: Known | None, key: str
     ) -> tuple[Step | Loop, Known] | None:
         """Check a loop: the split, the per-item steps and the gather.
 
         Args:
             loop: The loop.
             above: The value of the step above, if any.
-            token: Tells the loop's value from others.
+            key: The key of the value the loop gives.
 
         Returns:
             The loop with its value, and that value as a name; None after an error.
@@ -220,7 +220,7 @@ class _Walk:
                 "name a gather such as `stitch` or `stack` under `combine:`",
             )
             return None
-        known = Known(giving, f"the loop at {gather.named}", token)
+        known = Known(giving, f"the loop at {gather.named}", key)
         checked = replace(
             loop,
             split=replace(loop.split, gives=cut, main_key=main_key, reads=reads),
@@ -231,9 +231,9 @@ class _Walk:
             combine=replace(loop.combine, gives=giving),
             gives=giving,
         )
-        return self._name(checked, known)
+        return self._record(checked, known)
 
-    def _name[T: Step | Loop](self, item: T, known: Known) -> tuple[T, Known] | None:
+    def _record[T: Step | Loop](self, item: T, known: Known) -> tuple[T, Known] | None:
         """Keep and publish the value of a step as it asks.
 
         Args:
@@ -342,14 +342,14 @@ class _Walk:
             return None
         reads = {
             name: (
-                tuple(k.token for k in bound.get(name, ()))
+                tuple(k.key for k in bound.get(name, ()))
                 if wanted.many
-                else bound[name][0].token
+                else bound[name][0].key
             )
             for name, wanted in arguments.items()
             if name != main and (wanted.many or name in bound)
         }
-        return link, bound[main][0].token, reads
+        return link, bound[main][0].key, reads
 
     def _lookups(self, step: Step) -> dict[str, list[Known]] | None:
         """Read the names a `from:` binds.
@@ -423,55 +423,102 @@ class _Walk:
         Returns:
             False after an error.
         """
-        ctx, path = self._ctx, step.path
         ok = True
-        unknown = sorted(set(bound) - set(arguments))
-        for name in unknown:
-            ctx.error(
-                (*path, "from", name),
+        for name in sorted(set(bound) - set(arguments)):
+            self._ctx.error(
+                (*step.path, "from", name),
                 f"{link.label} has no argument `{name}`",
                 f"Arguments: {', '.join(arguments)}",
                 "bind one of its arguments",
             )
             ok = False
-        main = step.source.main
         for name, wanted in arguments.items():
             values = bound.get(name)
             if values is None:
-                if wanted.many or wanted.value.optional or name == main:
-                    continue
-                ctx.error(
-                    (*path, "from") if step.sources is not None else path,
-                    f"{link.label} needs its argument `{name}` bound",
-                    f"`from: {{{name}: <name>}}` taking {wanted.value}",
-                    f"add `{name}: <name>` under `from:`",
-                )
+                ok = self._unbound(step, link, name, wanted) and ok
+            elif not self._shaped(step, link, name, wanted):
                 ok = False
-                continue
-            if step.sources is not None and (
-                isinstance(step.sources[name], list) != wanted.many
-            ):
-                shape = "a list of names" if wanted.many else "one name, not a list"
-                ctx.error(
-                    (*path, "from", name),
-                    f"argument `{name}` of {link.label} takes {shape}",
-                    f"`{name}: {'[<name>, …]' if wanted.many else '<name>'}`",
-                    "write it so",
-                )
-                ok = False
-                continue
-            if name == main:
+            elif name == step.source.main:
                 end = chain.End(values[0].value, values[0].giver)
-                ok = chain.takes(ctx, link, end) and ok
-                continue
-            for known in values:
-                if not wanted.value.fits(known.value):
-                    ctx.error(
-                        (*path, "from", name),
-                        f"{link.label} takes {wanted.value} as `{name}`, but "
-                        f"{known.giver} gives {known.value}",
-                        f"A value {wanted.value}",
-                        "bind another name, or put a step before that gives it",
-                    )
-                    ok = False
+                ok = chain.takes(self._ctx, link, end) and ok
+            else:
+                ok = self._fits(step, link, name, wanted, values) and ok
+        return ok
+
+    def _unbound(self, step: Step, link: Link, name: str, wanted: Argument) -> bool:
+        """Check an argument `from:` leaves out is one that may be left out.
+
+        Args:
+            step: The step.
+            link: Its link.
+            name: The argument.
+            wanted: What it takes.
+
+        Returns:
+            False after an error.
+        """
+        if wanted.many or wanted.value.optional or name == step.source.main:
+            return True
+        self._ctx.error(
+            (*step.path, "from") if step.sources is not None else step.path,
+            f"{link.label} needs its argument `{name}` bound",
+            f"`from: {{{name}: <name>}}` taking {wanted.value}",
+            f"add `{name}: <name>` under `from:`",
+        )
+        return False
+
+    def _shaped(self, step: Step, link: Link, name: str, wanted: Argument) -> bool:
+        """Check a bound argument got a list exactly when it takes one.
+
+        Args:
+            step: The step.
+            link: Its link.
+            name: The argument.
+            wanted: What it takes.
+
+        Returns:
+            False after an error.
+        """
+        if step.sources is None or isinstance(step.sources[name], list) == wanted.many:
+            return True
+        shape = "a list of names" if wanted.many else "one name, not a list"
+        self._ctx.error(
+            (*step.path, "from", name),
+            f"argument `{name}` of {link.label} takes {shape}",
+            f"`{name}: {'[<name>, …]' if wanted.many else '<name>'}`",
+            "write it so",
+        )
+        return False
+
+    def _fits(
+        self,
+        step: Step,
+        link: Link,
+        name: str,
+        wanted: Argument,
+        values: list[Known],
+    ) -> bool:
+        """Check every value bound to a side argument fits it.
+
+        Args:
+            step: The step.
+            link: Its link.
+            name: The argument.
+            wanted: What it takes.
+            values: What it is bound to.
+
+        Returns:
+            False after an error.
+        """
+        ok = True
+        for known in values:
+            if not wanted.value.fits(known.value):
+                self._ctx.error(
+                    (*step.path, "from", name),
+                    f"{link.label} takes {wanted.value} as `{name}`, but "
+                    f"{known.giver} gives {known.value}",
+                    f"A value {wanted.value}",
+                    "bind another name, or put a step before that gives it",
+                )
+                ok = False
         return ok

@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 import numpy as np
 from pydantic import Field
 
-from components import MASK, Items, ItemTransform, Mask, Options, Value
+from components import MASK, SLIDE, Items, ItemTransform, Mask, Options, Value
 
 
 if TYPE_CHECKING:
@@ -43,7 +43,7 @@ class MyComponent(ItemTransform):
     example_options: ClassVar[dict[str, Any]] = {"size": 1024}
     # An item transform states its counts: here the one slide in, one mask out.
     main: ClassVar[str] = "slide"
-    takes: ClassVar[Value] = Value(type="slide", dtype="object", count="one")
+    takes: ClassVar[Value] = SLIDE
     gives: ClassVar[Value] = MASK
     options: MyComponentOptions
 

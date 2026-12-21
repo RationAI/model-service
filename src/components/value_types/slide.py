@@ -5,7 +5,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
-from components import Items, Placement, Value
+from components import SLIDE, Items, Placement
 from components.value_types.declaration import ValueType
 
 
@@ -37,6 +37,6 @@ def as_input(path: Path, name: str) -> Iterator[Items]:
 
 VALUE_TYPE = ValueType(
     description="A lazy handle on the slide's pyramid, never loaded whole.",
-    input=Value(type="slide", dtype="object", count="one"),
+    input=SLIDE,
     read=as_input,
 )

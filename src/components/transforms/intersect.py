@@ -16,8 +16,8 @@ if TYPE_CHECKING:
 class Intersect(ItemTransform):
     """Makes one mask of what the main mask holds and every other mask holds too.
 
-    `{step: intersect, from: {mask: positive, within: [tissue]}, keep_as: kept}`.
-    The result is on the main mask's grid; each mask in `within` is asked by
+    `{step: intersect, from: {mask: positive, also: [tissue]}, keep_as: kept}`.
+    The result is on the main mask's grid; each mask in `also` is asked by
     the cells' centres, whatever its own grid. Use it to publish or reuse one
     mask; `tiles` takes the list itself. The difference: `tiles` asks each mask
     on its own, so `min_valid_fraction` applies to each, while the mask
@@ -26,7 +26,7 @@ class Intersect(ItemTransform):
 
     name = "intersect"
     main: ClassVar[str] = "mask"
-    others: ClassVar[Mapping[str, Argument]] = {"within": Argument(MASK, many=True)}
+    others: ClassVar[Mapping[str, Argument]] = {"also": Argument(MASK, many=True)}
     takes: ClassVar[Value] = MASK
     gives: ClassVar[Value] = MASK
 
@@ -35,12 +35,12 @@ class Intersect(ItemTransform):
 
         Args:
             items: The one item holding the main mask.
-            others: `within`, the items holding the other masks.
+            others: `also`, the items holding the other masks.
 
         Returns:
             One item with the main mask's key, holding the intersection.
         """
         (mask,) = items.values
-        for held in others.many("within"):
-            mask = mask.within(held.values[0])
+        for held in others.many("also"):
+            mask = mask.intersect(held.values[0])
         return Items.one(mask, UNPLACED, items.keys[0])

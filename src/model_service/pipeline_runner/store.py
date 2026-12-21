@@ -7,6 +7,7 @@ from contextlib import ExitStack
 from typing import TYPE_CHECKING, Self
 
 from components import Others
+from model_service.catalog.pipelines.steps import split_reads
 
 
 if TYPE_CHECKING:
@@ -104,15 +105,16 @@ class Store:
         Returns:
             Each argument's value, or list of values, to look up by kind.
         """
-        single = {
-            name: self.read(key) for name, key in reads.items() if isinstance(key, str)
-        }
-        lists = {
-            name: tuple(items for k in key if (items := self._values[k]) is not None)
-            for name, key in reads.items()
-            if not isinstance(key, str)
-        }
-        return Others(single, lists)
+        singles, lists = split_reads(reads)
+        return Others(
+            {name: self.read(key) for name, key in singles.items()},
+            {
+                name: tuple(
+                    items for k in keys if (items := self._values[k]) is not None
+                )
+                for name, keys in lists.items()
+            },
+        )
 
     def drop(self, *keys: str) -> None:
         """Release values; one that fails to release is logged, not raised.
