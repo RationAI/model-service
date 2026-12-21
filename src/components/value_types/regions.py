@@ -21,7 +21,7 @@ from shapely import make_valid
 from shapely.errors import ShapelyError
 from shapely.geometry import mapping, shape
 
-from components import REGIONS, InvalidInvocation, Items
+from components import InvalidInvocation, Items
 from components.value_types.declaration import (
     Format,
     UnsupportedFormat,
@@ -199,6 +199,5 @@ VALUE_TYPE = ValueType(
         "as a region of interest."
     ),
     format=FORMAT,
-    input=REGIONS,
     read=as_input,
 )

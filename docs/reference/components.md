@@ -201,7 +201,7 @@ Gives the numerator over the denominator.
 A zero denominator gives 0.0, as a statistic of nothing does.
 
 - **Usable in:** pipeline `steps:`
-- **Example:** `{step: divide, from: {numerator: <name>}}`
+- **Example:** `{step: divide, from: {numerator: <name>, denominator: <name>}}`
 - **Arguments:** `numerator` (main): `value float64 (one item)`<br>`denominator`: `value float64 (one item)`
 - **Gives:** `value float64 (one item)`
 - **Code:** `src/components/transforms/divide.py`
@@ -220,23 +220,6 @@ the share of a threshold mask is of the whole map.
 - **Gives:** `value float64 (one item)`
 - **Code:** `src/components/transforms/fraction.py`
 
-### `intersect` (item transform)
-
-Makes one mask of what the main mask holds and every other mask holds too.
-
-`{step: intersect, from: {mask: positive, also: [tissue]}, keep_as: kept}`.
-The result is on the main mask's grid; each mask in `also` is asked by
-the cells' centres, whatever its own grid. Use it to publish or reuse one
-mask; `tiles` takes the list itself. The difference: `tiles` asks each mask
-on its own, so `min_valid_fraction` applies to each, while the mask
-`intersect` gives is a single picture, to which the fraction applies.
-
-- **Usable in:** pipeline `steps:`
-- **Example:** `{step: intersect, from: {mask: <name>}}`
-- **Arguments:** `mask` (main): `mask object (one item)`<br>`also`: list of `mask object (one item)`
-- **Gives:** `mask object (one item)`
-- **Code:** `src/components/transforms/intersect.py`
-
 ### `mask_image` (item transform)
 
 Makes a mask of an image the run was given.
@@ -248,10 +231,25 @@ one closest in size to the slide's coarse tissue level, the level
 `tissue_otsu` works on, so a mask of any resolution can be used.
 
 - **Usable in:** pipeline `steps:`
-- **Example:** `{step: mask_image, from: {slide: <name>}}`
+- **Example:** `{step: mask_image, from: {slide: <name>, image: <name>}}`
 - **Arguments:** `slide` (main): `slide object (one item)`<br>`image`: `image_file object (one item)`
 - **Gives:** `mask object (one item)`
 - **Code:** `src/components/transforms/mask_image.py`
+
+### `mask_scores` (item transform)
+
+Gives a mask as a score map: 1 where the mask is in, 0 elsewhere.
+
+`{step: mask_scores, from: {mask: tissue}, publish: background_mask}`.
+Every cell of the map is scored, so a cell outside the mask is a known
+answer, not one nobody gave. A mask is published through this step, as
+the score map any `stitch` makes would be. The mask's cells must be square.
+
+- **Usable in:** pipeline `steps:`
+- **Example:** `{step: mask_scores, from: {mask: <name>}}`
+- **Arguments:** `mask` (main): `mask object (one item)`
+- **Gives:** `scores float32[1,?,?] (one item)`
+- **Code:** `src/components/transforms/mask_scores.py`
 
 ### `max` (item transform)
 
@@ -324,7 +322,7 @@ Reads the slide level closest to `mpp` as one RGB image.
 instead of tiles. The model must declare that level's exact size, so this
 suits fixed-size slides until model inputs can have a free spatial size.
 The image is held in memory, so the level must fit: a
-level above the size tissue detection allows is refused. The item is
+level above `MAX_PIXELS` is refused. The item is
 placed over that level at scale 1.
 
 - **Usable in:** pipeline `steps:`
@@ -509,7 +507,7 @@ The grid covers at least one tile, even over a level smaller than a tile.
 | `tile_size` | integer > 0 | required | Tile edge in pixels. |
 | `mpp` | number > 0 | required | Microns per pixel to read at (the closest slide level; a slide with no level within 1.5x of it is refused). |
 | `stride_fraction` | number ≥ 0.0625, ≤ 1 | `0.5` | How far apart tiles are, as a share of the tile size: a multiple of 1/16 (0.0625) from 0.0625 up to 1. 1 places tiles side by side; 0.5 overlaps them by half, for a finer result that takes about four times as long. |
-| `min_valid_fraction` | number ≥ 0, < 1 | `0.0` | How much of a tile each of `masks` must say is valid for the tile to be analysed: from 0 up to but not including 1. 0 analyses every tile with any valid pixel; 0.5 needs at least half. Drawn regions only need to share some area with the tile. |
+| `min_valid_fraction` | number ≥ 0, < 1 | `0.0` | How much of a tile each of `masks` must hold for the tile to be analysed, as the share of the mask cells the tile touches that are in, each counted whole: from 0 up to but not including 1. 0 analyses every tile touching any cell in; 0.5 needs at least half. Drawn regions only need to share some area with the tile. |
 | `edge_tiles` | `keep` or `drop` | `keep` | Whether tiles that reach past the slide level's right or bottom edge are `keep` (read, padded with white) or `drop` (left out). A level smaller than one tile still gets that one tile. |
 
 ## Gathers
@@ -662,28 +660,6 @@ probabilities, not logits.
 - **Reads:** value type `scores`
 - **EAD output types:** `continuous_pixelmap`
 - **Code:** `src/components/providers/empaia/publishers/continuous_pixelmap.py`
-
-| Option | Type | Default | Description |
-| --- | --- | --- | --- |
-| `type` | string | required | The EAD output type to publish as, one of those the publisher lists. |
-| `tile_size` | integer ≥ 256, ≤ 2048 | `512` | Pixelmap tile edge in pixels. |
-
-### `mask_pixelmap` (publisher)
-
-Publishes a mask grid as a continuous pixelmap on the app's slide.
-
-The pixelmap is 1 where the mask says yes and 0 elsewhere, over the whole
-raster: a cell outside the mask is a known answer, not one nobody gave.
-A mask that holds nothing is published as all zeros. It is built into the
-same pyramid as a score grid. EMPAIA pixelmaps need a whole-pixel square
-cell, so a mask whose cell is not a whole square of pixels is refused at
-publish.
-
-- **Usable in:** EMPAIA provider settings `outputs:`
-- **Example:** `{outputs: {<output>: {type: continuous_pixelmap}}}`
-- **Reads:** value type `mask`
-- **EAD output types:** `continuous_pixelmap`
-- **Code:** `src/components/providers/empaia/publishers/mask_pixelmap.py`
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |

@@ -9,7 +9,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
-from components import Items, Value
+from components import Items
 from components.value_types.declaration import ValueType
 
 
@@ -34,6 +34,5 @@ def as_input(path: Path, name: str) -> Iterator[Items]:
 
 VALUE_TYPE = ValueType(
     description="A pyramidal image file a step opens itself; the item is its path.",
-    input=Value(type="image_file", dtype="object", count="one"),
     read=as_input,
 )
