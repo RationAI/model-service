@@ -38,10 +38,18 @@ from tests.components.helpers import (
     FakeHandle,
     corner,
     fake_slide,
+    mask_file,
     positional_slide,
 )
 from tests.components.helpers.handles import brightness
-from tests.support.pipeline_catalog import TISSUE, loop, model_file, resolve, run
+from tests.support.pipeline_catalog import (
+    SLIDE,
+    TISSUE,
+    loop,
+    model_file,
+    resolve,
+    run,
+)
 
 
 if TYPE_CHECKING:
@@ -684,4 +692,78 @@ def test_a_statistic_of_a_stitched_map_is_published_as_a_value(
     written = run(resolved, {"slide": slide}, out / "average", {"m1": handle})
 
     # The disc is pinker than the glass; every cell above 0.5 averages above it.
-    assert 0.5 <= value_file.read(written["average"]) <= 1.0
+    average = value_file.read(written["average"])
+    assert isinstance(average, float)
+    assert 0.5 <= average <= 1.0
+
+
+# Gray tiles of 64 px on a 4 x 4 grid; the model scores a tile as its gray over
+# 255, so each tile scores 0.2, 0.4, 0.6, 0.8 or 1.0.
+GRAYS = np.array(
+    [
+        [51, 102, 153, 204],
+        [255, 51, 153, 102],
+        [204, 204, 51, 51],
+        [153, 255, 102, 51],
+    ],
+    np.uint8,
+)
+STATISTICS = (
+    "{step: mask_image, from: {slide: slide, image: tissue_mask}, keep_as: tissue}, "
+    + loop(
+        "tile_size: 64, mpp: 0.5, stride_fraction: 1.0, min_valid_fraction: 0.5",
+        "{model: m1}",
+        "stitch",
+        masks="tissue",
+        keys="keep_as: scores",
+    )
+    + ", {step: threshold, from: {scores: scores}, at_least: 0.5, keep_as: positive}"
+    + ", {step: max, from: {scores: scores}, publish: maximum}"
+    + ", {step: mean, from: {scores: scores, masks: [positive]}, publish: average}"
+    + ", {step: fraction, from: {mask: positive}, keep_as: positive_share}"
+    + ", {step: fraction, from: {mask: tissue}, keep_as: tissue_share}"
+    + ", {step: divide, from: {numerator: positive_share, denominator: tissue_share},"
+    " publish: coverage}"
+)
+
+
+def statistics(tmp_path: Path, tissue: np.ndarray) -> dict[str, float]:
+    slide = fake_slide(
+        tmp_path / "slide.tiff",
+        np.repeat(np.repeat(GRAYS, 64, axis=0), 64, axis=1)[..., None].repeat(3, 2),
+    )
+    resolved = resolve(
+        tmp_path / "catalog",
+        STATISTICS,
+        {"m1": model_file()},
+        inputs=f"{SLIDE}, tissue_mask: {{type: image}}",
+    )
+    written = run(
+        resolved,
+        {"slide": slide, "tissue_mask": mask_file(tmp_path / "tissue.tiff", tissue)},
+        tmp_path / "out",
+        {"m1": FakeHandle()},
+    )
+    numbers: dict[str, float] = {}
+    for name, path in written.items():
+        number = value_file.read(path)
+        assert isinstance(number, float)
+        numbers[name] = number
+    return numbers
+
+
+def test_the_statistics_of_a_partly_scored_map_follow_the_old_apps_formulas(
+    tmp_path: Path,
+) -> None:
+    # Tissue is the top half of the slide, so only the top two grid rows are scored.
+    tissue = np.zeros((256, 256), bool)
+    tissue[:128] = True
+
+    got = statistics(tmp_path, tissue)
+
+    # Scored: 51 102 153 204 / 255 51 153 102. Of the 16 cells four score at
+    # least 0.5: 153, 204, 255, 153, which is 0.6, 0.8, 1.0, 0.6.
+    assert got["maximum"] == pytest.approx(1.0)
+    assert got["average"] == pytest.approx((0.6 + 0.8 + 1.0 + 0.6) / 4)
+    # Positive share 4/16 over a tissue share of 1/2; unscored cells count in 16.
+    assert got["coverage"] == pytest.approx((4 / 16) / (1 / 2))

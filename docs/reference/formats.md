@@ -51,7 +51,7 @@ gather, whose `TableWriter` appends rows as they come.
 - **Media type:** `application/vnd.rationai.mask-grid+npz; version=1`
 - **File suffix:** `.npz`
 - **Value type:** `mask`
-- **Made by:** [`intersect`](components.md#intersect-item-transform), [`mask_image`](components.md#mask_image-item-transform), [`region_mask`](components.md#region_mask-item-transform), [`threshold`](components.md#threshold-item-transform), [`tissue_otsu`](components.md#tissue_otsu-item-transform)
+- **Made by:** [`intersect`](components.md#intersect-item-transform), [`mask_image`](components.md#mask_image-item-transform), [`region_mask`](components.md#region_mask-item-transform), [`saturation_tissue`](components.md#saturation_tissue-item-transform), [`threshold`](components.md#threshold-item-transform), [`tissue_otsu`](components.md#tissue_otsu-item-transform)
 - **Published to EMPAIA by:** [`mask_pixelmap`](components.md#mask_pixelmap-publisher) as `continuous_pixelmap`
 - **Code:** `src/components/value_types/mask.py`
 

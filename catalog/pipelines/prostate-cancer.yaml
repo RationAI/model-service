@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=../.schemas/pipelines.schema.json
+# The prostate cancer app ported with its outputs: tissue by saturation, scores
+# on full tiles of at least half tissue, and statistics over the score map.
+summary: Prostate cancer probability map, tissue mask and slide statistics.
+inputs:
+  slide: {type: slide}
+steps:
+  - {step: saturation_tissue, from: {slide: slide}, keep_as: tissue, publish: background_mask}
+  - foreach:
+      step: tiles
+      from: {slide: slide, masks: [tissue]}
+      tile_size: 512
+      mpp: 0.468
+      stride_fraction: 0.5
+      min_valid_fraction: 0.5
+      edge_tiles: drop
+    do:
+      - {model: prostate-classifier-1}
+    combine: {step: stitch}
+    keep_as: probability
+    publish: probability_mask
+  - {step: threshold, from: {scores: probability}, at_least: 0.5, keep_as: positive}
+  - {step: max, from: {scores: probability}, publish: maximum_prediction}
+  - {step: mean, from: {scores: probability, masks: [positive]}, publish: average_prediction}
+  # Both shares are of a whole grid, unscored cells included; their ratio is not capped at 1.
+  - {step: fraction, from: {mask: positive}, keep_as: positive_share}
+  - {step: fraction, from: {mask: tissue}, keep_as: tissue_share}
+  - {step: divide, from: {numerator: positive_share, denominator: tissue_share}, publish: positivity_coverage}
+# The prostate cancer app pathologists use; the control plane registers it.
+providers:
+  empaia:
+    name: Prostate cancer
+    name_short: ProstCa
+    description: Classifies prostate tissue, and shows the tissue, the cancer probability and slide statistics.
+    modes:
+      preprocessing:
+        # EMPAIA preprocesses slides with these EMPAIA tags (or ANY) with the app.
+        triggers:
+          - {tissue: PROSTATE, stain: H_AND_E}
+    outputs:
+      background_mask: {type: continuous_pixelmap}
+      probability_mask: {type: continuous_pixelmap}
+      maximum_prediction: {type: float}
+      average_prediction: {type: float}
+      positivity_coverage: {type: float}

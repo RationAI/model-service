@@ -7,19 +7,16 @@ when the committed copies differ. The generated files are:
 - `catalog/.schemas/<folder>.schema.json` and `<folder>.patch.schema.json`
   for model and pipeline files;
 - the `# yaml-language-server: $schema=…` first line of each catalog file;
-- `docs/reference/components.md`, `formats.md` and `pipelines.md`.
+- `docs/reference/components.md` and `formats.md`.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from model_service import catalog as catalogs
-from model_service.composition.catalog import SECTIONS
 from model_service.registry import default_registry
 from tools.generate.components_page import components_page
 from tools.generate.formats_page import formats_page
-from tools.generate.pipelines_page import pipelines_page
 from tools.generate.schemas import linked_files, schema_files
 
 
@@ -43,9 +40,6 @@ def generated(repo: Path) -> dict[Path, str]:
         **linked_files(repo, CATALOG, ENVIRONMENTS),
         REFERENCE / "components.md": components_page(registry),
         REFERENCE / "formats.md": formats_page(registry),
-        REFERENCE / "pipelines.md": pipelines_page(
-            catalogs.load_catalog(repo / CATALOG, registry=registry, sections=SECTIONS)
-        ),
     }
 
 

@@ -27,7 +27,7 @@
 - **grid**: Tile size and stride of a split. A gather uses it to put the results back.
 - **item**: One element of a value, such as a tile, with key, data and placement.
 - **item transform**: A transform that needs placements or other arguments than the main one, so only a pipeline can name it.
-- **mask**: Where on a slide something holds, given by `tissue_otsu`, `region_mask`, `mask_image`, `threshold` and `intersect`. It is a picture (a yes/no raster on a slide level) or regions (polygons at level 0). `tiles` lists masks under `masks` and skips the tiles any of them rules out. Only a picture can be published, as a `mask_grid`.
+- **mask**: Where on a slide something holds, given by `tissue_otsu`, `saturation_tissue`, `region_mask`, `mask_image`, `threshold` and `intersect`. It is a picture (a yes/no raster on a slide level) or regions (polygons at level 0). `tiles` lists masks under `masks` and skips the tiles any of them rules out. Only a picture can be published, as a `mask_grid`.
 - **placement**: An item's position, size and level scale on the slide.
 - **split**: Turns one item into many: `tiles`.
 - **transform**: Maps each item to one item. One that works on bare arrays also fits `pre` and `post`.

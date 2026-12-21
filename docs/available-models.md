@@ -90,9 +90,10 @@ Pipelines run a model over a whole slide and write one file. They run through th
 | Pipeline | Calls | Writes |
 | --- | --- | --- |
 | `prostate-heatmap` | `prostate-classifier-1` | `heatmap`, a [`score_grid`](reference/formats.md#score_grid) (`.npz`) |
+| `prostate-cancer` | `prostate-classifier-1` | `background_mask` and `probability_mask`, [`mask_grid`](reference/formats.md#mask_grid) and `score_grid`; `maximum_prediction`, `average_prediction` and `positivity_coverage`, [`value`](reference/formats.md#value) files |
 | `prostate-heatmap-mask` | `prostate-classifier-1` | `heatmap`, a `score_grid`. Takes the tissue mask as an input file. |
 | `episeg-heatmap` | `episeg-1` | `heatmap`, a [`score_pyramid`](reference/formats.md#score_pyramid) (`.tif`): one score per pixel as a pyramidal BigTIFF that opens lazily in any TIFF viewer |
 | `virchow2-embeddings` | `virchow2` | `embeddings`, an [`embedding_table`](reference/formats.md#embedding_table) (`.h5`) |
 | `prov-gigapath-embeddings` | `prov-gigapath` | `embeddings`, an `embedding_table` |
 
-`prostate-heatmap` is also offered as an [EMPAIA app](architecture/empaia.md).
+`prostate-heatmap` and `prostate-cancer` are also offered as [EMPAIA apps](architecture/empaia.md).

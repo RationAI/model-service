@@ -377,6 +377,27 @@ the chain's mpp check seeing it.
 | `size` | integer > 0 | required | The shorter edge after resizing, in pixels; the longer edge keeps the aspect ratio, so a square tile becomes `size` x `size`. |
 | `interpolation` | `bilinear` or `bicubic` or `nearest` | `bilinear` | The resampling filter: `bilinear`, `bicubic` or `nearest`. |
 
+### `saturation_tissue` (item transform)
+
+Finds tissue by saturation on one level of the slide and makes a mask of it.
+
+`{step: saturation_tissue, from: {slide: slide}, keep_as: tissue}`. The
+prostate cancer app's method: the HSV saturation of the level, split in
+two by Otsu's threshold (tissue is above it), then closing and opening
+with a disc of 10 px. The level is read whole, so it must be coarse
+enough to fit in memory. The mask is a picture of that level, so it can
+be published.
+
+- **Usable in:** pipeline `steps:`
+- **Example:** `{step: saturation_tissue, from: {slide: <name>}}`
+- **Arguments:** `slide` (main): `slide object (one item)`
+- **Gives:** `mask bool (one item)`
+- **Code:** `src/components/transforms/saturation_tissue.py`
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `level` | integer ≥ 0 | `6` | The slide level, by index, the tissue is found on; a slide with fewer levels uses its last. |
+
 ### `score_map` (transform)
 
 Gives a segmenter's per-pixel scores the channel axis of a score map.
@@ -665,9 +686,10 @@ probabilities, not logits.
 
 Publishes a mask grid as a continuous pixelmap on the app's slide.
 
-The pixelmap is 1 where the mask says yes and unscored elsewhere, as the
-tissue mask of the prostate app is posted, built into the same pyramid as
-a score grid. EMPAIA pixelmaps need a whole-pixel square cell, so a mask
+The pixelmap is 1 where the mask says yes and 0 elsewhere, over the whole
+raster: a cell outside the mask is a known answer, not one nobody gave.
+A mask that holds nothing is published as all zeros. It is built into the
+same pyramid as a score grid. EMPAIA pixelmaps need a whole-pixel square cell, so a mask
 from a file of another size than its slide level is refused at publish.
 
 - **Usable in:** EMPAIA provider settings `outputs:`

@@ -23,6 +23,7 @@ Do not start from an empty file. Copy the closest pipeline file in `catalog/pipe
 
 - **Score map**: `prostate-heatmap.yaml` and `episeg-heatmap.yaml`.
 - **Score map inside a given mask**: `prostate-heatmap-mask.yaml`.
+- **Several published values** (tissue mask, score map, statistics, offered as an EMPAIA app): `prostate-cancer.yaml`.
 - **Table of embeddings**: `virchow2-embeddings.yaml` and `prov-gigapath-embeddings.yaml`.
 
 ## Pipeline File
@@ -100,6 +101,7 @@ Steps can continue after a loop. `threshold` after a loop, followed by another o
 A pipeline with only `tiles` sends every grid tile of the slide to the model, glass included. These steps make masks, which limit where tiles are cut:
 
 - `tissue_otsu`: tissue it detects on a coarse level of the slide.
+- `saturation_tissue`: tissue by colour saturation on the level of a given index (`level`, default 6), as the prostate cancer app finds it.
 - `mask_image`: a picture of an image the caller sends as the run input `tissue_mask`.
 - `region_mask`: the regions the caller sends as the run input `region_of_interest`, or the whole slide when none are sent.
 - `threshold`: cells of a stitched score map at or above `at_least`.
@@ -107,7 +109,7 @@ A pipeline with only `tiles` sends every grid tile of the slide to the model, gl
 
 Put them before the loop they should affect, keep each one with `keep_as`, and list the ones that loop should cut with in the `masks` of `tiles`; a mask made from a score map, such as `threshold`, reads only that map, so list the earlier masks again. A tile must pass every listed mask. `min_valid_fraction` of `tiles` sets how much of a tile each picture must mark as in, at least that share; at the default `0.0` any pixel is enough. A tile only needs to share some area with regions, whatever the fraction. `intersect` makes one picture of them, to which the fraction applies, so regions smaller than a pixel of it can drop out; listing the masks keeps each one's own rule. `edge_tiles` of `tiles` is `keep` (the default) to cut tiles that overhang the slide level's right and bottom edges, padded with white, or `drop` to leave them out. A mask file whose width-to-height ratio differs from the slide's by more than 2% is refused. A run refuses a slide with no level within 1.5x of the `mpp` it reads at, instead of reading another resolution. A level up to 1.5x off is read as it is, without resizing, so tiles can be that far from the model's resolution. A slide whose levels step by 4, such as a 40x Aperio SVS, has no level in range for the catalog models and is refused.
 
-A picture mask can be published like a score map, as a [`mask_grid`](../reference/formats.md#mask_grid), for example `{step: tissue_otsu, from: {slide: slide}, keep_as: tissue, publish: tissue_mask}`. A mask of regions has no grid and cannot be written. A `providers.empaia` output of type `continuous_pixelmap` shows a mask as 1 where it says yes.
+A picture mask can be published like a score map, as a [`mask_grid`](../reference/formats.md#mask_grid), for example `{step: tissue_otsu, from: {slide: slide}, keep_as: tissue, publish: tissue_mask}`. A mask of regions has no grid and cannot be written. A `providers.empaia` output of type `continuous_pixelmap` shows a mask as 1 where it says yes and 0 elsewhere, over the whole level.
 
 ### Numbers About a Slide
 
@@ -137,7 +139,7 @@ Each value you `publish` must be one item whose value type has a data format: a 
 - `stack` gives `table`, written as an `embedding_table` `.h5` file.
 - `max`, `mean`, `fraction` and `divide` give `number`, written as a `value` `.json` file.
 
-[Data Formats](../reference/formats.md) describes each file and how to read it. The catalog's pipelines, their inputs and their steps are listed in [Pipelines](../reference/pipelines.md).
+[Data Formats](../reference/formats.md) describes each file and how to read it.
 
 ## Check the File
 

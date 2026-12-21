@@ -2548,6 +2548,124 @@
       "title": "resize (transform)",
       "type": "object"
     },
+    "components__transforms__saturation_tissue__transform_saturation_tissue__1": {
+      "additionalProperties": false,
+      "description": "Finds tissue by saturation on one level of the slide and makes a mask of it.",
+      "properties": {
+        "level": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "$ref": "#/$defs/ParameterRef"
+            }
+          ],
+          "default": 6,
+          "description": "The slide level, by index, the tissue is found on; a slide with fewer levels uses its last.",
+          "title": "Level"
+        },
+        "step": {
+          "const": "saturation_tissue",
+          "description": "The transform `saturation_tissue`.",
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "title": "saturation_tissue (transform)",
+      "type": "object"
+    },
+    "components__transforms__saturation_tissue__transform_saturation_tissue__2": {
+      "additionalProperties": false,
+      "description": "Finds tissue by saturation on one level of the slide and makes a mask of it.",
+      "properties": {
+        "from": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Binds each argument to a name of an input or kept value, or a list of names for a list argument. Without it the main argument takes the value of the step above.",
+          "title": "From"
+        },
+        "keep_as": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Names the value so later steps can read it.",
+          "title": "Keep As"
+        },
+        "publish": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Writes the value as a run output under this name.",
+          "title": "Publish"
+        },
+        "level": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "$ref": "#/$defs/ParameterRef"
+            }
+          ],
+          "default": 6,
+          "description": "The slide level, by index, the tissue is found on; a slide with fewer levels uses its last.",
+          "title": "Level"
+        },
+        "step": {
+          "const": "saturation_tissue",
+          "description": "The transform `saturation_tissue`.",
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "title": "saturation_tissue (transform)",
+      "type": "object"
+    },
     "components__transforms__score_map__transform_score_map__1": {
       "additionalProperties": false,
       "description": "Gives a segmenter's per-pixel scores the channel axis of a score map.",
@@ -3140,6 +3258,7 @@
                   "read_level": "#/$defs/components__transforms__read_level__transform_read_level__2",
                   "region_mask": "#/$defs/components__transforms__region_mask__transform_region_mask__2",
                   "resize": "#/$defs/components__transforms__resize__transform_resize__2",
+                  "saturation_tissue": "#/$defs/components__transforms__saturation_tissue__transform_saturation_tissue__2",
                   "score_map": "#/$defs/components__transforms__score_map__transform_score_map__2",
                   "score_pyramid": "#/$defs/components__transforms__score_pyramid__transform_score_pyramid__2",
                   "sigmoid": "#/$defs/components__transforms__sigmoid__transform_sigmoid__2",
@@ -3194,6 +3313,9 @@
                 },
                 {
                   "$ref": "#/$defs/components__transforms__resize__transform_resize__2"
+                },
+                {
+                  "$ref": "#/$defs/components__transforms__saturation_tissue__transform_saturation_tissue__2"
                 },
                 {
                   "$ref": "#/$defs/components__transforms__score_map__transform_score_map__2"
@@ -3252,6 +3374,7 @@
                     "read_level": "#/$defs/components__transforms__read_level__transform_read_level__1",
                     "region_mask": "#/$defs/components__transforms__region_mask__transform_region_mask__1",
                     "resize": "#/$defs/components__transforms__resize__transform_resize__1",
+                    "saturation_tissue": "#/$defs/components__transforms__saturation_tissue__transform_saturation_tissue__1",
                     "score_map": "#/$defs/components__transforms__score_map__transform_score_map__1",
                     "score_pyramid": "#/$defs/components__transforms__score_pyramid__transform_score_pyramid__1",
                     "sigmoid": "#/$defs/components__transforms__sigmoid__transform_sigmoid__1",
@@ -3306,6 +3429,9 @@
                   },
                   {
                     "$ref": "#/$defs/components__transforms__resize__transform_resize__1"
+                  },
+                  {
+                    "$ref": "#/$defs/components__transforms__saturation_tissue__transform_saturation_tissue__1"
                   },
                   {
                     "$ref": "#/$defs/components__transforms__score_map__transform_score_map__1"
@@ -3363,6 +3489,7 @@
                   "read_level": "#/$defs/components__transforms__read_level__transform_read_level__1",
                   "region_mask": "#/$defs/components__transforms__region_mask__transform_region_mask__1",
                   "resize": "#/$defs/components__transforms__resize__transform_resize__1",
+                  "saturation_tissue": "#/$defs/components__transforms__saturation_tissue__transform_saturation_tissue__1",
                   "score_map": "#/$defs/components__transforms__score_map__transform_score_map__1",
                   "score_pyramid": "#/$defs/components__transforms__score_pyramid__transform_score_pyramid__1",
                   "sigmoid": "#/$defs/components__transforms__sigmoid__transform_sigmoid__1",
@@ -3417,6 +3544,9 @@
                 },
                 {
                   "$ref": "#/$defs/components__transforms__resize__transform_resize__1"
+                },
+                {
+                  "$ref": "#/$defs/components__transforms__saturation_tissue__transform_saturation_tissue__1"
                 },
                 {
                   "$ref": "#/$defs/components__transforms__score_map__transform_score_map__1"
@@ -3557,6 +3687,7 @@
                 "read_level": "#/$defs/components__transforms__read_level__transform_read_level__2",
                 "region_mask": "#/$defs/components__transforms__region_mask__transform_region_mask__2",
                 "resize": "#/$defs/components__transforms__resize__transform_resize__2",
+                "saturation_tissue": "#/$defs/components__transforms__saturation_tissue__transform_saturation_tissue__2",
                 "score_map": "#/$defs/components__transforms__score_map__transform_score_map__2",
                 "score_pyramid": "#/$defs/components__transforms__score_pyramid__transform_score_pyramid__2",
                 "sigmoid": "#/$defs/components__transforms__sigmoid__transform_sigmoid__2",
@@ -3611,6 +3742,9 @@
               },
               {
                 "$ref": "#/$defs/components__transforms__resize__transform_resize__2"
+              },
+              {
+                "$ref": "#/$defs/components__transforms__saturation_tissue__transform_saturation_tissue__2"
               },
               {
                 "$ref": "#/$defs/components__transforms__score_map__transform_score_map__2"
