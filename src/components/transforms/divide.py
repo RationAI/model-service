@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, ClassVar
 
-from components import NUMBER, Argument, Items, ItemTransform, Value
+from components import NUMBER, UNPLACED, Argument, Items, ItemTransform, Value
 
 
 if TYPE_CHECKING:
@@ -36,6 +36,6 @@ class Divide(ItemTransform):
         Returns:
             One item holding the number.
         """
-        (top,), (placement,) = items.values, items.placements
+        (top,) = items.values
         (bottom,) = others["denominator"].values
-        return Items.one(top / bottom if bottom else 0.0, placement, items.keys[0])
+        return Items.one(top / bottom if bottom else 0.0, UNPLACED, items.keys[0])

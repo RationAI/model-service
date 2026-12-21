@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, ClassVar
 
 from components import (
     MASK,
+    UNPLACED,
     Argument,
     Items,
     ItemTransform,
@@ -49,7 +50,7 @@ class MaskImage(ItemTransform):
             others: `image`, the item holding the file's path.
 
         Returns:
-            One item with the slide's key and placement, holding the mask.
+            One item with the slide's key, holding the mask.
 
         Raises:
             InvalidInvocation: The input is not a readable image, or has no
@@ -57,7 +58,7 @@ class MaskImage(ItemTransform):
         """
         from components.slides.mask_file import read_mask
 
-        (slide,), (placement,) = items.values, items.placements
+        (slide,) = items.values
         level, pixels = read_mask(others["image"].values[0], "image", slide)
         mask = PictureMask(pixels, Placement.of_level(slide, level))
-        return Items.one(mask, placement, items.keys[0])
+        return Items.one(mask, UNPLACED, items.keys[0])

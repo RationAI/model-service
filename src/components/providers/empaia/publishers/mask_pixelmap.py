@@ -24,9 +24,10 @@ if TYPE_CHECKING:
 class MaskPixelmap(Publisher):
     """Publishes a mask grid as a continuous pixelmap on the app's slide.
 
-    The pixelmap is 1 where the mask says yes and unscored elsewhere, as the
-    tissue mask of the prostate app is posted, built into the same pyramid as
-    a score grid. EMPAIA pixelmaps need a whole-pixel square cell, so a mask
+    The pixelmap is 1 where the mask says yes and 0 elsewhere, over the whole
+    raster: a cell outside the mask is a known answer, not one nobody gave.
+    A mask that holds nothing is published as all zeros. It is built into the
+    same pyramid as a score grid. EMPAIA pixelmaps need a whole-pixel square cell, so a mask
     from a file of another size than its slide level is refused at publish.
     """
 
@@ -69,7 +70,7 @@ class MaskPixelmap(Publisher):
 
         Raises:
             EmpaiaGatewayError: Not retryable if the file is not a readable
-                mask grid, holds no cell, or has a cell that is not a whole
+                mask grid, or has a cell that is not a whole
                 square of pixels; as the gateway raises it if reading slide
                 info fails.
         """
@@ -79,10 +80,6 @@ class MaskPixelmap(Publisher):
             raise EmpaiaGatewayError.invalid(
                 "EMPAIA output artifact is not a readable mask grid"
             ) from error
-        if not grid.values.any():
-            raise EmpaiaGatewayError.invalid(
-                "the mask holds no part of the slide, so there is nothing to show"
-            )
         cell_x, cell_y = grid.cell_size
         if cell_x != cell_y or cell_x != int(cell_x):
             raise EmpaiaGatewayError.invalid(
@@ -93,7 +90,7 @@ class MaskPixelmap(Publisher):
             gateway,
             item,
             grid.values.astype(np.float32),
-            grid.values,
+            np.ones(grid.values.shape, bool),
             grid.level_size,
             int(cell_x),
             self.options.tile_size,

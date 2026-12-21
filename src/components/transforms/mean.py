@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, ClassVar
 
 import numpy as np
 
-from components import MASK, NUMBER, Argument, Items, ItemTransform, Value
+from components import MASK, NUMBER, UNPLACED, Argument, Items, ItemTransform, Value
 from components.transforms._rows import row_blocks
 
 
@@ -56,4 +56,4 @@ class Mean(ItemTransform):
             cells = chosen[block] & ~np.isnan(scores[block])
             total += float(np.sum(scores[block], where=cells, dtype=np.float64))
             count += int(np.count_nonzero(cells))
-        return Items.one(total / count if count else 0.0, placement, items.keys[0])
+        return Items.one(total / count if count else 0.0, UNPLACED, items.keys[0])

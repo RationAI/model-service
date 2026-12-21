@@ -5,7 +5,7 @@ from __future__ import annotations
 from functools import reduce
 from typing import TYPE_CHECKING, ClassVar
 
-from components import MASK, Argument, Items, ItemTransform, Value, intersect
+from components import MASK, UNPLACED, Argument, Items, ItemTransform, Value, intersect
 
 
 if TYPE_CHECKING:
@@ -39,9 +39,9 @@ class Intersect(ItemTransform):
             others: `also`, the items holding the other masks.
 
         Returns:
-            One item with the first mask's key and placement, holding the
+            One item with the first mask's key, holding the
             intersection.
         """
-        (first,), (placement,) = items.values, items.placements
+        (first,) = items.values
         meet = reduce(intersect, (m.values[0] for m in others["also"]), first)
-        return Items.one(meet, placement, items.keys[0])
+        return Items.one(meet, UNPLACED, items.keys[0])

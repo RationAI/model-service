@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, ClassVar
 
 import numpy as np
 
-from components import NUMBER, Items, ItemTransform, Value
+from components import NUMBER, UNPLACED, Items, ItemTransform, Value
 from components.transforms._rows import row_blocks
 
 
@@ -38,12 +38,12 @@ class Max(ItemTransform):
         Returns:
             One item holding the number.
         """
-        ((scores,),), (placement,) = items.values, items.placements
+        ((scores,),) = items.values
         # fmax skips NaN; -inf is what an empty or unscored map is left with.
         highest = max(
             float(np.fmax.reduce(scores[rows], axis=None, initial=-np.inf))
             for rows in row_blocks(len(scores))
         )
         return Items.one(
-            highest if np.isfinite(highest) else 0.0, placement, items.keys[0]
+            highest if np.isfinite(highest) else 0.0, UNPLACED, items.keys[0]
         )

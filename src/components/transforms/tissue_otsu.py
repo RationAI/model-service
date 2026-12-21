@@ -4,7 +4,15 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, ClassVar
 
-from components import MASK, Items, ItemTransform, PictureMask, Placement, Value
+from components import (
+    MASK,
+    UNPLACED,
+    Items,
+    ItemTransform,
+    PictureMask,
+    Placement,
+    Value,
+)
 
 
 if TYPE_CHECKING:
@@ -38,7 +46,7 @@ class TissueOtsu(ItemTransform):
             others: Unused.
 
         Returns:
-            One item with the slide's key and placement, holding the mask.
+            One item with the slide's key, holding the mask.
 
         Raises:
             InvalidInvocation: The slide has no level coarse enough for
@@ -46,7 +54,7 @@ class TissueOtsu(ItemTransform):
         """
         from components.slides.tissue import find_tissue
 
-        (slide,), (placement,) = items.values, items.placements
+        (slide,) = items.values
         tissue = find_tissue(slide)
         mask = PictureMask(tissue.pixels, Placement.of_level(slide, tissue.level))
-        return Items.one(mask, placement, items.keys[0])
+        return Items.one(mask, UNPLACED, items.keys[0])

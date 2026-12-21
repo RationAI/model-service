@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, ClassVar
 
 from components import (
     MASK,
+    UNPLACED,
     Argument,
     Items,
     ItemTransform,
@@ -46,13 +47,13 @@ class RegionMask(ItemTransform):
             others: `regions`, the item holding the regions or None.
 
         Returns:
-            One item with the slide's key and placement, holding the mask.
+            One item with the slide's key, holding the mask.
         """
-        (slide,), (placement,) = items.values, items.placements
+        (slide,) = items.values
         regions = others["regions"]
         if regions is None:
             width, height = slide.level_dimensions[0]
             mask = PolygonMask.rectangle(width, height)
         else:
             mask = PolygonMask(tuple(r.geometry for r in regions.values[0]))
-        return Items.one(mask, placement, items.keys[0])
+        return Items.one(mask, UNPLACED, items.keys[0])

@@ -209,7 +209,9 @@ class MaskPixelmapTests(unittest.IsolatedAsyncioTestCase):
         assert gateway.published == []
         await commit()
 
-    async def test_a_mask_is_published_as_ones_where_it_says_yes(self) -> None:
+    async def test_a_mask_is_published_as_ones_where_it_says_yes_and_zeros_elsewhere(
+        self,
+    ) -> None:
         inside = np.zeros((4, 6), bool)
         inside[1, 2] = True
         gateway = PyramidGateway()
@@ -219,29 +221,33 @@ class MaskPixelmapTests(unittest.IsolatedAsyncioTestCase):
             await self.publish(path, gateway)
 
         [(_, _, tile_sets)] = gateway.published
-        [tile] = tile_sets[0].tiles
-        data = np.asarray(tile.data)
-        assert data[4:8, 8:12].tolist() == [[1.0] * 4] * 4
-        assert float(data.sum()) == 16.0
+        tiles = tile_sets[0].tiles
+        # Every cell is a known answer: the tiles span the whole 256 x 384 raster.
+        assert sum(np.asarray(t.data).size for t in tiles) >= 256 * 384
+        assert sum(float(np.asarray(t.data).sum()) for t in tiles) == 16.0
 
-    async def test_masks_it_cannot_publish_are_invalid_before_any_write(self) -> None:
+    async def test_a_mask_that_holds_nothing_is_published_as_zeros(self) -> None:
+        gateway = PyramidGateway()
         with TemporaryDirectory() as directory:
-            root = Path(directory)
-            mask_grid.write(
-                root / "empty.npz", mask_of(np.zeros((4, 6), bool), (64.0, 64.0))
-            )
-            mask_grid.write(
-                root / "wide.npz", mask_of(np.ones((4, 6), bool), (64.0, 32.0))
-            )
-            for name in ("empty", "wide"):
-                gateway = PyramidGateway()
-                with (
-                    self.subTest(name),
-                    self.assertRaises(EmpaiaGatewayError) as raised,
-                ):
-                    await self.publish(root / f"{name}.npz", gateway)
-                assert not raised.exception.retryable
-                assert gateway.published == []
+            path = Path(directory) / "mask.npz"
+            mask_grid.write(path, mask_of(np.zeros((4, 6), bool), (64.0, 64.0)))
+            await self.publish(path, gateway)
+
+        [(_, _, tile_sets)] = gateway.published
+        assert tile_sets[0].tiles
+        assert sum(float(np.asarray(t.data).sum()) for t in tile_sets[0].tiles) == 0.0
+
+    async def test_a_mask_with_a_cell_that_is_not_square_is_invalid_before_any_write(
+        self,
+    ) -> None:
+        gateway = PyramidGateway()
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "wide.npz"
+            mask_grid.write(path, mask_of(np.ones((4, 6), bool), (64.0, 32.0)))
+            with self.assertRaises(EmpaiaGatewayError) as raised:
+                await self.publish(path, gateway)
+        assert not raised.exception.retryable
+        assert gateway.published == []
 
 
 class PrimitiveTests(unittest.IsolatedAsyncioTestCase):

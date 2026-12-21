@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, ClassVar
 
-from components import MASK, NUMBER, Items, ItemTransform, Value
+from components import MASK, NUMBER, UNPLACED, Items, ItemTransform, Value
 
 
 if TYPE_CHECKING:
@@ -35,5 +35,5 @@ class Fraction(ItemTransform):
         Returns:
             One item holding the number.
         """
-        (mask,), (placement,) = items.values, items.placements
-        return Items.one(mask.share(), placement, items.keys[0])
+        (mask,) = items.values
+        return Items.one(mask.share(), UNPLACED, items.keys[0])
