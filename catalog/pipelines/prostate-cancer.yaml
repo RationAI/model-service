@@ -27,7 +27,6 @@ steps:
   - {step: fraction, from: {mask: positive}, keep_as: positive_share}
   - {step: fraction, from: {mask: tissue}, keep_as: tissue_share}
   - {step: divide, from: {numerator: positive_share, denominator: tissue_share}, publish: positivity_coverage}
-# The port of the prostate cancer app (AigoPath), with its five outputs.
 providers:
   empaia:
     name: Prostate cancer

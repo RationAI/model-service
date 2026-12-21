@@ -1,4 +1,4 @@
-"""The pipeline runner core: progress, failures, gathers' results, the output file.
+"""The pipeline runner core: progress, failures, gathers' results, the output directory.
 
 Most tests resolve a small pipeline over `fake_slide()` (256 x 256 px at 0.5
 µm/px, a pink disc on glass) read as 64 px tiles with stride 32: a 7 x 7 grid.

@@ -134,9 +134,9 @@ A caller sends values by name in a run request's `parameters`, see [HTTP API](ht
 
 ### Published value
 
-Each value you `publish` must have a value type with a data format: a loop with a gather, or a step after it. A run writes it to `<name>.<extension>`, for example `heatmap.npz`, and all the files of a run go into one directory, the request's `output_dir`. Callers find each file in the run's result under the name, and `GET /v1/pipelines` lists the file name of each published value. The extension is the data format's. The files appear together at the end of the run or not at all.
+Each value you `publish` must have a value type with a data format: a value whose type has a data format, so the output of a gather and what follows it, or a mask's scores. A run writes it to `<name>.<extension>`, for example `heatmap.npz`, and all the files of a run go into one directory, the request's `output_dir`. Callers find each file in the run's result under the name, and `GET /v1/pipelines` lists the file name of each published value. The extension is the data format's. The files appear together at the end of the run or not at all.
 
-- `stitch` gives `scores`, written as a `score_grid` `.npz` file.
+- `stitch`, or `mask_scores` on a mask, gives `scores`, written as a `score_grid` `.npz` file.
 - `stitch` and then `score_pyramid` give `score_pyramid`, written as a pyramidal 8-bit BigTIFF `.tif` that opens lazily in any TIFF viewer, such as QuPath or xOpat. `episeg-heatmap` ends this way, because its map has a score per pixel of the slide level.
 - `stack` gives `table`, written as an `embedding_table` `.h5` file.
 - `max`, `mean`, `fraction` and `divide` give a `value`, written as a `.json` file.

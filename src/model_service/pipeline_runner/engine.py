@@ -162,13 +162,13 @@ async def run_plan(
                     items, release = await _run_stage(
                         run,
                         stage,
-                        store.read(stage.main),
-                        store.bind(stage.reads, stage.read_lists),
+                        store.read(stage.bound.main),
+                        store.bind(stage.bound.reads, stage.bound.read_lists),
                         share,
                     )
                     store.put(stage.key, items, release)
                     loops_done += stage.work.loops
-                    if (output := stage.output) is not None:
+                    if (output := stage.bound.output) is not None:
                         await in_thread(
                             None,
                             timings.time,

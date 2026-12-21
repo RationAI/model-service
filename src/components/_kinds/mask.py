@@ -1,7 +1,7 @@
 """Masks: where on a slide something holds, as a picture.
 
 A `Mask` is a yes/no raster on a slide level, like the tissue a step found or
-a mask file a caller gave. It answers the two questions a step asks:
+a mask file a caller gave. It answers the questions a step asks:
 
 - `passes`: does a tile window pass, with a minimum share of it;
 - `covers`: which cells of a grid it holds.

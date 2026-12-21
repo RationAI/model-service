@@ -45,12 +45,17 @@ class Argument:
 
     Attributes:
         value: What it takes; `value.optional` makes it `X?`, which takes `None`.
-        many: Whether `from:` binds a list of names, as `masks: [tissue, roi]`;
+        many: Whether `from:` binds a list of names, as `masks: [tissue, positive]`;
             an omitted list is empty.
     """
 
     value: Value
     many: bool = False
+
+    @property
+    def required(self) -> bool:
+        """Whether `from:` must bind it: not a list and not `X?`."""
+        return not (self.many or self.value.optional)
 
 
 class Others:

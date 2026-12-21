@@ -175,11 +175,7 @@ def _example(component: type[Component]) -> dict[str, Any]:
     if issubclass(component, (Loader, Runtime, Transform)):
         return {"use": component.name, **options}
     if issubclass(component, Chained):
-        required = [
-            name
-            for name, a in component.others.items()
-            if not (a.many or a.value.optional)
-        ]
+        required = [name for name, a in component.others.items() if a.required]
         return {
             "step": component.name,
             "from": dict.fromkeys((component.main, *required), "<name>"),

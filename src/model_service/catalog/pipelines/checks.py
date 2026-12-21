@@ -33,7 +33,6 @@ if TYPE_CHECKING:
     from model_service.catalog.context import ResolveContext
     from model_service.catalog.errors import YamlPath
     from model_service.catalog.pipelines.inputs import PipelineInput
-    from model_service.catalog.pipelines.output import PipelineOutput
     from model_service.catalog.pipelines.steps import PipelineStep
 
 
@@ -47,19 +46,6 @@ class Known(chain.End):
     """
 
     key: str
-
-
-@dataclass(frozen=True)
-class Checked:
-    """A pipeline's steps, checked.
-
-    Attributes:
-        steps: The steps and loops, each with what it reads.
-        outputs: The published values by name, in file order.
-    """
-
-    steps: tuple[Bound, ...]
-    outputs: Mapping[str, PipelineOutput]
 
 
 @dataclass(frozen=True)
@@ -84,7 +70,7 @@ def check(
     items: Sequence[Step | Loop],
     inputs: Mapping[str, PipelineInput],
     parameters: Collection[str],
-) -> Checked | None:
+) -> tuple[Bound, ...] | None:
     """Check names, bindings and values along the steps.
 
     Args:
@@ -94,27 +80,9 @@ def check(
         parameters: The declared parameters' names, which share the namespace.
 
     Returns:
-        The checked steps, or None after an error.
+        The steps and loops, each with what it reads, or None after an error.
     """
     return _Walk(ctx, inputs, parameters).run(items)
-
-
-def _from_path(
-    path: YamlPath, given: Mapping[str, object] | None, main: str
-) -> YamlPath:
-    """Where a step's main binding is wrong: the step, `from:` or the argument.
-
-    Args:
-        path: Where the step is.
-        given: The step's `from:`, if it has one.
-        main: The main argument.
-
-    Returns:
-        The deepest place the file has.
-    """
-    if given is None:
-        return path
-    return (*path, "from", main) if main in given else (*path, "from")
 
 
 class _Walk:
@@ -142,14 +110,14 @@ class _Walk:
         }
         self._outputs: dict[str, output.PipelineOutput] = {}
 
-    def run(self, items: Sequence[Step | Loop]) -> Checked | None:
+    def run(self, items: Sequence[Step | Loop]) -> tuple[Bound, ...] | None:
         """Walk the steps in order.
 
         Args:
             items: The steps and loops.
 
         Returns:
-            The checked steps, or None after an error.
+            The steps and loops, each with what it reads, or None after an error.
         """
         done: list[Bound] = []
         for i, item in enumerate(items):
@@ -162,9 +130,7 @@ class _Walk:
             if got is None:
                 return None
             done.append(got)
-        if self._ctx.errors:
-            return None
-        return Checked(tuple(done), self._outputs)
+        return tuple(done)
 
     def _single(self, step: Step, key: str) -> Bound | None:
         """Check one top-level step.
@@ -264,7 +230,7 @@ class _Walk:
         """
         ok = True
         for name, wanted in source.arguments(link.incoming).items():
-            if name != source.main and not (wanted.many or wanted.value.optional):
+            if name != source.main and wanted.required:
                 self._ctx.error(
                     link.path,
                     f"{link.label} takes `{name}`, which a loop step cannot bind",
@@ -376,16 +342,18 @@ class _Walk:
         source, path = step.source, step.path
         main, given = source.main, step.sources
         main_name = None if given is None else given.get(main)
-        if not isinstance(main_name, str):
+        if given is None or not isinstance(main_name, str):
+            where = path
+            if given is not None:
+                where = (*path, "from", main) if main in given else (*path, "from")
             self._ctx.error(
-                _from_path(path, given, main),
+                where,
                 f"{source.label} needs `from:` binding its main argument `{main}` "
                 "to one name",
                 f"`from: {{{main}: <name>}}`",
                 f"bind `{main}` to an input or a kept value",
             )
             return None
-        assert given is not None
         head = self._known(main_name, (*path, "from", main))
         if head is None:
             return None
@@ -406,7 +374,7 @@ class _Walk:
             if name == main:
                 continue
             if name not in given:
-                if not (wanted.many or wanted.value.optional):
+                if wanted.required:
                     self._ctx.error(
                         (*path, "from"),
                         f"{link.label} needs its argument `{name}` bound",
@@ -421,7 +389,8 @@ class _Walk:
             elif wanted.many:
                 read_lists[name] = tuple(k.key for k in found)
             else:
-                reads[name] = found[0].key
+                (known,) = found
+                reads[name] = known.key
         return _Binding(link, head, reads, read_lists) if ok else None
 
     def _argument(

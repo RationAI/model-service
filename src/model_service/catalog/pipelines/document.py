@@ -122,15 +122,14 @@ def build_pipeline(
         or ctx.errors
     ):
         return None
-    checked = checks.check(ctx, steps, declared_inputs, declared)
-    if ctx.errors or checked is None:
+    bound = checks.check(ctx, steps, declared_inputs, declared)
+    if ctx.errors or bound is None:
         return None
     pipeline = Pipeline(
         id=ctx.document_id,
         summary=fields.summary,
         parameters=declared,
-        steps=checked.steps,
-        outputs=checked.outputs,
+        steps=bound,
         inputs=declared_inputs,
         declaration=document,
         reload=lambda again: resolve_pipeline(document, ctx.fresh(), again),

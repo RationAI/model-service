@@ -298,7 +298,7 @@ Then upload `merged-unified-model.onnx` to MLflow. Your server needs enough RAM 
 
 - 422 about the shared-storage root: list the root in `sharedStorageRoots`, and mount the shared volume at the same path in the control plane and in every worker.
 - 429 `pipeline_runner_backpressure`: retry after `Retry-After`, or use `/schedule`, which waits. To take more runs at once, raise the runner's `max_ongoing_requests`, `max_queued_requests` or `max_replicas`.
-- 503 `pipeline_runner_unavailable`: the run may have happened. Check for the output file, then retry.
+- 503 `pipeline_runner_unavailable`: the run may have happened. Check for the output directory, then retry.
 - 503 `scheduling_unavailable`: check that PostgreSQL, or for an EMPAIA job the App Service, answers.
 
 ## A Run or Execution Failed

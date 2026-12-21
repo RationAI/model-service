@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Protocol
 
 from components import Argument, Producer
 from model_service.catalog.chain import Linkable
+from model_service.catalog.pipelines.inputs import Name
 
 
 if TYPE_CHECKING:
@@ -28,7 +29,7 @@ if TYPE_CHECKING:
     from model_service.catalog.pipelines.output import PipelineOutput
 
 
-type Sources = Mapping[str, str | list[str]]
+type Bindings = dict[str, Name | list[Name]]
 """A step's `from:`: each argument's name, or list of names."""
 
 
@@ -169,7 +170,7 @@ class Step:
 
     path: YamlPath
     source: PipelineStep
-    sources: Sources | None = None
+    sources: Bindings | None = None
     keep_as: str | None = None
     publish: str | None = None
 

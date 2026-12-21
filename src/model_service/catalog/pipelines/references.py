@@ -3,7 +3,7 @@
 ```yaml
 steps:
   - {step: tissue_otsu, from: {slide: slide}, keep_as: tissue}   # a component step
-  - {model: prostate-classifier-1, publish: score}               # a model step
+  - {model: prostate-classifier-1, from: {value: image}, publish: score}  # a model step
   - foreach: {step: tiles, from: {slide: slide, masks: [tissue]}, tile_size: 512}
     do: [{model: prostate-classifier-1}]
     combine: {step: stitch}
@@ -24,7 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from components import slots
 from model_service.catalog.pipelines.inputs import Name
-from model_service.catalog.pipelines.steps import Loop, ModelStep, Step
+from model_service.catalog.pipelines.steps import Bindings, Loop, ModelStep, Step
 
 
 if TYPE_CHECKING:
@@ -38,9 +38,6 @@ FORMS = (
     "A step `{step: <component>, from: {…}, <option>: <value>, …}`, a model "
     "`{model: <model id>, from: {…}}` or a loop `{foreach: {…}, do: […], combine: {…}}`"
 )
-
-
-type Bindings = dict[str, Name | list[Name]]
 
 
 class Reference(BaseModel):

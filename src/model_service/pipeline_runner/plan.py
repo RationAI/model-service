@@ -46,7 +46,6 @@ if TYPE_CHECKING:
     from model_service.catalog.models import Model
     from model_service.catalog.pipelines import Pipeline
     from model_service.catalog.pipelines.inputs import PipelineInput
-    from model_service.catalog.pipelines.output import PipelineOutput
     from model_service.catalog.pipelines.steps import PipelineStep
     from model_service.pipeline_runner.models import ModelHandle
 
@@ -191,22 +190,16 @@ class Stage:
 
     Attributes:
         key: Where its value is held in the run's store.
-        main: The key of the value its main argument takes.
-        reads: The key of the value each other single argument takes.
-        read_lists: The keys of the values each list argument takes.
+        bound: The step or loop with what it reads and the value it publishes.
         work: One map of the main argument's items, or a loop.
-        output: The published value its value is, if it is one.
         done: The keys of the values nothing reads after this stage, which the
             run releases once it is done: an input or an earlier value for
             the last time, or its own value if nothing reads it.
     """
 
     key: str
-    main: str
-    reads: Mapping[str, str]
-    read_lists: Mapping[str, tuple[str, ...]]
+    bound: Bound
     work: Mapper | Fan
-    output: PipelineOutput | None
     done: tuple[str, ...]
 
 
@@ -261,11 +254,8 @@ def compile_plan(pipeline: Pipeline, handles: Mapping[str, ModelHandle]) -> Plan
     stages = [
         Stage(
             stage_key(index),
-            bound.main,
-            bound.reads,
-            bound.read_lists,
+            bound,
             _work(bound, handles),
-            bound.output,
             tuple(key for key, at in last.items() if at == index),
         )
         for index, bound in enumerate(pipeline.steps)
