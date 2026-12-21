@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Annotated, ClassVar
 import numpy as np
 from pydantic import Field
 
-from components import MASK, Items, ItemTransform, Options, PictureMask, Value
+from components import MASK, Items, ItemTransform, Mask, Options, Value
 from components.transforms._rows import row_blocks
 
 
@@ -74,5 +74,5 @@ class Threshold(ItemTransform):
         for rows in row_blocks(len(scores)):
             # NaN, a cell no tile scored, is below every threshold.
             positive[rows] = scores[rows] >= self.options.at_least
-        mask = PictureMask(positive, stitched.over(*positive.shape))
+        mask = Mask(positive, stitched.over(*positive.shape))
         return Items.one(mask, stitched, items.keys[0])

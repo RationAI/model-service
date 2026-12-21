@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 import numpy as np
 from pydantic import Field
 
-from components import MASK, Items, ItemTransform, Options, PictureMask, Value
+from components import MASK, Items, ItemTransform, Mask, Options, Value
 
 
 if TYPE_CHECKING:
@@ -66,5 +66,5 @@ class MyComponent(ItemTransform):
         # larger than a tile. Windows outside a picture do not pass.
         (placement,) = items.placements
         corner = replace(placement, width=size, height=size)
-        mask = PictureMask(np.ones((size, size), dtype=bool), corner)
+        mask = Mask(np.ones((size, size), dtype=bool), corner)
         return Items.one(mask, placement, items.keys[0])

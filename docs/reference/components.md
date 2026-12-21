@@ -212,30 +212,29 @@ Gives the share of a mask's cells that are in, from 0 to 1.
 
 `{step: fraction, from: {mask: positive}, keep_as: positive_share}`.
 Every cell of the mask's own grid counts, those no tile scored included, so
-the share of a threshold mask is of the whole map. A mask of regions has
-no cells and is refused; intersect it with a picture first.
+the share of a threshold mask is of the whole map.
 
 - **Usable in:** pipeline `steps:`
 - **Example:** `{step: fraction, from: {mask: <name>}}`
-- **Arguments:** `mask` (main): `mask bool (one item)`
+- **Arguments:** `mask` (main): `mask object (one item)`
 - **Gives:** `value float64 (one item)`
 - **Code:** `src/components/transforms/fraction.py`
 
 ### `intersect` (item transform)
 
-Makes one mask of what several masks all hold.
+Makes one mask of what the main mask holds and every other mask holds too.
 
-`{step: intersect, from: {mask: tissue, also: [roi]}, keep_as: kept}`.
-Two pictures meet on the finer grid, a picture and regions on the
-picture's, and two sets of regions as regions. Use it to publish or reuse
-one mask; `tiles` takes the list itself. The difference: `tiles` asks each
-mask on its own, so regions never change `min_valid_fraction`, while the
-mask `intersect` gives is a single picture, to which the fraction applies.
+`{step: intersect, from: {mask: positive, within: [tissue]}, keep_as: kept}`.
+The result is on the main mask's grid; each mask in `within` is asked by
+the cells' centres, whatever its own grid. Use it to publish or reuse one
+mask; `tiles` takes the list itself. The difference: `tiles` asks each mask
+on its own, so `min_valid_fraction` applies to each, while the mask
+`intersect` gives is a single picture, to which the fraction applies.
 
 - **Usable in:** pipeline `steps:`
 - **Example:** `{step: intersect, from: {mask: <name>}}`
-- **Arguments:** `mask` (main): `mask bool (one item)`<br>`also`: list of `mask bool (one item)`
-- **Gives:** `mask bool (one item)`
+- **Arguments:** `mask` (main): `mask object (one item)`<br>`within`: list of `mask object (one item)`
+- **Gives:** `mask object (one item)`
 - **Code:** `src/components/transforms/intersect.py`
 
 ### `mask_image` (item transform)
@@ -243,15 +242,15 @@ mask `intersect` gives is a single picture, to which the fraction applies.
 Makes a mask of an image the run was given.
 
 Tiles the slide only where a mask made elsewhere (by QC, by an earlier
-job, by hand) says yes. The `image` argument is a pyramidal image over
+job, by hand) says yes. The `image` argument is a pyramidal image file over
 the whole slide, and any non-zero pixel means yes. The level read is the
 one closest in size to the slide's coarse tissue level, the level
 `tissue_otsu` works on, so a mask of any resolution can be used.
 
 - **Usable in:** pipeline `steps:`
 - **Example:** `{step: mask_image, from: {slide: <name>}}`
-- **Arguments:** `slide` (main): `slide object (one item)`<br>`image`: `image uint8[3,?,?] (one item)`
-- **Gives:** `mask bool (one item)`
+- **Arguments:** `slide` (main): `slide object (one item)`<br>`image`: `image_file object (one item)`
+- **Gives:** `mask object (one item)`
 - **Code:** `src/components/transforms/mask_image.py`
 
 ### `max` (item transform)
@@ -278,7 +277,7 @@ Nothing to average gives 0.0.
 
 - **Usable in:** pipeline `steps:`
 - **Example:** `{step: mean, from: {scores: <name>}}`
-- **Arguments:** `scores` (main): `scores float32[1,?,?] (one item)`<br>`masks`: list of `mask bool (one item)`
+- **Arguments:** `scores` (main): `scores float32[1,?,?] (one item)`<br>`masks`: list of `mask object (one item)`
 - **Gives:** `value float64 (one item)`
 - **Code:** `src/components/transforms/mean.py`
 
@@ -338,20 +337,6 @@ placed over that level at scale 1.
 | --- | --- | --- | --- |
 | `mpp` | number > 0 | required | Microns per pixel to read the slide at: the closest slide level is read whole, so choose a coarse one for a whole-slide model. The model must declare that level's exact size. A slide with no level within 1.5x of it is refused. |
 
-### `region_mask` (item transform)
-
-Makes a mask of the regions of interest the run was given.
-
-Bind the optional input of regions to `regions:`; a tile is cut only if it
-shares some area with a drawn region. A run that gives none holds the
-whole slide as one region. A file of zero regions holds nothing.
-
-- **Usable in:** pipeline `steps:`
-- **Example:** `{step: region_mask, from: {slide: <name>}}`
-- **Arguments:** `slide` (main): `slide object (one item)`<br>`regions`: `regions? object (one item)`
-- **Gives:** `mask bool (one item)`
-- **Code:** `src/components/transforms/region_mask.py`
-
 ### `resize` (transform)
 
 Resizes uint8 RGB tiles, as torchvision's `Resize` does to a PIL image.
@@ -391,7 +376,7 @@ be published.
 - **Usable in:** pipeline `steps:`
 - **Example:** `{step: saturation_tissue, from: {slide: <name>}}`
 - **Arguments:** `slide` (main): `slide object (one item)`
-- **Gives:** `mask bool (one item)`
+- **Gives:** `mask object (one item)`
 - **Code:** `src/components/transforms/saturation_tissue.py`
 
 | Option | Type | Default | Description |
@@ -467,7 +452,7 @@ is a picture on the map's own grid. A map with no such cell holds nothing.
 - **Usable in:** pipeline `steps:`
 - **Example:** `{step: threshold, from: {scores: <name>}}`
 - **Arguments:** `scores` (main): `scores float32[1,?,?] (one item)`
-- **Gives:** `mask bool (one item)`
+- **Gives:** `mask object (one item)`
 - **Code:** `src/components/transforms/threshold.py`
 
 | Option | Type | Default | Description |
@@ -491,7 +476,7 @@ The mask is a picture of the whole level, so it can be published.
 - **Usable in:** pipeline `steps:`
 - **Example:** `{step: tissue_otsu, from: {slide: <name>}}`
 - **Arguments:** `slide` (main): `slide object (one item)`
-- **Gives:** `mask bool (one item)`
+- **Gives:** `mask object (one item)`
 - **Code:** `src/components/transforms/tissue_otsu.py`
 
 ## Splits
@@ -506,15 +491,16 @@ component that declares otherwise fails when its class is created.
 Grid tiles of a slide level, where the masks let them through.
 
 Every grid position is a key, so skipped tiles still count toward
-progress. A pipeline that wants no background, or only drawn regions,
-lists the masks (`tissue_otsu`, `region_mask`) in `masks:`. A tile is read
-when every picture mask says at least `min_valid_fraction` of it is in
-(any of it, at 0), and every mask of regions shares some area with it.
+progress. A pipeline that wants no background lists masks (`tissue_otsu`)
+in `masks:`, and one that wants only drawn regions binds them to
+`regions:`. A tile is read when every mask says at least
+`min_valid_fraction` of it is in (any of it, at 0), and the regions, if
+bound, share some area with it. Without `regions` the whole slide is cut.
 The grid covers at least one tile, even over a level smaller than a tile.
 
 - **Usable in:** pipeline `steps:`
 - **Example:** `{step: tiles, from: {slide: <name>}, tile_size: 64, mpp: 0.5}`
-- **Arguments:** `slide` (main): `slide object (one item)`<br>`masks`: list of `mask bool (one item)`
+- **Arguments:** `slide` (main): `slide object (one item)`<br>`masks`: list of `mask object (one item)`<br>`regions`: `regions? object (one item)`
 - **Gives:** `image uint8[3,64,64] at 0.5 mpp`
 - **Code:** `src/components/splits/tiles.py`
 
@@ -523,7 +509,7 @@ The grid covers at least one tile, even over a level smaller than a tile.
 | `tile_size` | integer > 0 | required | Tile edge in pixels. |
 | `mpp` | number > 0 | required | Microns per pixel to read at (the closest slide level; a slide with no level within 1.5x of it is refused). |
 | `stride_fraction` | number ≥ 0.0625, ≤ 1 | `0.5` | How far apart tiles are, as a share of the tile size: a multiple of 1/16 (0.0625) from 0.0625 up to 1. 1 places tiles side by side; 0.5 overlaps them by half, for a finer result that takes about four times as long. |
-| `min_valid_fraction` | number ≥ 0, < 1 | `0.0` | How much of a tile each mask before `tiles` must say is valid for the tile to be analysed: from 0 up to but not including 1. 0 analyses every tile with any valid pixel; 0.5 needs at least half. Drawn regions only need to share some area with the tile. |
+| `min_valid_fraction` | number ≥ 0, < 1 | `0.0` | How much of a tile each of `masks` must say is valid for the tile to be analysed: from 0 up to but not including 1. 0 analyses every tile with any valid pixel; 0.5 needs at least half. Drawn regions only need to share some area with the tile. |
 | `edge_tiles` | `keep` or `drop` | `keep` | Whether tiles that reach past the slide level's right or bottom edge are `keep` (read, padded with white) or `drop` (left out). A level smaller than one tile still gets that one tile. |
 
 ## Gathers

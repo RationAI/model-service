@@ -16,13 +16,7 @@ import numpy as np
 import pytest
 from shapely import box
 
-from components import (
-    InvalidInvocation,
-    PictureMask,
-    Placement,
-    PolygonMask,
-    intersect,
-)
+from components import Drawn, Mask, Placement
 
 
 MPP = (0.25, 0.25)
@@ -132,7 +126,7 @@ def test_a_picture_passes_the_windows_it_holds_enough_of(
     minimum: float,
     passes: bool,
 ) -> None:
-    mask = PictureMask(raster(shape, rows, columns), spans)
+    mask = Mask(raster(shape, rows, columns), spans)
 
     assert mask.passes(window, minimum) is passes
 
@@ -140,24 +134,22 @@ def test_a_picture_passes_the_windows_it_holds_enough_of(
 # Level 1 at a downsample of 2: this window is level-0 200..400 on both axes.
 WINDOW = on(1, 100, 100, 100, 100)
 POLYGON_CASES = {
-    "touching its edge": ([box(400, 200, 800, 600)], WINDOW, 0.0, False),
-    "sharing a sliver": ([box(399, 200, 800, 600)], WINDOW, 0.0, True),
-    "elsewhere": ([box(0, 0, 100, 100)], WINDOW, 0.0, False),
-    "no regions": ([], WINDOW, 0.0, False),
-    # The minimum share does not apply to regions.
-    "a sliver at a high minimum": ([box(399, 399, 800, 800)], WINDOW, 0.9, True),
+    "touching its edge": ([box(400, 200, 800, 600)], WINDOW, False),
+    "sharing a sliver": ([box(399, 200, 800, 600)], WINDOW, True),
+    "elsewhere": ([box(0, 0, 100, 100)], WINDOW, False),
+    "no regions": ([], WINDOW, False),
 }
 
 
 @pytest.mark.parametrize(
-    ("shapes", "window", "minimum", "passes"),
+    ("shapes", "window", "passes"),
     POLYGON_CASES.values(),
     ids=POLYGON_CASES.keys(),
 )
 def test_a_window_passes_regions_only_if_it_shares_area_with_them(
-    shapes: list[Any], window: Placement, minimum: float, passes: bool
+    shapes: list[Any], window: Placement, passes: bool
 ) -> None:
-    assert PolygonMask(tuple(shapes)).passes(window, minimum) is passes
+    assert Drawn(tuple(shapes)).passes(window) is passes
 
 
 WHOLE = on(0, 0, 0, 1000, 1000)
@@ -169,7 +161,7 @@ def test_a_picture_covers_a_grid_by_the_cell_centres() -> None:
     pixels = np.zeros((4, 4), bool)
     pixels[:, 2] = True
 
-    covered = PictureMask(pixels, WHOLE).covers(WHOLE, 5, 5)
+    covered = Mask(pixels, WHOLE).covers(WHOLE, 5, 5)
 
     assert covered[0].tolist() == [False, False, True, True, False]
     assert covered.sum() == 10
@@ -179,7 +171,7 @@ def test_a_picture_covers_nothing_outside_itself() -> None:
     inside = on(0, 0, 0, 500, 500)
     pixels = np.ones((5, 5), bool)
 
-    covered = PictureMask(pixels, inside).covers(WHOLE, 4, 4)
+    covered = Mask(pixels, inside).covers(WHOLE, 4, 4)
 
     # Cell centres at 125 and 375 are inside the 500 px the picture spans.
     assert covered.tolist() == [[True] * 2 + [False] * 2] * 2 + [[False] * 4] * 2
@@ -190,79 +182,37 @@ def test_a_picture_covers_a_grid_on_another_level() -> None:
     # level-0 cells of 250 px: the two left cells.
     pixels = np.zeros((5, 5), bool)
     pixels[:, :3] = True
-    picture = PictureMask(pixels, on(1, 0, 0, 500, 500))
+    picture = Mask(pixels, on(1, 0, 0, 500, 500))
 
     covered = picture.covers(WHOLE, 2, 4)
 
     assert covered[0].tolist() == [True, True, False, False]
 
 
-def test_regions_cover_the_cells_whose_centre_they_hold() -> None:
-    # 10 x 10 cells of 100 px have centres at 50, 150, ...; the box holds the
-    # centres 250..650 across (columns 2 to 6) and 250..550 down (rows 2 to 5).
-    regions = PolygonMask((box(240, 240, 700, 560),))
-
-    covered = regions.covers(WHOLE, 10, 10)
-
-    expected = np.zeros((10, 10), bool)
-    expected[2:6, 2:7] = True
-    np.testing.assert_array_equal(covered, expected)
-
-
-def test_regions_cover_a_grid_of_a_deeper_level_in_level_zero_pixels() -> None:
-    level_1 = on(1, 0, 0, 500, 500)
-    regions = PolygonMask((box(0, 0, 500, 1000),))
-
-    covered = regions.covers(level_1, 2, 2)
-
-    assert covered.tolist() == [[True, False], [True, False]]
-
-
-def test_no_regions_cover_nothing() -> None:
-    assert not PolygonMask(()).covers(WHOLE, 3, 3).any()
-
-
-def test_two_pictures_meet_on_the_finer_grid() -> None:
+def test_a_mask_within_another_keeps_its_own_grid() -> None:
     coarse = np.zeros((2, 2), bool)
     coarse[:, 0] = True
     fine = np.ones((4, 4), bool)
     fine[0] = False
 
-    for one, other in [(coarse, fine), (fine, coarse)]:
-        meet = intersect(PictureMask(one, WHOLE), PictureMask(other, WHOLE))
-        assert isinstance(meet, PictureMask)
-        assert meet.pixels.shape == (4, 4)
-        expected = np.zeros((4, 4), bool)
-        expected[1:, :2] = True
-        np.testing.assert_array_equal(meet.pixels, expected)
+    meet = Mask(fine, WHOLE).within(Mask(coarse, WHOLE))
+
+    expected = np.zeros((4, 4), bool)
+    expected[1:, :2] = True
+    assert meet.pixels.shape == (4, 4)
+    np.testing.assert_array_equal(meet.pixels, expected)
+    assert meet.placement == WHOLE
 
 
-def test_a_picture_meets_regions_on_its_own_grid() -> None:
-    picture = PictureMask(np.ones((4, 4), bool), WHOLE)
-    regions = PolygonMask((box(0, 0, 500, 1000),))
+def test_a_coarse_mask_within_a_finer_one_stays_coarse() -> None:
+    coarse = Mask(np.ones((2, 2), bool), WHOLE)
+    fine = np.ones((4, 4), bool)
+    fine[:, 3] = False
 
-    for meet in (intersect(picture, regions), intersect(regions, picture)):
-        assert isinstance(meet, PictureMask)
-        assert meet.pixels[:, :2].all() and not meet.pixels[:, 2:].any()
+    meet = coarse.within(Mask(fine, WHOLE))
 
-
-def test_regions_meet_regions_in_the_area_both_hold() -> None:
-    meet = intersect(
-        PolygonMask((box(0, 0, 500, 500),)), PolygonMask((box(400, 400, 900, 900),))
-    )
-
-    assert isinstance(meet, PolygonMask)
-    assert meet.passes(on(0, 450, 450, 20, 20), 0.0)
-    assert not meet.passes(on(0, 200, 200, 20, 20), 0.0)
-    assert not meet.passes(on(0, 600, 600, 20, 20), 0.0)
-
-
-def test_a_picture_is_its_own_picture_and_regions_have_none() -> None:
-    picture = PictureMask(np.ones((2, 2), bool), WHOLE)
-
-    assert picture.as_picture() is picture
-    with pytest.raises(InvalidInvocation, match="regions"):
-        PolygonMask(()).as_picture()
+    # Each coarse cell is asked at its centre: 250 and 750 are fine columns 1 and 3.
+    assert meet.pixels.tolist() == [[True, False], [True, False]]
 
 
 def test_the_placement_of_a_map_follows_its_cells_not_the_level() -> None:

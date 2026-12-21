@@ -75,6 +75,7 @@ def loop(
     combine: str,
     *,
     masks: str = "",
+    regions: str = "",
     split: str = "tiles",
     keys: str = "",
     slide: str = "slide",
@@ -86,6 +87,7 @@ def loop(
         do: The per-item steps, comma-separated.
         combine: The gather's component and options, e.g. `stitch`.
         masks: The kept masks `tiles` reads, comma-separated.
+        regions: The input of drawn regions `tiles` reads.
         split: The split's component.
         keys: Keys of the loop itself, e.g. `publish: heatmap`.
         slide: The input the split reads.
@@ -93,7 +95,11 @@ def loop(
     Returns:
         The entry.
     """
-    reads = f"slide: {slide}, masks: [{masks}]" if masks else f"slide: {slide}"
+    reads = f"slide: {slide}"
+    if masks:
+        reads += f", masks: [{masks}]"
+    if regions:
+        reads += f", regions: {regions}"
     after = f", {keys}" if keys else ""
     return (
         f"{{foreach: {{step: {split}, from: {{{reads}}}, {tiles}}}, "

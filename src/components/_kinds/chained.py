@@ -21,7 +21,7 @@ from components._kinds.slot import Slot
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from components._kinds.items import Producer
+    from components._kinds.items import Items, Producer
     from components._kinds.problems import Problem
     from components._kinds.values import Count, Value
 
@@ -53,9 +53,63 @@ class Argument:
     many: bool = False
 
 
-type Others = Mapping[str, Any]
-"""The values a step bound to its arguments other than the main one, by name: an
-`Items`, `None` for an optional left out, or a list of `Items` for a list argument."""
+class Others:
+    """The values a step bound to its arguments other than the main one.
+
+    Ask by the kind of argument the component declared: `one` for a required
+    argument, `optional` for an `X?` that may be left out, `many` for a list.
+    """
+
+    def __init__(
+        self,
+        single: Mapping[str, Items | None] | None = None,
+        lists: Mapping[str, tuple[Items, ...]] | None = None,
+    ) -> None:
+        """Hold the values.
+
+        Args:
+            single: Each single argument's item; None for an `X?` left out.
+            lists: Each list argument's items.
+        """
+        self._single = single or {}
+        self._lists = lists or {}
+
+    def one(self, name: str) -> Items:
+        """The item of a required argument.
+
+        Args:
+            name: The argument.
+
+        Returns:
+            Its item.
+        """
+        value = self._single[name]
+        if value is None:
+            raise KeyError(name)
+        return value
+
+    def optional(self, name: str) -> Items | None:
+        """The item of an `X?` argument.
+
+        Args:
+            name: The argument.
+
+        Returns:
+            Its item; None when it was left out or not given.
+        """
+        return self._single.get(name)
+
+    def many(self, name: str) -> tuple[Items, ...]:
+        """The items of a list argument.
+
+        Args:
+            name: The argument.
+
+        Returns:
+            Its items; empty when it was left out.
+        """
+        return self._lists.get(name, ())
+
 
 RESERVED = frozenset(
     {"step", "model", "from", "keep_as", "publish", "foreach", "do", "combine"}

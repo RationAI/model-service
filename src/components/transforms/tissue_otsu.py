@@ -9,7 +9,7 @@ from components import (
     UNPLACED,
     Items,
     ItemTransform,
-    PictureMask,
+    Mask,
     Placement,
     Value,
 )
@@ -56,5 +56,5 @@ class TissueOtsu(ItemTransform):
 
         (slide,) = items.values
         tissue = find_tissue(slide)
-        mask = PictureMask(tissue.pixels, Placement.of_level(slide, tissue.level))
+        mask = Mask(tissue.pixels, Placement.of_level(slide, tissue.level))
         return Items.one(mask, UNPLACED, items.keys[0])

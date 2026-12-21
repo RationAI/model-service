@@ -37,5 +37,5 @@ class Divide(ItemTransform):
             One item holding the number.
         """
         (top,) = items.values
-        (bottom,) = others["denominator"].values
+        (bottom,) = others.one("denominator").values
         return Items.one(top / bottom if bottom else 0.0, UNPLACED, items.keys[0])

@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-from functools import reduce
 from typing import TYPE_CHECKING, ClassVar
 
-from components import MASK, UNPLACED, Argument, Items, ItemTransform, Value, intersect
+from components import MASK, UNPLACED, Argument, Items, ItemTransform, Value
 
 
 if TYPE_CHECKING:
@@ -15,33 +14,33 @@ if TYPE_CHECKING:
 
 
 class Intersect(ItemTransform):
-    """Makes one mask of what several masks all hold.
+    """Makes one mask of what the main mask holds and every other mask holds too.
 
-    `{step: intersect, from: {mask: tissue, also: [roi]}, keep_as: kept}`.
-    Two pictures meet on the finer grid, a picture and regions on the
-    picture's, and two sets of regions as regions. Use it to publish or reuse
-    one mask; `tiles` takes the list itself. The difference: `tiles` asks each
-    mask on its own, so regions never change `min_valid_fraction`, while the
-    mask `intersect` gives is a single picture, to which the fraction applies.
+    `{step: intersect, from: {mask: positive, within: [tissue]}, keep_as: kept}`.
+    The result is on the main mask's grid; each mask in `within` is asked by
+    the cells' centres, whatever its own grid. Use it to publish or reuse one
+    mask; `tiles` takes the list itself. The difference: `tiles` asks each mask
+    on its own, so `min_valid_fraction` applies to each, while the mask
+    `intersect` gives is a single picture, to which the fraction applies.
     """
 
     name = "intersect"
     main: ClassVar[str] = "mask"
-    others: ClassVar[Mapping[str, Argument]] = {"also": Argument(MASK, many=True)}
+    others: ClassVar[Mapping[str, Argument]] = {"within": Argument(MASK, many=True)}
     takes: ClassVar[Value] = MASK
     gives: ClassVar[Value] = MASK
 
     def transform(self, items: Items, others: Others) -> Items:
-        """Give the mask both hold.
+        """Give the mask all hold.
 
         Args:
-            items: The one item holding the first mask.
-            others: `also`, the items holding the other masks.
+            items: The one item holding the main mask.
+            others: `within`, the items holding the other masks.
 
         Returns:
-            One item with the first mask's key, holding the
-            intersection.
+            One item with the main mask's key, holding the intersection.
         """
-        (first,) = items.values
-        meet = reduce(intersect, (m.values[0] for m in others["also"]), first)
-        return Items.one(meet, UNPLACED, items.keys[0])
+        (mask,) = items.values
+        for held in others.many("within"):
+            mask = mask.within(held.values[0])
+        return Items.one(mask, UNPLACED, items.keys[0])

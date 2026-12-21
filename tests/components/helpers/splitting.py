@@ -8,8 +8,8 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from components import Items
-from components.value_types import image, regions
+from components import Items, Others
+from components.value_types import image_file, regions
 from components.value_types import slide as slide_type
 
 
@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 
 
 # The input a test names for each type of argument a mask step takes.
-READERS = {"regions": ("region_of_interest", regions), "image": ("tissue_mask", image)}
+READERS = {"image_file": ("tissue_mask", image_file)}
 
 
 @dataclass(frozen=True)
@@ -50,14 +50,13 @@ def make_mask(
     Args:
         transform: The step, e.g. `tissue_otsu`.
         slide: The open slide item.
-        inputs: Input name to path: `region_of_interest` for `regions`,
-            `tissue_mask` for `image`.
+        inputs: Input name to path: `tissue_mask` for `image_file`.
         stack: Closes what is opened for the arguments.
 
     Returns:
         The mask.
     """
-    others: dict[str, object] = {}
+    others: dict[str, Items | None] = {}
     for name, argument in transform.arguments(transform.takes).items():
         if name == transform.main:
             continue
@@ -68,7 +67,7 @@ def make_mask(
             if path is None
             else stack.enter_context(module.as_input(path, input_name))
         )
-    return transform.transform(slide, others)
+    return transform.transform(slide, Others(others))
 
 
 def run_split(
@@ -82,7 +81,8 @@ def run_split(
 
     Args:
         split: The split.
-        inputs: The run's inputs by name; `slide` is required.
+        inputs: The run's inputs by name; `slide` is required and
+            `region_of_interest` is bound to the split's `regions`.
         item: The item to cut; by default the run's slide.
         mask_steps: Steps that make masks of the slide for the split to read,
             e.g. `tissue_otsu`.
@@ -93,9 +93,16 @@ def run_split(
     """
     with ExitStack() as stack:
         slide = stack.enter_context(slide_type.as_input(inputs["slide"], "slide"))
+        drawn_file = inputs.get("region_of_interest")
+        drawn = (
+            None
+            if drawn_file is None
+            else stack.enter_context(regions.as_input(drawn_file, "region_of_interest"))
+        )
         made = [make_mask(t, slide, inputs, stack) for t in mask_steps]
         with split.cut(
-            slide if item is None else item, {"masks": [*made, *masks]}
+            slide if item is None else item,
+            Others({"regions": drawn}, {"masks": (*made, *masks)}),
         ) as cut:
             keys = list(cut.keys)
             loaded = [cut.load(key) for key in keys]

@@ -11,8 +11,8 @@ from components import (
     UNPLACED,
     Items,
     ItemTransform,
+    Mask,
     Options,
-    PictureMask,
     Placement,
     Value,
 )
@@ -75,5 +75,5 @@ class SaturationTissue(ItemTransform):
 
         (slide,) = items.values
         tissue = find_saturation_tissue(slide, self.options.level)
-        mask = PictureMask(tissue.pixels, Placement.of_level(slide, tissue.level))
+        mask = Mask(tissue.pixels, Placement.of_level(slide, tissue.level))
         return Items.one(mask, UNPLACED, items.keys[0])

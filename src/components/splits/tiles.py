@@ -3,7 +3,7 @@
 The geometry is the team's code: `ratiopath.tiling.grid_tiles` places the
 tiles, and `components.slides.tile_reader.TileReader` picks the level
 closest to `mpp` and reads them. Which tiles are cut is the masks' call
-(`Mask.passes`), and `tiles` leaves out what they rule out.
+(`Mask.passes`, `Drawn.passes`), and `tiles` leaves out what they rule out.
 
 Each tile is channels-first, as models take it. Its key is `(y, x)`.
 """
@@ -22,6 +22,7 @@ from components import (
     Argument,
     Contract,
     Cut,
+    Drawn,
     Grid,
     Items,
     Options,
@@ -59,7 +60,7 @@ ValidFraction = Annotated[
         lt=1,
         allow_inf_nan=False,
         description=(
-            "How much of a tile each mask before `tiles` must say is valid for "
+            "How much of a tile each of `masks` must say is valid for "
             "the tile to be analysed: from 0 up to but not including 1. 0 "
             "analyses every tile with any valid pixel; 0.5 needs at least "
             "half. Drawn regions only need to share some area with the tile."
@@ -165,10 +166,11 @@ class Tiles(Split):
     """Grid tiles of a slide level, where the masks let them through.
 
     Every grid position is a key, so skipped tiles still count toward
-    progress. A pipeline that wants no background, or only drawn regions,
-    lists the masks (`tissue_otsu`, `region_mask`) in `masks:`. A tile is read
-    when every picture mask says at least `min_valid_fraction` of it is in
-    (any of it, at 0), and every mask of regions shares some area with it.
+    progress. A pipeline that wants no background lists masks (`tissue_otsu`)
+    in `masks:`, and one that wants only drawn regions binds them to
+    `regions:`. A tile is read when every mask says at least
+    `min_valid_fraction` of it is in (any of it, at 0), and the regions, if
+    bound, share some area with it. Without `regions` the whole slide is cut.
     The grid covers at least one tile, even over a level smaller than a tile.
     """
 
@@ -176,7 +178,12 @@ class Tiles(Split):
     Options = TilesOptions
     example_options: ClassVar[dict[str, Any]] = {"tile_size": 64, "mpp": 0.5}
     main: ClassVar[str] = "slide"
-    others: ClassVar[Mapping[str, Argument]] = {"masks": Argument(MASK, many=True)}
+    others: ClassVar[Mapping[str, Argument]] = {
+        "masks": Argument(MASK, many=True),
+        "regions": Argument(
+            Value(type="regions", dtype="object", count="one", optional=True)
+        ),
+    }
     takes: ClassVar[Value] = Value(type="slide", dtype="object", count="one")
     gives: ClassVar[Value] = Value(
         type="image", dtype="uint8", shape=(3, "tile_size", "tile_size")
@@ -203,7 +210,8 @@ class Tiles(Split):
 
         Args:
             item: The slide item.
-            others: `masks`, the list of mask items.
+            others: `masks`, the mask items, and `regions`, the drawn regions
+                item or None.
 
         Yields:
             The open cut.
@@ -226,7 +234,9 @@ class Tiles(Split):
             drop_edges=self.options.edge_tiles == "drop",
         )
         min_fraction = self.options.min_valid_fraction
-        masks = [item.values[0] for item in others["masks"]]
+        masks = [held.values[0] for held in others.many("masks")]
+        drawn = others.optional("regions")
+        area = Drawn(tuple(r.geometry for r in drawn.values[0])) if drawn else None
 
         def load(key: Key) -> Items:
             """Read the tile at a key, unless a mask rules it out.
@@ -238,7 +248,9 @@ class Tiles(Split):
                 The tile with its placement, or no item.
             """
             placement = grid.tile(key)
-            if not all(mask.passes(placement, min_fraction) for mask in masks):
+            if not all(mask.passes(placement, min_fraction) for mask in masks) or (
+                area is not None and not area.passes(placement)
+            ):
                 empty = np.empty((0, 3, tile_size, tile_size), np.uint8)
                 return Items((), empty, ())
             y, x = key

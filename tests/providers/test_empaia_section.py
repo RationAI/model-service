@@ -20,10 +20,9 @@ APP = """
     parameters:
       stride_fraction: {default: 0.5}
     steps:
-      - {step: region_mask, from: {slide: slide, regions: region_of_interest}, keep_as: roi}
       - foreach:
           step: tiles
-          from: {slide: slide, masks: [roi]}
+          from: {slide: slide, regions: region_of_interest}
           tile_size: 64
           mpp: 0.5
           stride_fraction: {parameter: stride_fraction}

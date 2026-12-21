@@ -65,8 +65,7 @@ def scheduling_catalog() -> Catalog:
                   slide: {{type: slide}}
                   region_of_interest: {{type: regions, required: false}}
                 steps:
-                  - {{step: region_mask, from: {{slide: slide, regions: region_of_interest}}, keep_as: roi}}
-                  - foreach: {{step: tiles, from: {{slide: slide, masks: [roi]}}, tile_size: 64, mpp: 0.5}}
+                  - foreach: {{step: tiles, from: {{slide: slide, regions: region_of_interest}}, tile_size: 64, mpp: 0.5}}
                     do: [{{model: {model_id}}}]
                     combine: {{step: stitch}}
                     publish: heatmap

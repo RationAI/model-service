@@ -347,7 +347,7 @@ class _Walk:
                 else bound[name][0].token
             )
             for name, wanted in arguments.items()
-            if name != main
+            if name != main and (wanted.many or name in bound)
         }
         return link, bound[main][0].token, reads
 
@@ -438,7 +438,7 @@ class _Walk:
         for name, wanted in arguments.items():
             values = bound.get(name)
             if values is None:
-                if wanted.many or name == main:
+                if wanted.many or wanted.value.optional or name == main:
                     continue
                 ctx.error(
                     (*path, "from") if step.sources is not None else path,

@@ -9,8 +9,8 @@
 - items.py: `Items`, `Placement` and `Grid`, what flows through a chain and
   where it sits on the slide, and `Producer`, the model whose outputs a
   gather collects.
-- mask.py: `Mask` and its variants `PictureMask` and `PolygonMask`, where on a
-  slide something holds, and `intersect`.
+- mask.py: `Mask`, a picture of where on a slide something holds, and `Drawn`,
+  the regions a user drew.
 - options.py: `Options`, the base of a component's options.
 - values.py: `Value` and `Dim`, what a component takes and gives.
 - problems.py: `Problem`, a failed check on a component's use, and
@@ -43,7 +43,7 @@ from components._kinds.items import (
     Producer,
 )
 from components._kinds.loader import Loader
-from components._kinds.mask import Mask, PictureMask, PolygonMask, intersect
+from components._kinds.mask import Drawn, Mask
 from components._kinds.options import Options
 from components._kinds.problems import InvalidInvocation, Problem
 from components._kinds.publisher import (
@@ -88,6 +88,7 @@ __all__ = [
     "Contract",
     "Cut",
     "Dim",
+    "Drawn",
     "EmpaiaGatewayError",
     "EmpaiaInput",
     "EmpaiaJobGateway",
@@ -103,9 +104,7 @@ __all__ = [
     "Mask",
     "Options",
     "Others",
-    "PictureMask",
     "Placement",
-    "PolygonMask",
     "PrimitiveType",
     "Problem",
     "Producer",
@@ -118,5 +117,4 @@ __all__ = [
     "Split",
     "Transform",
     "Value",
-    "intersect",
 ]

@@ -185,12 +185,9 @@ REGIONS = (
 SEGMENTER = {
     "segmenter": model_file(256, 0.25, output="type: scores, shape: [1, 256, 256]")
 }
-MASKS = (
-    "{step: mask_image, from: {slide: slide, image: tissue_mask}, keep_as: tissue}, "
-    "{step: region_mask, from: {slide: slide, regions: region_of_interest}, keep_as: roi}"
-)
+MASKS = "{step: mask_image, from: {slide: slide, image: tissue_mask}, keep_as: tissue}"
 MASKED_INPUTS = (
-    f"{SLIDE}, tissue_mask: {{type: image}}, region_of_interest: {{type: regions}}"
+    f"{SLIDE}, tissue_mask: {{type: image_file}}, region_of_interest: {{type: regions}}"
 )
 MASKED_STEPS = (
     MASKS
@@ -199,7 +196,8 @@ MASKED_STEPS = (
         "tile_size: 256, mpp: 0.25, stride_fraction: 1.0",
         "{model: segmenter}",
         "stitch",
-        masks="tissue, roi",
+        masks="tissue",
+        regions="region_of_interest",
         keys="publish: heatmap",
     )
 )
@@ -284,7 +282,7 @@ def test_a_mask_image_then_a_thresholded_segmentation_limit_the_second_models_ti
             keys="publish: corners",
         ),
         {**SEGMENTER, "grader": GRADER},
-        f"{SLIDE}, tissue_mask: {{type: image}}",
+        f"{SLIDE}, tissue_mask: {{type: image_file}}",
     )
     mask = mask_file(tmp_path / "mask.tiff", BLOCK)
 

@@ -64,8 +64,7 @@ PIPELINE = """
       stride_fraction: {default: 0.5}
     steps:
       - {step: tissue_otsu, from: {slide: slide}, keep_as: tissue}
-      - {step: region_mask, from: {slide: slide, regions: region_of_interest}, keep_as: roi}
-      - foreach: {step: tiles, from: {slide: slide, masks: [tissue, roi]}, tile_size: 64, mpp: 0.5, stride_fraction: {parameter: stride_fraction}}
+      - foreach: {step: tiles, from: {slide: slide, masks: [tissue], regions: region_of_interest}, tile_size: 64, mpp: 0.5, stride_fraction: {parameter: stride_fraction}}
         do: [{model: m1}]
         combine: {step: stitch}
         publish: heatmap
@@ -265,7 +264,7 @@ async def test_a_standalone_job_runs_the_pipeline_and_publishes_its_heatmap(
     # Admission: the pipeline, resolved with the user's parameter, and typed inputs.
     assert stored.target.pipeline_id == "a1"
     assert stored.target.pipeline is not None
-    assert step_option(stored.target.pipeline, 2, "stride_fraction") == 1.0
+    assert step_option(stored.target.pipeline, 1, "stride_fraction") == 1.0
     assert stored.priority == Priority.HIGH
     state = EmpaiaInputState.model_validate(stored.invocation.input_access.state)
     assert state.inputs == {
@@ -302,7 +301,7 @@ async def test_a_preprocessing_job_gets_the_slide_alone(
     assert list(stored.invocation.inputs) == ["slide"]
     # No parameters: EMPAIA starts preprocessing alone, on the file's defaults.
     assert stored.target.pipeline is not None
-    assert step_option(stored.target.pipeline, 2, "stride_fraction") == 0.5
+    assert step_option(stored.target.pipeline, 1, "stride_fraction") == 0.5
     assert stored.priority == Priority.NORMAL
     assert service.reads == []
 
@@ -337,7 +336,7 @@ async def test_the_app_configuration_overrides_the_default(
 
     assert stored.target.pipeline is not None
     assert stored.target.pipeline["parameters"] == {"stride_fraction": 0.25}
-    assert step_option(stored.target.pipeline, 2, "stride_fraction") == 0.25
+    assert step_option(stored.target.pipeline, 1, "stride_fraction") == 0.25
 
 
 async def test_the_same_job_posted_twice_runs_once(

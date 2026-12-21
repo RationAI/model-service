@@ -10,7 +10,7 @@ from components import (
     Argument,
     Items,
     ItemTransform,
-    PictureMask,
+    Mask,
     Placement,
     Value,
 )
@@ -26,7 +26,7 @@ class MaskImage(ItemTransform):
     """Makes a mask of an image the run was given.
 
     Tiles the slide only where a mask made elsewhere (by QC, by an earlier
-    job, by hand) says yes. The `image` argument is a pyramidal image over
+    job, by hand) says yes. The `image` argument is a pyramidal image file over
     the whole slide, and any non-zero pixel means yes. The level read is the
     one closest in size to the slide's coarse tissue level, the level
     `tissue_otsu` works on, so a mask of any resolution can be used.
@@ -35,9 +35,7 @@ class MaskImage(ItemTransform):
     name = "mask_image"
     main: ClassVar[str] = "slide"
     others: ClassVar[Mapping[str, Argument]] = {
-        "image": Argument(
-            Value(type="image", dtype="uint8", shape=(3, None, None), count="one")
-        )
+        "image": Argument(Value(type="image_file", dtype="object", count="one"))
     }
     takes: ClassVar[Value] = Value(type="slide", dtype="object", count="one")
     gives: ClassVar[Value] = MASK
@@ -59,6 +57,6 @@ class MaskImage(ItemTransform):
         from components.slides.mask_file import read_mask
 
         (slide,) = items.values
-        level, pixels = read_mask(others["image"].values[0], "image", slide)
-        mask = PictureMask(pixels, Placement.of_level(slide, level))
+        level, pixels = read_mask(others.one("image").values[0], "image", slide)
+        mask = Mask(pixels, Placement.of_level(slide, level))
         return Items.one(mask, UNPLACED, items.keys[0])

@@ -19,7 +19,8 @@ from components import (
     Gather,
     Grid,
     Items,
-    PictureMask,
+    Mask,
+    Others,
     Placement,
     Producer,
     Split,
@@ -34,7 +35,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
-    from components import Chained, Cut, Others
+    from components import Chained, Cut
 
 
 FAKE_LEVEL = Placement(0, 0, 0, 256, 256, 1.0, (256, 256), (0.5, 0.5))
@@ -70,9 +71,10 @@ def fake_run(component: Chained, work_dir: Path) -> Iterator[tuple[Items, Others
 
     Yields:
         The slide item, and the other arguments: an empty list for a list, None
-        for an optional, and an item holding a mask file's path for an `image`.
+        for an optional, and an item holding a mask file's path for an `image_file`.
     """
-    others: dict[str, object] = {}
+    single: dict[str, Items | None] = {}
+    lists: dict[str, tuple[Items, ...]] = {}
     with ExitStack() as stack:
         slide = stack.enter_context(
             as_slide(fake_slide(work_dir / "slide.tiff"), "slide")
@@ -81,15 +83,15 @@ def fake_run(component: Chained, work_dir: Path) -> Iterator[tuple[Items, Others
             if name == component.main:
                 continue
             if argument.many:
-                others[name] = []
+                lists[name] = ()
             elif argument.value.optional:
-                others[name] = None
+                single[name] = None
             elif argument.value.type == "value":
-                others[name] = Items.one(0.5, UNPLACED)
-            elif argument.value.type == "image":
+                single[name] = Items.one(0.5, UNPLACED)
+            elif argument.value.type == "image_file":
                 path = mask_file(work_dir / f"{name}.tiff", np.ones((64, 64), bool))
-                others[name] = Items.one(path, UNPLACED)
-        yield slide, others
+                single[name] = Items.one(path, UNPLACED)
+        yield slide, Others(single, lists)
 
 
 def known(value: Value) -> Value:
@@ -128,7 +130,7 @@ def fake_items(value: Value, count: int, first: int = 0) -> Items:
     if value.type == "mask":
         values = np.empty(count, dtype=object)
         for i in range(count):
-            values[i] = PictureMask(np.ones((4, 4), bool), FAKE_LEVEL)
+            values[i] = Mask(np.ones((4, 4), bool), FAKE_LEVEL)
     return Items(
         tuple((0, 8 * i) for i in indices),
         values,

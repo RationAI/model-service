@@ -2,8 +2,8 @@
 
 The slide cases cut `fake_slide` and `positional_slide` and check what must hold
 of any cut. Which tiles pass is
-the masks' call: the steps that make them (`tissue_otsu`, `region_mask`) give them to
-`tiles`, and the cases here check tile sets against the masks worked out by
+the masks' and regions' call: `tissue_otsu` gives masks to `tiles`, the run
+gives regions, and the cases here check tile sets against them worked out by
 hand from rasters and polygons at known places.
 """
 
@@ -17,9 +17,8 @@ import pytest
 from pydantic import ValidationError
 from shapely import box
 
-from components import Items, PictureMask, Placement, Value
+from components import Items, Mask, Placement, Value
 from components.splits.tiles import Tiles
-from components.transforms.region_mask import RegionMask
 from components.transforms.tissue_otsu import TissueOtsu
 from components.value_types import regions
 from components.value_types.regions import Region
@@ -51,8 +50,6 @@ def cut_slide(
     """Cut a slide with `tiles` and the options, after the mask steps asked for."""
     inputs = {"slide": slide} | ({"region_of_interest": roi} if roi else {})
     mask_steps: list[ItemTransform] = [TissueOtsu.from_options({})] if tissue else []
-    if roi:
-        mask_steps.append(RegionMask.from_options({}))
     return run_split(
         Tiles.from_options(options),
         inputs,
@@ -261,7 +258,7 @@ def test_a_mask_given_to_the_split_decides_which_tiles_are_cut(
     valid = np.zeros((228, 304), bool)
     valid[:, :100] = True
     level = Placement(0, 0, 0, 3040, 2280, 1.0, (3040, 2280), PLAIN_MPP)
-    mask = Items.one(PictureMask(valid, level), level)
+    mask = Items.one(Mask(valid, level), level)
     options = {"tile_size": 256, "mpp": 0.25, "stride_fraction": 1.0}
 
     cut = run_split(Tiles.from_options(options), {"slide": positional}, masks=[mask])

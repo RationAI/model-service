@@ -4,17 +4,16 @@
 summary: Scores each tile of a prostate slide inside a given tissue mask into a heatmap.
 inputs:
   slide: {type: slide}
-  tissue_mask: {type: image}
+  tissue_mask: {type: image_file}
   region_of_interest: {type: regions, required: false}
 parameters:
   stride_fraction: {default: 0.5}
   min_valid_fraction: {default: 0.0}
 steps:
   - {step: mask_image, from: {slide: slide, image: tissue_mask}, keep_as: tissue}
-  - {step: region_mask, from: {slide: slide, regions: region_of_interest}, keep_as: roi}
   - foreach:
       step: tiles
-      from: {slide: slide, masks: [tissue, roi]}
+      from: {slide: slide, masks: [tissue], regions: region_of_interest}
       tile_size: 512
       mpp: 0.468
       stride_fraction: {parameter: stride_fraction}

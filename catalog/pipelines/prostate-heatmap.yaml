@@ -10,10 +10,9 @@ parameters:
   min_valid_fraction: {default: 0.0}
 steps:
   - {step: tissue_otsu, from: {slide: slide}, keep_as: tissue}
-  - {step: region_mask, from: {slide: slide, regions: region_of_interest}, keep_as: roi}
   - foreach:
       step: tiles
-      from: {slide: slide, masks: [tissue, roi]}
+      from: {slide: slide, masks: [tissue], regions: region_of_interest}
       tile_size: 512
       mpp: 0.468
       stride_fraction: {parameter: stride_fraction}

@@ -12,8 +12,7 @@ Media type `application/vnd.rationai.mask-grid+npz; version=1`. A NumPy
 
 Cell (r, c) covers the level's pixels from (c * cell_size x, r * cell_size y).
 The `tissue_otsu` mask is the whole coarse level with a cell of 1. Reading it
-needs only NumPy (`numpy.load`). Only a picture mask has a grid; a mask of
-regions is not written.
+needs only NumPy (`numpy.load`). Drawn regions have no grid and are not written.
 """
 
 from __future__ import annotations
@@ -124,23 +123,20 @@ def read(path: Path, media_type: str = FORMAT.media_type) -> MaskGrid:
 def write_item(path: Path, item: Items) -> None:
     """Write a mask as a `mask_grid` file.
 
-    The grid's geometry comes from the picture's placement: the level, its
+    The grid's geometry comes from the mask's placement: the level, its
     size and resolution, and the cell as the span over the cells.
 
     Args:
         path: The file to write.
         item: One item holding a mask.
-
-    Raises:
-        InvalidInvocation: If the mask is of regions, which have no grid.
     """
-    picture = item.values[0].as_picture()
-    placement = picture.placement
-    rows, columns = picture.pixels.shape
+    mask = item.values[0]
+    placement = mask.placement
+    rows, columns = mask.pixels.shape
     write(
         path,
         MaskGrid(
-            values=picture.pixels,
+            values=mask.pixels,
             level=placement.level,
             level_size=placement.level_size,
             # Rounded: a span over its cells can miss a whole size by an ulp.
@@ -154,7 +150,7 @@ def write_item(path: Path, item: Items) -> None:
 
 
 VALUE_TYPE = ValueType(
-    description="Where on a slide something holds: a picture or regions.",
+    description="Where on a slide something holds: a yes/no picture.",
     format=FORMAT,
     writer=write_item,
 )

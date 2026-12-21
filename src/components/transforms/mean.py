@@ -49,7 +49,7 @@ class Mean(ItemTransform):
         rows, columns = scores.shape
         grid = placement.over(rows, columns)
         chosen = np.ones((rows, columns), bool)
-        for held in others["masks"]:
+        for held in others.many("masks"):
             chosen &= held.values[0].covers(grid, rows, columns)
         total, count = 0.0, 0
         for block in row_blocks(rows):

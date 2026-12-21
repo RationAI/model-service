@@ -14,6 +14,7 @@ from components import (
     InvalidInvocation,
     Items,
     ItemTransform,
+    Others,
     Placement,
     Split,
     Transform,
@@ -27,7 +28,7 @@ from tests.components.helpers import fake_slide
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from components import Cut, Others, Producer
+    from components import Cut, Producer
 
 
 # Level 0 of a 256 x 256 slide at 0.5 µm/px.
@@ -57,7 +58,7 @@ def test_a_transform_maps_items_keeping_their_keys_and_placements(
         np.zeros((3, 1, 4, 4), np.float32),
         placements,
     )
-    mapped = sigmoid.transform(items, {})
+    mapped = sigmoid.transform(items, Others())
 
     assert mapped.keys == items.keys
     assert mapped.placements == placements

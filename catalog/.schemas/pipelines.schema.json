@@ -874,7 +874,7 @@
             }
           ],
           "default": 0.0,
-          "description": "How much of a tile each mask before `tiles` must say is valid for the tile to be analysed: from 0 up to but not including 1. 0 analyses every tile with any valid pixel; 0.5 needs at least half. Drawn regions only need to share some area with the tile.",
+          "description": "How much of a tile each of `masks` must say is valid for the tile to be analysed: from 0 up to but not including 1. 0 analyses every tile with any valid pixel; 0.5 needs at least half. Drawn regions only need to share some area with the tile.",
           "title": "Min Valid Fraction"
         },
         "edge_tiles": {
@@ -1023,7 +1023,7 @@
             }
           ],
           "default": 0.0,
-          "description": "How much of a tile each mask before `tiles` must say is valid for the tile to be analysed: from 0 up to but not including 1. 0 analyses every tile with any valid pixel; 0.5 needs at least half. Drawn regions only need to share some area with the tile.",
+          "description": "How much of a tile each of `masks` must say is valid for the tile to be analysed: from 0 up to but not including 1. 0 analyses every tile with any valid pixel; 0.5 needs at least half. Drawn regions only need to share some area with the tile.",
           "title": "Min Valid Fraction"
         },
         "edge_tiles": {
@@ -1566,7 +1566,7 @@
     },
     "components__transforms__intersect__transform_intersect__1": {
       "additionalProperties": false,
-      "description": "Makes one mask of what several masks all hold.",
+      "description": "Makes one mask of what the main mask holds and every other mask holds too.",
       "properties": {
         "step": {
           "const": "intersect",
@@ -1583,7 +1583,7 @@
     },
     "components__transforms__intersect__transform_intersect__2": {
       "additionalProperties": false,
-      "description": "Makes one mask of what several masks all hold.",
+      "description": "Makes one mask of what the main mask holds and every other mask holds too.",
       "properties": {
         "from": {
           "anyOf": [
@@ -2302,96 +2302,6 @@
         "step"
       ],
       "title": "read_level (transform)",
-      "type": "object"
-    },
-    "components__transforms__region_mask__transform_region_mask__1": {
-      "additionalProperties": false,
-      "description": "Makes a mask of the regions of interest the run was given.",
-      "properties": {
-        "step": {
-          "const": "region_mask",
-          "description": "The transform `region_mask`.",
-          "title": "Step",
-          "type": "string"
-        }
-      },
-      "required": [
-        "step"
-      ],
-      "title": "region_mask (transform)",
-      "type": "object"
-    },
-    "components__transforms__region_mask__transform_region_mask__2": {
-      "additionalProperties": false,
-      "description": "Makes a mask of the regions of interest the run was given.",
-      "properties": {
-        "from": {
-          "anyOf": [
-            {
-              "additionalProperties": {
-                "anyOf": [
-                  {
-                    "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
-                    "type": "string"
-                  },
-                  {
-                    "items": {
-                      "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
-                      "type": "string"
-                    },
-                    "type": "array"
-                  }
-                ]
-              },
-              "type": "object"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Binds each argument to a name of an input or kept value, or a list of names for a list argument. Without it the main argument takes the value of the step above.",
-          "title": "From"
-        },
-        "keep_as": {
-          "anyOf": [
-            {
-              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Names the value so later steps can read it.",
-          "title": "Keep As"
-        },
-        "publish": {
-          "anyOf": [
-            {
-              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Writes the value as a run output under this name.",
-          "title": "Publish"
-        },
-        "step": {
-          "const": "region_mask",
-          "description": "The transform `region_mask`.",
-          "title": "Step",
-          "type": "string"
-        }
-      },
-      "required": [
-        "step"
-      ],
-      "title": "region_mask (transform)",
       "type": "object"
     },
     "components__transforms__resize__transform_resize__1": {
@@ -3256,7 +3166,6 @@
                   "normalize": "#/$defs/components__transforms__normalize__transform_normalize__2",
                   "one_summary": "#/$defs/components__transforms__one_summary__transform_one_summary__2",
                   "read_level": "#/$defs/components__transforms__read_level__transform_read_level__2",
-                  "region_mask": "#/$defs/components__transforms__region_mask__transform_region_mask__2",
                   "resize": "#/$defs/components__transforms__resize__transform_resize__2",
                   "saturation_tissue": "#/$defs/components__transforms__saturation_tissue__transform_saturation_tissue__2",
                   "score_map": "#/$defs/components__transforms__score_map__transform_score_map__2",
@@ -3307,9 +3216,6 @@
                 },
                 {
                   "$ref": "#/$defs/components__transforms__read_level__transform_read_level__2"
-                },
-                {
-                  "$ref": "#/$defs/components__transforms__region_mask__transform_region_mask__2"
                 },
                 {
                   "$ref": "#/$defs/components__transforms__resize__transform_resize__2"
@@ -3372,7 +3278,6 @@
                     "normalize": "#/$defs/components__transforms__normalize__transform_normalize__1",
                     "one_summary": "#/$defs/components__transforms__one_summary__transform_one_summary__1",
                     "read_level": "#/$defs/components__transforms__read_level__transform_read_level__1",
-                    "region_mask": "#/$defs/components__transforms__region_mask__transform_region_mask__1",
                     "resize": "#/$defs/components__transforms__resize__transform_resize__1",
                     "saturation_tissue": "#/$defs/components__transforms__saturation_tissue__transform_saturation_tissue__1",
                     "score_map": "#/$defs/components__transforms__score_map__transform_score_map__1",
@@ -3423,9 +3328,6 @@
                   },
                   {
                     "$ref": "#/$defs/components__transforms__read_level__transform_read_level__1"
-                  },
-                  {
-                    "$ref": "#/$defs/components__transforms__region_mask__transform_region_mask__1"
                   },
                   {
                     "$ref": "#/$defs/components__transforms__resize__transform_resize__1"
@@ -3487,7 +3389,6 @@
                   "normalize": "#/$defs/components__transforms__normalize__transform_normalize__1",
                   "one_summary": "#/$defs/components__transforms__one_summary__transform_one_summary__1",
                   "read_level": "#/$defs/components__transforms__read_level__transform_read_level__1",
-                  "region_mask": "#/$defs/components__transforms__region_mask__transform_region_mask__1",
                   "resize": "#/$defs/components__transforms__resize__transform_resize__1",
                   "saturation_tissue": "#/$defs/components__transforms__saturation_tissue__transform_saturation_tissue__1",
                   "score_map": "#/$defs/components__transforms__score_map__transform_score_map__1",
@@ -3538,9 +3439,6 @@
                 },
                 {
                   "$ref": "#/$defs/components__transforms__read_level__transform_read_level__1"
-                },
-                {
-                  "$ref": "#/$defs/components__transforms__region_mask__transform_region_mask__1"
                 },
                 {
                   "$ref": "#/$defs/components__transforms__resize__transform_resize__1"
@@ -3685,7 +3583,6 @@
                 "normalize": "#/$defs/components__transforms__normalize__transform_normalize__2",
                 "one_summary": "#/$defs/components__transforms__one_summary__transform_one_summary__2",
                 "read_level": "#/$defs/components__transforms__read_level__transform_read_level__2",
-                "region_mask": "#/$defs/components__transforms__region_mask__transform_region_mask__2",
                 "resize": "#/$defs/components__transforms__resize__transform_resize__2",
                 "saturation_tissue": "#/$defs/components__transforms__saturation_tissue__transform_saturation_tissue__2",
                 "score_map": "#/$defs/components__transforms__score_map__transform_score_map__2",
@@ -3736,9 +3633,6 @@
               },
               {
                 "$ref": "#/$defs/components__transforms__read_level__transform_read_level__2"
-              },
-              {
-                "$ref": "#/$defs/components__transforms__region_mask__transform_region_mask__2"
               },
               {
                 "$ref": "#/$defs/components__transforms__resize__transform_resize__2"

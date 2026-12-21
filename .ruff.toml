@@ -68,7 +68,6 @@ banned-module-level-imports = [
     "onnxruntime",
     "openslide",
     "pyvips",
-    "rasterio",
     "rationai.empaia.utils.scalar_output",
     "ratiopath",
     "ray",

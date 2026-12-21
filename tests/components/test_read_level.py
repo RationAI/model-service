@@ -10,6 +10,7 @@ import pytest
 from components import (
     InvalidInvocation,
     Items,
+    Others,
     Placement,
     Value,
 )
@@ -48,7 +49,7 @@ def test_the_image_is_the_closest_level_pixel_for_pixel(
     size: tuple[int, int],
 ) -> None:
     with as_slide(positional, "slide") as slide:
-        item = a_read_level(mpp).transform(slide, {})
+        item = a_read_level(mpp).transform(slide, Others())
 
     width, height = size
     assert item.values.shape == (1, 3, height, width)
@@ -96,7 +97,7 @@ def test_a_level_too_large_to_hold_in_memory_is_refused(tmp_path: Path) -> None:
     huge = Items.one(HugeSlide(), placement)
 
     with pytest.raises(InvalidInvocation, match=r"80000x60000.*coarser `mpp`"):
-        a_read_level(0.25).transform(huge, {})
+        a_read_level(0.25).transform(huge, Others())
 
 
 def test_a_slide_with_no_level_near_the_resolution_is_refused(tmp_path: Path) -> None:
@@ -108,4 +109,4 @@ def test_a_slide_with_no_level_near_the_resolution_is_refused(tmp_path: Path) ->
             InvalidInvocation, match=r"0\.25 µm/px.*0\.5 µm/px|0\.5 µm/px.*0\.25"
         ),
     ):
-        a_read_level(0.5).transform(item, {})
+        a_read_level(0.5).transform(item, Others())

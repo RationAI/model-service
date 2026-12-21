@@ -6,9 +6,8 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 import pytest
-from shapely import box
 
-from components import InvalidInvocation, Items, PictureMask, Placement, PolygonMask
+from components import Items, Mask, Placement
 from components.value_types import mask as mask_grid
 
 
@@ -23,7 +22,7 @@ def test_a_picture_is_written_as_a_mask_grid_with_the_cells_it_spans(
     tmp_path: Path,
 ) -> None:
     pixels = np.array([[True, False, False], [False, True, True]])
-    item = Items.one(PictureMask(pixels, LEVEL_1), LEVEL_1)
+    item = Items.one(Mask(pixels, LEVEL_1), LEVEL_1)
 
     mask_grid.write_item(tmp_path / "mask.npz", item)
 
@@ -38,15 +37,8 @@ def test_a_picture_is_written_as_a_mask_grid_with_the_cells_it_spans(
     )
 
 
-def test_a_mask_of_regions_has_no_grid_to_write(tmp_path: Path) -> None:
-    item = Items.one(PolygonMask((box(0, 0, 10, 10),)), LEVEL_1)
-
-    with pytest.raises(InvalidInvocation, match="no grid"):
-        mask_grid.write_item(tmp_path / "mask.npz", item)
-
-
 def test_a_reader_refuses_a_version_it_does_not_know(tmp_path: Path) -> None:
-    item = Items.one(PictureMask(np.ones((2, 3), bool), LEVEL_1), LEVEL_1)
+    item = Items.one(Mask(np.ones((2, 3), bool), LEVEL_1), LEVEL_1)
     mask_grid.write_item(tmp_path / "mask.npz", item)
     newer = mask_grid.FORMAT.media_type.replace("version=1", "version=2")
 

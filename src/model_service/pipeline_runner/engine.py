@@ -35,6 +35,7 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from components import Others
 from model_service.pipeline_runner.plan import Fan
 from model_service.pipeline_runner.staging import Staging, check_destination
 from model_service.pipeline_runner.store import Store
@@ -46,7 +47,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine, Iterable, Mapping
     from concurrent.futures import Executor, Future
 
-    from components import Cut, Items, Key, Others
+    from components import Cut, Items, Key
     from model_service.pipeline_runner.plan import Mapper, Plan, Stage
 
 
@@ -341,7 +342,7 @@ async def _stream(
         for mapper in fan.after_split:
             if not len(items):
                 break
-            items = await _map(run, mapper, items, {})
+            items = await _map(run, mapper, items, Others())
         return items
 
     if not keys:

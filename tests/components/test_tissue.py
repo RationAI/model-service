@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 import numpy as np
 from ratiopath.openslide import OpenSlide
 
-from components import InvalidInvocation, PictureMask, Placement
+from components import InvalidInvocation, Mask, Placement
 from components.slides import tissue
 from tests.components.helpers import fake_slide
 
@@ -63,7 +63,7 @@ class TissueTests(unittest.TestCase):
         # Level 0 tile at (300, 300) of 200 px: tissue (400..1200) covers a quarter of it.
         with OpenSlide(str(self.path)) as slide:
             width, height = slide.level_dimensions[0]
-            mask = PictureMask(
+            mask = Mask(
                 tissue.find_tissue(slide).pixels,
                 level := Placement(
                     0, 0, 0, width, height, 1.0, (width, height), (0.5, 0.5)

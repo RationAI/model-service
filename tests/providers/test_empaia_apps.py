@@ -82,10 +82,9 @@ def tmp_catalog(tmp_path: Path, providers: str) -> Catalog:
           min_valid_fraction: {default: 0.0}
         steps:
           - {step: pass_slide, from: {value: slide}, flag: {parameter: flag}, keep_as: passed}
-          - {step: region_mask, from: {slide: passed, regions: region_of_interest}, keep_as: roi}
           - foreach:
               step: tiles
-              from: {slide: passed, masks: [roi]}
+              from: {slide: passed, regions: region_of_interest}
               tile_size: 64
               mpp: 0.5
               stride_fraction: {parameter: stride_fraction}
@@ -197,7 +196,7 @@ def test_parameters_become_standalone_inputs_described_by_their_options(
 
     assert app.ead["io"]["min_valid_fraction"]["type"] == "float"
     assert app.ead["io"]["min_valid_fraction"]["description"].startswith(
-        "How much of a tile each mask"
+        "How much of a tile each of `masks`"
     )
     assert app.ead["io"]["flag"]["type"] == "bool"
     # EMPAIA starts preprocessing with the slide alone, so it runs on the file's values.

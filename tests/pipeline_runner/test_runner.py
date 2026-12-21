@@ -193,12 +193,11 @@ def test_inputs_are_read_under_the_names_the_file_gives_them(
     regions.write(regions_file, (regions.Region("one", box(0, 0, 70, 70)),))
     resolved = resolve(
         tmp_path / "catalog",
-        "{step: region_mask, from: {slide: wsi, regions: where}, keep_as: area}, "
-        + loop(
+        loop(
             "tile_size: 64, mpp: 0.5",
             "{model: m1}",
             "stitch",
-            masks="area",
+            regions="where",
             slide="wsi",
             keys="publish: heatmap",
         ),
@@ -736,7 +735,7 @@ def statistics(tmp_path: Path, tissue: np.ndarray) -> dict[str, float]:
         tmp_path / "catalog",
         STATISTICS,
         {"m1": model_file()},
-        inputs=f"{SLIDE}, tissue_mask: {{type: image}}",
+        inputs=f"{SLIDE}, tissue_mask: {{type: image_file}}",
     )
     written = run(
         resolved,

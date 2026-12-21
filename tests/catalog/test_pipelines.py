@@ -27,6 +27,12 @@ LOOP = """
     combine: {step: stitch}
     publish: heatmap
 """
+PROBES = """inputs:
+  slide: {type: slide}
+  region_of_interest: {type: regions, required: false}
+  tissue_mask: {type: image_file}
+steps:
+"""
 HEATMAP = f"{INPUTS}\nsteps:{LOOP}"
 KEPT = "keep_as: heatmap\n    publish: heatmap"
 PATH = "catalog/pipelines/a1.yaml"
@@ -68,11 +74,10 @@ def test_the_inputs_are_what_the_file_declares(root: Path) -> None:
             inputs:
               slide: {type: slide}
               region_of_interest: {type: regions, required: false, description: Where.}
-              tissue_mask: {type: image}
+              tissue_mask: {type: image_file}
             steps:
               - {step: mask_image, from: {slide: slide, image: tissue_mask}, keep_as: tissue}
-              - {step: region_mask, from: {slide: slide, regions: region_of_interest}, keep_as: roi}
-              - foreach: {step: tiles, from: {slide: slide, masks: [tissue, roi]}, tile_size: 64, mpp: 0.5}
+              - foreach: {step: tiles, from: {slide: slide, masks: [tissue], regions: region_of_interest}, tile_size: 64, mpp: 0.5}
                 do: [{model: m1}]
                 combine: {step: stitch}
                 publish: heatmap
@@ -84,7 +89,7 @@ def test_the_inputs_are_what_the_file_declares(root: Path) -> None:
     assert {name: (i.type, i.required) for name, i in inputs.items()} == {
         "slide": ("slide", True),
         "region_of_interest": ("regions", False),
-        "tissue_mask": ("image", True),
+        "tissue_mask": ("image_file", True),
     }
     assert inputs["region_of_interest"].description == "Where."
 
@@ -244,11 +249,23 @@ def test_the_step_above_is_the_main_argument_unless_from_says_otherwise(
         pytest.param(
             f"""{INPUTS}
 steps:
-  - {{step: region_mask, from: {{slide: slide}}, keep_as: roi}}
+  - {{step: mask_image, from: {{slide: slide}}, keep_as: tissue}}
 """,
             ["steps[0].from"],
-            "regions",
+            "image",
             id="an argument left unbound",
+        ),
+        pytest.param(
+            PROBES + "  - {model: m1, from: {value: tissue_mask}}\n",
+            ["steps[0]"],
+            "image_file",
+            id="an image file bound to a model",
+        ),
+        pytest.param(
+            PROBES + "  - {step: fraction, from: {mask: region_of_interest}}\n",
+            ["steps[0]"],
+            "regions",
+            id="the share of drawn regions",
         ),
         pytest.param(
             HEATMAP.replace("publish: heatmap", "keep_as: slide\n    publish: heatmap"),

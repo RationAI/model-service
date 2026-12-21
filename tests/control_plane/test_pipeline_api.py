@@ -150,7 +150,7 @@ async def test_a_run_sends_the_pipeline_resolved_with_its_parameters() -> None:
     (sent,) = runner.requests
     expected = resolve_run(CATALOG, "prostate-heatmap", {"stride_fraction": 1.0})
     assert sent.pipeline == expected.document
-    assert step_option(sent.pipeline, 2, "stride_fraction") == 1.0
+    assert step_option(sent.pipeline, 1, "stride_fraction") == 1.0
     assert sent.invocation.output_dir == "out"
     assert sent.invocation.parameters == {
         "min_valid_fraction": 0.0,

@@ -6,13 +6,15 @@ import logging
 from contextlib import ExitStack
 from typing import TYPE_CHECKING, Self
 
+from components import Others
+
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
     from types import TracebackType
 
-    from components import Items, Others
+    from components import Items
     from model_service.catalog.pipelines.inputs import PipelineInput
     from model_service.catalog.pipelines.steps import Reads
 
@@ -100,14 +102,17 @@ class Store:
             reads: Each argument to the key of its value, or the keys of a list.
 
         Returns:
-            Each argument's value, or list of values.
+            Each argument's value, or list of values, to look up by kind.
         """
-        return {
-            name: self.read(key)
-            if isinstance(key, str)
-            else [self._values[k] for k in key]
-            for name, key in reads.items()
+        single = {
+            name: self.read(key) for name, key in reads.items() if isinstance(key, str)
         }
+        lists = {
+            name: tuple(items for k in key if (items := self._values[k]) is not None)
+            for name, key in reads.items()
+            if not isinstance(key, str)
+        }
+        return Others(single, lists)
 
     def drop(self, *keys: str) -> None:
         """Release values; one that fails to release is logged, not raised.

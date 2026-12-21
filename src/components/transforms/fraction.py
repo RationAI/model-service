@@ -16,8 +16,7 @@ class Fraction(ItemTransform):
 
     `{step: fraction, from: {mask: positive}, keep_as: positive_share}`.
     Every cell of the mask's own grid counts, those no tile scored included, so
-    the share of a threshold mask is of the whole map. A mask of regions has
-    no cells and is refused; intersect it with a picture first.
+    the share of a threshold mask is of the whole map.
     """
 
     name = "fraction"
