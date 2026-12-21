@@ -83,7 +83,7 @@ class Stitch(Gather):
         # `tiles` keeps the stride a whole multiple of tile_size / 16, so a
         # score pixel spans at most 16 of the cells MaskBuilder averages on.
         self._mask = MaskBuilder(
-            source_extents=(grid.extent[1], grid.extent[0]),
+            source_extents=(grid.covered[1], grid.covered[0]),
             source_tile_extent=(grid.tile_extent[1], grid.tile_extent[0]),
             output_tile_extent=(height, width),
             stride=(grid.stride[1], grid.stride[0]),

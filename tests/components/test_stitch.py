@@ -268,3 +268,22 @@ def test_a_stitch_with_no_tiles_gives_an_unscored_map(
     grid = score_grid.read(path)
     assert grid.values.shape == (1, 32, 32)
     assert np.isnan(grid.values).all()
+
+
+def test_a_map_of_dropped_edge_tiles_has_exactly_their_cells(tmp_path: Path) -> None:
+    # 1000 x 1300 px: tiles of 512 every 256 give 2 rows and 4 columns, which
+    # span 768 x 1280 px, i.e. 3 x 5 cells of 256. Nothing is padded to the level.
+    slide = fake_slide(tmp_path / "slide.tiff", np.full((1000, 1300, 3), 120, np.uint8))
+    options = {
+        "tile_size": 512,
+        "mpp": 0.5,
+        "stride_fraction": 0.5,
+        "edge_tiles": "drop",
+    }
+
+    _, result = cut_and_stitch(
+        tmp_path, slide, options, lambda tile: np.ones((1, 1, 1))
+    )
+
+    assert result.values.shape == (1, 3, 5)
+    assert result.scored.all()

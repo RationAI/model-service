@@ -223,6 +223,7 @@ class Tiles(Split):
             tile_extent=(tile_size, tile_size),
             stride=(stride, stride),
             mpp=float(mpp),
+            drop_edges=self.options.edge_tiles == "drop",
         )
         min_fraction = self.options.min_valid_fraction
         masks = [item.values[0] for item in others["masks"]]
