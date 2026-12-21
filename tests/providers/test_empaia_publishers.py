@@ -25,6 +25,9 @@ from model_service.contracts.scheduling import (
     ProviderFinishFailureError,
     ProviderSuccess,
 )
+from model_service.control_plane.scheduler.store.protected_context import (
+    ProtectedContextCipher,
+)
 from model_service.providers.empaia.app_service.gateway import ComponentUse
 from model_service.providers.empaia.jobs.adapter import EmpaiaProviderAdapter
 from model_service.providers.empaia.section.lookup import rebuild
@@ -315,8 +318,12 @@ class FinishTests(unittest.IsolatedAsyncioTestCase):
                 value.write(path, number)
                 artifacts[name] = SharedArtifact(str(path), value.FORMAT.media_type)
 
+            cipher = ProtectedContextCipher(bytes(32))
+            stored = cipher.decrypt(
+                cipher.encrypt(admitted(second=INTEGER, first=INTEGER))
+            )
             await self.provider(gateway).finish(
-                admitted(second=INTEGER, first=INTEGER),
+                stored,
                 pipeline_success(artifacts),
                 before_mutation=no_guard,
             )
