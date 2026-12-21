@@ -4,11 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Annotated, ClassVar
 
-import numpy as np
 from pydantic import Field
 
 from components import MASK, SCORE_MAP, Items, ItemTransform, Mask, Options, Value
-from components.transforms._rows import row_blocks
 
 
 if TYPE_CHECKING:
@@ -61,16 +59,9 @@ class Threshold(ItemTransform):
 
         Returns:
             One item with the map's key and placement, holding the mask.
-
-        Raises:
-            ValueError: If there is not exactly one map.
         """
-        if len(items) != 1:
-            raise ValueError("threshold reads one stitched map")
         ((scores,),), (stitched,) = items.values, items.placements
-        positive = np.empty(scores.shape, bool)
-        for rows in row_blocks(len(scores)):
-            # NaN, a cell no tile scored, is below every threshold.
-            positive[rows] = scores[rows] >= self.options.at_least
+        # NaN, a cell no tile scored, is below every threshold.
+        positive = scores >= self.options.at_least
         mask = Mask(positive, stitched.over(*positive.shape))
-        return Items.one(mask, stitched, items.keys[0])
+        return Items.one(mask)

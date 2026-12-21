@@ -2,16 +2,15 @@
 
 from __future__ import annotations
 
-from contextlib import ExitStack
 from typing import TYPE_CHECKING
 
 import numpy as np
 
-from components import Mask
+from components import Mask, Others
+from components.slides.tissue import _TwoClassOtsu
 from components.transforms.saturation_tissue import SaturationTissue
 from components.value_types.slide import as_input as as_slide
 from tests.components.helpers import fake_slide
-from tests.components.helpers.splitting import make_mask
 
 
 if TYPE_CHECKING:
@@ -28,9 +27,8 @@ def painted() -> np.ndarray:
 
 
 def tissue(path: Path, **options: int) -> Mask:
-    with ExitStack() as stack:
-        slide = stack.enter_context(as_slide(path, "slide"))
-        mask = make_mask(SaturationTissue.from_options(options), slide, {}, stack)
+    with as_slide(path, "slide") as slide:
+        mask = SaturationTissue.from_options(options).transform(slide, Others())
     picture = mask.values[0]
     assert isinstance(picture, Mask)
     return picture
@@ -63,3 +61,23 @@ def test_a_level_beyond_the_last_is_clamped_to_it(tmp_path: Path) -> None:
     # The coarsest level is smaller than the base, and the mask spans it.
     assert 0 < picture.placement.level_size[0] < 1920
     assert picture.pixels.shape == picture.placement.level_size[::-1]
+
+
+def test_the_threshold_falls_on_a_populated_grey_value_and_that_value_is_background() -> (
+    None
+):
+    import pyvips
+
+    # The app's quirk, kept for parity: the histogram puts the threshold's own
+    # bin above it, yet the comparison is `>`, so pixels at 101 are background.
+    hist = np.zeros(256, np.uint32)
+    hist[100], hist[101] = 50, 50
+    otsu = _TwoClassOtsu()
+
+    [threshold] = otsu.otsu_threshold(hist)
+    kept = otsu.apply_threshold(
+        pyvips.Image.new_from_array([[100, 101, 102]]), [threshold]
+    )
+
+    assert threshold == 101
+    assert kept.numpy().tolist() == [[0, 0, 255]]

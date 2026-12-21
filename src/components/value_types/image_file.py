@@ -9,7 +9,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
-from components import UNPLACED, Items, Value
+from components import Items, Value
 from components.value_types.declaration import ValueType
 
 
@@ -29,7 +29,7 @@ def as_input(path: Path, name: str) -> Iterator[Items]:
     Yields:
         The one item whose data is the path.
     """
-    yield Items.one(path, UNPLACED)
+    yield Items.one(path)
 
 
 VALUE_TYPE = ValueType(

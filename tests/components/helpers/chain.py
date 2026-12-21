@@ -15,7 +15,6 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from components import (
-    UNPLACED,
     Gather,
     Grid,
     Items,
@@ -39,7 +38,13 @@ if TYPE_CHECKING:
 
 
 FAKE_LEVEL = Placement(0, 0, 0, 256, 256, 1.0, (256, 256), (0.5, 0.5))
-FAKE_GRID = Grid(source=FAKE_LEVEL, tile_extent=(64, 64), stride=(32, 32), mpp=0.5)
+FAKE_GRID = Grid(
+    source=FAKE_LEVEL,
+    tile_extent=(64, 64),
+    stride=(32, 32),
+    mpp=0.5,
+    covered=(256, 256),
+)
 FAKE_PRODUCER = Producer("fake", ("global", "local_mean"))
 
 
@@ -87,10 +92,10 @@ def fake_run(component: Chained, work_dir: Path) -> Iterator[tuple[Items, Others
             elif argument.value.optional:
                 single[name] = None
             elif argument.value.type == "value":
-                single[name] = Items.one(0.5, UNPLACED)
+                single[name] = Items.one(0.5)
             elif argument.value.type == "image_file":
                 path = mask_file(work_dir / f"{name}.tiff", np.ones((64, 64), bool))
-                single[name] = Items.one(path, UNPLACED)
+                single[name] = Items.one(path)
         yield slide, Others(single, lists)
 
 

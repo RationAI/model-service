@@ -126,12 +126,10 @@ A component whose declaration depends on what it follows overrides `link(incomin
 
 A pipeline step binds what a component reads with `from:`, and sets how it works with options.
 
-- **`main`** names the main argument, the one that takes the step above when `from:` leaves it out. It defaults to `value`; `tiles` sets `main = "slide"` and `stitch` sets `main = "scores"`.
+- **`main`** names the main argument, the one `from:` must bind. It defaults to `value`; `tiles` sets `main = "slide"` and `stitch` sets `main = "scores"`.
 - **`others`** maps each further argument's name to an `Argument(value, many=False)`. `value` is the `Value` it takes; `many=True` takes a list of names that may be empty, as `masks` of `tiles` does. `tiles` reads `regions` as `Value(type="regions", …, optional=True)`.
 - **Options** are the `Options` fields and nothing else. An option or argument named `step`, `model`, `from`, `keep_as`, `publish`, `foreach`, `do` or `combine` is refused when the class is defined.
 - **`X?`**: `Value(optional=True)` is a value a run may leave out. A value `X` fits an argument that takes `X` or `X?`; a value `X?` fits only an argument that takes `X?`.
-
-`arguments(incoming)` returns the arguments of a component in order, with the main one taking `incoming`.
 
 The real implementations are `src/components/splits/tiles.py`, `src/components/gathers/stitch.py` and `src/components/gathers/stack.py`.
 
@@ -139,9 +137,8 @@ The real implementations are `src/components/splits/tiles.py`, `src/components/g
 
 A mask is a picture: one item whose data is a `Mask`, a boolean raster and the part of a slide level it spans. Drawn regions are not masks; they stay the `regions` value, and `tiles` reads them through `Drawn` (`passes(window)`: some shared area). Both are in `src/components/_kinds/mask.py`, so a component does no index maths:
 
-- `mask.passes(window, min_fraction)`: whether a tile window is inside the mask enough, at least `min_fraction` of it (any pixel at 0).
+- `mask.passes(window, min_fraction)`: whether at least `min_fraction` of the mask cells a tile window touches are in, each counted whole (any cell at 0).
 - `mask.covers(grid, rows, columns)`: which cells of a grid the mask holds, by each cell's centre, as a `(rows, columns)` boolean array. A statistic that reads a mask over score cells asks this.
-- `mask.intersect(other)`: the part of this mask that `other` holds, on this mask's grid. `intersect` is this.
 - `mask.share()`: the share of its cells that are in; `fraction` is this.
 
 A step that makes a mask is an item transform from the slide (or a map) that gives a `mask` value, as `mask_image` does:
@@ -149,12 +146,10 @@ A step that makes a mask is an item transform from the slide (or a map) that giv
 ```python
 def transform(self, items: Items, others: Others) -> Items:
     (slide,) = items.values
-    level, pixels = read_mask(others.one("image").values[0], "image", slide)
-    mask = Mask(pixels, Placement.of_level(slide, level))
-    return Items.one(mask, UNPLACED, items.keys[0])
+    return Items.one(read_mask(others.one("image").values[0], "image", slide))
 ```
 
-A `tiles` loop lists the masks it cuts with under `masks`, and cuts a tile only if every one lets it through. A mask can be published: the `mask` value type has a data format, `mask_grid`, written from `Mask`.
+A `tiles` loop lists the masks it cuts with under `masks`, and cuts a tile only if every one lets it through. A mask is published through the `mask_scores` step, which gives it as a score map of 0 and 1.
 
 ## Loaders and Runtimes
 

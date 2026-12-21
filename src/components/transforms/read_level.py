@@ -11,7 +11,6 @@ from pydantic import Field
 from components import (
     SLIDE,
     Contract,
-    InvalidInvocation,
     Items,
     ItemTransform,
     Options,
@@ -55,7 +54,7 @@ class ReadLevel(ItemTransform):
     instead of tiles. The model must declare that level's exact size, so this
     suits fixed-size slides until model inputs can have a free spatial size.
     The image is held in memory, so the level must fit: a
-    level above the size tissue detection allows is refused. The item is
+    level above `MAX_PIXELS` is refused. The item is
     placed over that level at scale 1.
     """
 
@@ -112,18 +111,10 @@ class ReadLevel(ItemTransform):
 
         Raises:
             InvalidInvocation: If no level is near `mpp`, or the level has more
-                pixels than tissue detection reads.
+                pixels than can be read whole.
         """
-        from components.slides.tile_reader import level_for_mpp
-        from components.slides.tissue import MAX_PIXELS
+        from components.slides.tile_reader import level_for_mpp, read_whole_level
 
         level = level_for_mpp(slide, self.options.mpp)
-        width, height = slide.level_dimensions[level]
-        if width * height > MAX_PIXELS:
-            raise InvalidInvocation(
-                f"the slide's level closest to {self.options.mpp:g} µm/px is "
-                f"{width}x{height} px, more than can be read whole; ask for a "
-                "coarser `mpp`"
-            )
-        rgb = slide.read_tile(0, 0, width, height, level)
+        rgb = read_whole_level(slide, level)
         return level, np.ascontiguousarray(rgb.transpose(2, 0, 1))

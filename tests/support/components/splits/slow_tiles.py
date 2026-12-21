@@ -52,7 +52,7 @@ class SlowTiles(Split):
             return Items.one(np.zeros((3, 64, 64), np.uint8), grid.tile(key), key)
 
         level = Placement(0, 0, 0, 512, 64, 1.0, (512, 64), (0.5, 0.5))
-        grid = Grid(level, (64, 64), (64, 64), 0.5)
+        grid = Grid(level, (64, 64), (64, 64), 0.5, (512, 64))
         try:
             yield Cut(grid, [(0, 64 * i) for i in range(8)], load)
         finally:

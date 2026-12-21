@@ -62,17 +62,18 @@ class MyComponent(Split):
         size = self.options.tile_size
         (slide,) = item.values
         level = Placement.of_level(slide, 0)
-        grid = Grid(
-            source=level,
-            tile_extent=(size, size),
-            stride=(size, size),
-            mpp=level.level_mpp[0],
-        )
         keys = [
             (y, x)
             for y in range(0, max(level.height - size, 0) + 1, size)
             for x in range(0, max(level.width - size, 0) + 1, size)
         ]
+        grid = Grid(
+            source=level,
+            tile_extent=(size, size),
+            stride=(size, size),
+            mpp=level.level_mpp[0],
+            covered=(keys[-1][1] + size, keys[-1][0] + size),
+        )
 
         def load(key: Key) -> Items:
             y, x = key

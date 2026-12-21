@@ -7,11 +7,8 @@ from typing import TYPE_CHECKING, ClassVar
 from components import (
     MASK,
     SLIDE,
-    UNPLACED,
     Items,
     ItemTransform,
-    Mask,
-    Placement,
     Value,
 )
 
@@ -56,6 +53,4 @@ class TissueOtsu(ItemTransform):
         from components.slides.tissue import find_tissue
 
         (slide,) = items.values
-        tissue = find_tissue(slide)
-        mask = Mask(tissue.pixels, Placement.of_level(slide, tissue.level))
-        return Items.one(mask, UNPLACED, items.keys[0])
+        return Items.one(find_tissue(slide))

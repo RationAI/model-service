@@ -21,7 +21,7 @@ from shapely import make_valid
 from shapely.errors import ShapelyError
 from shapely.geometry import mapping, shape
 
-from components import REGIONS, UNPLACED, InvalidInvocation, Items
+from components import REGIONS, InvalidInvocation, Items
 from components.value_types.declaration import (
     Format,
     UnsupportedFormat,
@@ -190,7 +190,7 @@ def as_input(path: Path, name: str) -> Iterator[Items]:
         raise InvalidInvocation(
             f"input {name!r} is not a GeoJSON feature collection of polygons"
         ) from error
-    yield Items.one(regions, UNPLACED)
+    yield Items.one(regions)
 
 
 VALUE_TYPE = ValueType(

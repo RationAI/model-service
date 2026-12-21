@@ -63,9 +63,10 @@ ValidFraction = Annotated[
         lt=1,
         allow_inf_nan=False,
         description=(
-            "How much of a tile each of `masks` must say is valid for "
-            "the tile to be analysed: from 0 up to but not including 1. 0 "
-            "analyses every tile with any valid pixel; 0.5 needs at least "
+            "How much of a tile each of `masks` must hold for the tile to be "
+            "analysed, as the share of the mask cells the tile touches that "
+            "are in, each counted whole: from 0 up to but not including 1. 0 "
+            "analyses every tile touching any cell in; 0.5 needs at least "
             "half. Drawn regions only need to share some area with the tile."
         ),
     ),
@@ -79,7 +80,7 @@ class TilesOptions(Options):
         tile_size: Tile edge in pixels.
         mpp: Microns per pixel to read at.
         stride_fraction: How far apart tiles are, as a share of `tile_size`.
-        min_valid_fraction: How much of a tile each mask must pass.
+        min_valid_fraction: The share of the cells a tile touches each mask must hold.
         edge_tiles: Whether tiles that overhang the level are kept.
     """
 
@@ -223,23 +224,26 @@ class Tiles(Split):
         from components.slides.tile_reader import TileReader
 
         tile_size, stride = self.options.tile_size, self.options.stride
-        mpp = self.options.mpp
         (slide,) = item.values
-        reader = TileReader(slide, mpp)
+        reader = TileReader(slide, self.options.mpp)
         level = Placement.of_level(slide, reader.level)
+        keys = grid_keys(
+            (level.width, level.height), tile_size, stride, self.options.edge_tiles
+        )
+        # The grid's last key is its bottom right tile.
         grid = Grid(
             source=level,
             tile_extent=(tile_size, tile_size),
             stride=(stride, stride),
-            mpp=float(mpp),
-            drop_edges=self.options.edge_tiles == "drop",
+            mpp=self.options.mpp,
+            covered=(keys[-1][1] + tile_size, keys[-1][0] + tile_size),
         )
         # Every test takes the tile's window; a mask's also takes its minimum share.
         passes: list[Callable[[Placement], bool]] = [
             partial(held.values[0].passes, min_fraction=self.options.min_valid_fraction)
             for held in others.many("masks")
         ]
-        if drawn := others.optional("regions"):
+        if (drawn := others.optional("regions")) is not None:
             passes.append(Drawn(tuple(r.geometry for r in drawn.values[0])).passes)
 
         def load(key: Key) -> Items:
@@ -258,13 +262,4 @@ class Tiles(Split):
             y, x = key
             return Items.one(reader.read(x, y, tile_size), placement, key)
 
-        yield Cut(
-            grid,
-            grid_keys(
-                (level.width, level.height),
-                tile_size,
-                stride,
-                self.options.edge_tiles,
-            ),
-            load,
-        )
+        yield Cut(grid, keys, load)

@@ -19,17 +19,14 @@ from shapely import box
 
 from components import Items, Mask, Placement, Value
 from components.splits.tiles import Tiles
-from components.transforms.tissue_otsu import TissueOtsu
 from components.value_types import regions
 from components.value_types.regions import Region
 from tests.components.helpers import position_of
-from tests.components.helpers.splitting import run_split
+from tests.components.helpers.splitting import run_split, tissue_mask
 
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-    from components import ItemTransform
 
 
 def write_regions(path: Path, *shapes: Any) -> Path:
@@ -47,13 +44,12 @@ def cut_slide(
     roi: Path | None = None,
     tissue: bool = False,
 ) -> Any:
-    """Cut a slide with `tiles` and the options, after the mask steps asked for."""
+    """Cut a slide with `tiles` and the options, after the tissue mask, if asked for."""
     inputs = {"slide": slide} | ({"region_of_interest": roi} if roi else {})
-    mask_steps: list[ItemTransform] = [TissueOtsu.from_options({})] if tissue else []
     return run_split(
         Tiles.from_options(options),
         inputs,
-        mask_steps=mask_steps,
+        masks=[tissue_mask(slide)] if tissue else [],
     )
 
 
@@ -209,7 +205,7 @@ def test_the_grid_covers_a_tile_even_when_the_slide_is_smaller(
     cut = run_split(Tiles.from_options(options), {"slide": tissue_slide})
 
     assert cut.keys == [(0, 0)]
-    assert cut.grid.extent == (256, 256)
+    assert cut.grid.covered == (400, 400)
     assert cut.grid.tile_extent == (400, 400)
 
 

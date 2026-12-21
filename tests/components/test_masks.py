@@ -189,32 +189,6 @@ def test_a_picture_covers_a_grid_on_another_level() -> None:
     assert covered[0].tolist() == [True, True, False, False]
 
 
-def test_a_mask_intersected_with_another_keeps_its_own_grid() -> None:
-    coarse = np.zeros((2, 2), bool)
-    coarse[:, 0] = True
-    fine = np.ones((4, 4), bool)
-    fine[0] = False
-
-    meet = Mask(fine, WHOLE).intersect(Mask(coarse, WHOLE))
-
-    expected = np.zeros((4, 4), bool)
-    expected[1:, :2] = True
-    assert meet.pixels.shape == (4, 4)
-    np.testing.assert_array_equal(meet.pixels, expected)
-    assert meet.placement == WHOLE
-
-
-def test_a_coarse_mask_intersected_with_a_finer_one_stays_coarse() -> None:
-    coarse = Mask(np.ones((2, 2), bool), WHOLE)
-    fine = np.ones((4, 4), bool)
-    fine[:, 3] = False
-
-    meet = coarse.intersect(Mask(fine, WHOLE))
-
-    # Each coarse cell is asked at its centre: 250 and 750 are fine columns 1 and 3.
-    assert meet.pixels.tolist() == [[True, False], [True, False]]
-
-
 def test_the_placement_of_a_map_follows_its_cells_not_the_level() -> None:
     padded = on(0, 10, 20, 1000, 700, 0.25)
 

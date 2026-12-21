@@ -10,13 +10,11 @@ from components import (
     MASK,
     NUMBER,
     SCORE_MAP,
-    UNPLACED,
     Argument,
     Items,
     ItemTransform,
     Value,
 )
-from components.transforms._rows import row_blocks
 
 
 if TYPE_CHECKING:
@@ -58,9 +56,7 @@ class Mean(ItemTransform):
         chosen = np.ones((rows, columns), bool)
         for held in others.many("masks"):
             chosen &= held.values[0].covers(grid, rows, columns)
-        total, count = 0.0, 0
-        for block in row_blocks(rows):
-            cells = chosen[block] & ~np.isnan(scores[block])
-            total += float(np.sum(scores[block], where=cells, dtype=np.float64))
-            count += int(np.count_nonzero(cells))
-        return Items.one(total / count if count else 0.0, UNPLACED, items.keys[0])
+        cells = chosen & ~np.isnan(scores)
+        count = np.count_nonzero(cells)
+        total = float(np.sum(scores, where=cells, dtype=np.float64))
+        return Items.one(total / count if count else 0.0)
