@@ -34,7 +34,7 @@ class MyComponentOptions(Options):
 class MyComponent(Split):
     """<One sentence: which pieces it cuts the slide into>.
 
-    `steps: [{use: my_component}, …]`. It takes one item and gives many; a
+    `foreach: {step: my_component, from: {…}}` in a loop. It takes one item and gives many; a
     key is `(y, x)` of the piece's corner, which sorts row by row.
     """
 

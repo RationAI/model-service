@@ -42,7 +42,7 @@ class ReadLevelOptions(Options):
 class ReadLevel(ItemTransform):
     """Reads the slide level closest to `mpp` as one RGB image.
 
-    `steps: [read_level, <whole-slide model>]` gives a model the whole level
+    `{step: read_level, from: {slide: slide}}` then a model step gives a model the whole level
     instead of tiles. The model must declare that level's exact size, so this
     suits fixed-size slides until model inputs can have a free spatial size.
     The image is held in memory, so the level must fit: a
@@ -51,6 +51,7 @@ class ReadLevel(ItemTransform):
     """
 
     name = "read_level"
+    main: ClassVar[str] = "slide"
     Options = ReadLevelOptions
     example_options: ClassVar[dict[str, Any]] = {"mpp": 0.5}
     takes: ClassVar[Value] = Value(type="slide", dtype="object", count="one")

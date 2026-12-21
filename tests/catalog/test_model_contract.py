@@ -17,8 +17,12 @@ if TYPE_CHECKING:
 ENCODER = model_file(output="type: embedding, summaries: [a, b], shape: [2, 4]")
 GRADER = model_file(input="type: embedding, shape: [2, 4]")
 CASCADE = """
-    steps: [{use: tiles, tile_size: 64, mpp: 0.5}, {model: first}, {model: second}, {use: stitch}]
-    output: heatmap
+    inputs: {slide: {type: slide}}
+    steps:
+      - foreach: {step: tiles, from: {slide: slide}, tile_size: 64, mpp: 0.5}
+        do: [{model: first}, {model: second}]
+        combine: {step: stitch}
+        publish: heatmap
 """
 
 
@@ -69,7 +73,7 @@ def test_a_cascade_mismatch_names_both_ends_and_where_sizes_came_from(
     write(root, "pipelines/a1.yaml", CASCADE)
 
     (error,) = errors(root)
-    assert error.startswith("catalog/pipelines/a1.yaml:steps[2]:")
+    assert error.startswith("catalog/pipelines/a1.yaml:steps[0].do[1]:")
     assert all(n in error for n in ["`first`", "`second`", "[2,4]", "[2,8]"])
 
 
@@ -86,7 +90,7 @@ def test_a_models_output_resolution_follows_its_input_resolution(root: Path) -> 
     write(root, "pipelines/a1.yaml", CASCADE)
 
     (error,) = errors(root)
-    assert error.startswith("catalog/pipelines/a1.yaml:steps[2]:")
+    assert error.startswith("catalog/pipelines/a1.yaml:steps[0].do[1]:")
     assert "8 mpp" in error
 
 

@@ -106,7 +106,10 @@ async def test_pipelines_list_inputs_outputs_parameters_and_models() -> None:
     assert listed == {
         "id": "prostate-heatmap",
         "summary": pipeline.summary,
-        "inputs": {name: {"required": r} for name, r in pipeline.inputs.items()},
+        "inputs": {
+            name: {"type": i.type, "required": i.required}
+            for name, i in pipeline.inputs.items()
+        },
         "outputs": {
             output.name: {
                 "format": output.format.name,

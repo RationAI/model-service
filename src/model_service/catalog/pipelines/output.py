@@ -1,18 +1,17 @@
-"""A pipeline's `output:`: the name its final value is written under.
+"""A pipeline's published value: the name it is written under.
 
 ```yaml
 steps:
-  - {use: tiles}
-  - {model: prostate-classifier-1}
-  - {use: stitch}
-output: heatmap
+  - foreach: {step: tiles, from: {slide: slide}, tile_size: 512, mpp: 0.5}
+    do: [{model: prostate-classifier-1}]
+    combine: {step: stitch}
+    publish: heatmap
 ```
 
-The value the last step gives is the pipeline's output: one item whose value
-type has a data format, e.g. the map a `stitch` makes or the table a `stack`
-makes. It is written in that format. The name is a fixed key of the file: it
-names the artifact and is what callers and providers refer to, so it cannot be
-set from a parameter.
+A published value is one item whose value type has a data format, e.g. the map
+a `stitch` makes or the table a `stack` makes. It is written in that format.
+The name is a fixed key of the file: it names the artifact and is what callers
+and providers refer to, so it cannot be set from a parameter.
 """
 
 from __future__ import annotations
@@ -34,18 +33,15 @@ if TYPE_CHECKING:
     from model_service.catalog.errors import YamlPath
 
 
-PATH: YamlPath = ("output",)
-
-
 @dataclass(frozen=True)
 class PipelineOutput:
     """The pipeline's output, checked against the final value.
 
     Attributes:
-        name: The output's name, also its artifact's name.
-        value: The final value, one item, with every size the catalog knows.
+        name: The published name, also its artifact's name.
+        value: The published value, one item, with every size the catalog knows.
         format: The data format of the file it is written in.
-        write: Writes the final item in `format`, as its value type does.
+        write: Writes the item in `format`, as its value type does.
     """
 
     name: str
@@ -54,13 +50,16 @@ class PipelineOutput:
     write: Callable[[Path, Items], None]
 
 
-def check(ctx: ResolveContext, name: str, end: chain.End) -> PipelineOutput | None:
-    """Check the final value can be written as a file.
+def check(
+    ctx: ResolveContext, name: str, path: YamlPath, end: chain.End
+) -> PipelineOutput | None:
+    """Check a published value can be written as a file.
 
     Args:
         ctx: Collects errors.
-        name: The output's name, already validated.
-        end: The final value and who gives it.
+        name: The published name, already validated.
+        path: Where the `publish:` is in the file.
+        end: The published value and who gives it.
 
     Returns:
         The output, or None after an error.
@@ -74,10 +73,10 @@ def check(ctx: ResolveContext, name: str, end: chain.End) -> PipelineOutput | No
     else:
         return PipelineOutput(name, value, value_type.format, value_type.writer)
     ctx.error(
-        PATH,
-        f"`output: {name}` cannot be written: {end.giver} gives {value}, {why}",
-        "The last step gives one item whose value type has a data format, "
+        (*path, "publish"),
+        f"`publish: {name}` cannot be written: {end.giver} gives {value}, {why}",
+        "A value of one item whose value type has a data format, "
         "e.g. the map of a `stitch` or the table of a `stack`",
-        "end the steps with a gather such as `stitch` or `stack`",
+        "publish the value of a gather such as `stitch` or `stack`",
     )
     return None

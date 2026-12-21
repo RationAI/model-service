@@ -74,9 +74,11 @@ class PipelineInputView:
     """A pipeline input, as the catalog lists it.
 
     Attributes:
+        type: The input's value type.
         required: Whether a run must give it.
     """
 
+    type: str
     required: bool
 
 
@@ -146,8 +148,8 @@ def pipeline_view(pipeline: Pipeline) -> PipelineView:
         id=pipeline.id,
         summary=pipeline.summary,
         inputs={
-            name: PipelineInputView(required)
-            for name, required in pipeline.inputs.items()
+            name: PipelineInputView(i.type, i.required)
+            for name, i in pipeline.inputs.items()
         },
         outputs=outputs,
         parameters={

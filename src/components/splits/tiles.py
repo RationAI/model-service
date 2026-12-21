@@ -18,6 +18,8 @@ import numpy as np
 from pydantic import Field, ValidationInfo, field_validator
 
 from components import (
+    MASK,
+    Argument,
     Contract,
     Cut,
     Grid,
@@ -29,7 +31,7 @@ from components import (
 
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterator, Mapping
 
     from components import Key, RunContext
 
@@ -146,11 +148,12 @@ def grid_keys(extent: tuple[int, int], tile_size: int, stride: int) -> list[Key]
 
 
 class Tiles(Split):
-    """Grid tiles of a slide level, where the validity band lets them through.
+    """Grid tiles of a slide level, where the masks let them through.
 
     Every grid position is a key, so skipped tiles still count toward
     progress. A pipeline that wants no background, or only drawn regions,
-    puts the item transforms that narrow the band (`tissue_otsu`, `roi`) before it. A
+    lists the masks (`tissue_otsu`, `roi`) in `masks:`, every mask step above
+    it in order. A
     tile is read when every raster of the band says more than
     `min_valid_fraction` of it is valid, and the regions, if any, share some
     area with it. The grid covers at least one tile, even over a level
@@ -160,6 +163,8 @@ class Tiles(Split):
     name = "tiles"
     Options = TilesOptions
     example_options: ClassVar[dict[str, Any]] = {"tile_size": 64, "mpp": 0.5}
+    main: ClassVar[str] = "slide"
+    others: ClassVar[Mapping[str, Argument]] = {"masks": Argument(MASK, many=True)}
     takes: ClassVar[Value] = Value(type="slide", dtype="object", count="one")
     gives: ClassVar[Value] = Value(
         type="image", dtype="uint8", shape=(3, "tile_size", "tile_size")

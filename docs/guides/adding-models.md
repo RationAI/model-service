@@ -176,10 +176,12 @@ A pipeline calls the foundation model first, then passes its output to your head
 
 ```yaml
 steps:
-  - {use: tiles, tile_size: 224, mpp: 0.5}
-  - {model: virchow2}
-  - {model: tissue-head}
-  - {use: stitch}
+  - foreach: {step: tiles, from: {slide: slide}, tile_size: 224, mpp: 0.5}
+    do:
+      - {model: virchow2}
+      - {model: tissue-head}
+    combine: {step: stitch}
+    publish: heatmap
 ```
 
 The check can't tell two encoders with the same output shape apart, so pairing the head with the right encoder is up to you.

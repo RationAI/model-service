@@ -43,6 +43,9 @@ class Value:
         resolution: Microns per pixel of the data, where it sits on a slide;
             `None` means not known or none. In what a component gives, `None`
             means the resolution it took, if it gives the type it took.
+        optional: `X?`: the value or `None` at run time. Only an input
+            declared `required: false` offers one; an argument that takes
+            `X?` handles `None` itself.
         origin: Where resolved dimensions came from, for error messages.
     """
 
@@ -51,6 +54,7 @@ class Value:
     shape: tuple[Dim, ...] | None = ()
     count: Count = "many"
     resolution: float | None = None
+    optional: bool = False
     origin: str = field(default="", compare=False)
 
     def __str__(self) -> str:
@@ -67,7 +71,7 @@ class Value:
         else:
             text = self.dtype
         if self.type is not None:
-            text = f"{self.type} {text}"
+            text = f"{self.type}{'?' if self.optional else ''} {text}"
         if self.count == "one":
             text += " (one item)"
         if self.resolution is not None:
@@ -83,8 +87,11 @@ class Value:
         Returns:
             True when counts and dtypes are equal, the types and resolutions
             are equal where both are known, and ranks match with every
-            dimension that is a number on both sides equal.
+            dimension that is a number on both sides equal. `X` fits `X` and
+            `X?`; `X?` fits only `X?`.
         """
+        if other.optional and not self.optional:
+            return False
         if self.count != other.count or self.dtype != other.dtype:
             return False
         if self.type is not None and other.type not in (None, self.type):
@@ -165,3 +172,8 @@ class Value:
         dims = tuple(bound.get(d) if isinstance(d, str) else d for d in self.shape)
         origin = value.origin if bound else self.origin
         return replace(carried, shape=dims, origin=origin)
+
+
+MASK = Value(type="mask", dtype="bool", count="one")
+"""Where a slide is valid, which `tiles` takes. Steps that make one narrow the
+slide's band until masks are values of their own."""

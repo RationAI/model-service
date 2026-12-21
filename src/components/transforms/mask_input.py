@@ -2,36 +2,35 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
-from components import TISSUE_MASK
+from components import TISSUE_MASK, Argument, Value
 from components.transforms._narrowing import SlideNarrowing
 
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from components import RunContext, Validity
 
 
 class MaskInput(SlideNarrowing):
     """Narrows the band to a mask given as the run input `tissue_mask`.
 
-    `steps: [mask_input, tiles, <model>]` tiles the slide only where a mask
-    made elsewhere (by QC, by an earlier job, by hand) says yes. The input is
-    a pyramidal image over the whole slide, and any non-zero pixel means
-    keep. The level read is the one closest in size to the slide's coarse
+    Tiles the slide only where a mask made elsewhere (by QC, by an earlier
+    job, by hand) says yes. The `image` argument is a pyramidal image over
+    the whole slide, and any non-zero pixel means keep. The level read is the one closest in size to the slide's coarse
     tissue level, the level `tissue_otsu` works on, so a mask of any
-    resolution can be used. The run must give the input.
+    resolution can be used.
     """
 
     name = "mask_input"
 
-    def inputs(self) -> dict[str, bool]:
-        """The mask, which the run must give.
-
-        Returns:
-            Input name to whether it is required.
-        """
-        return {TISSUE_MASK: True}
+    others: ClassVar[Mapping[str, Argument]] = {
+        "image": Argument(
+            Value(type="image", dtype="uint8", shape=(3, None, None), count="one")
+        )
+    }
 
     def narrowed(self, band: Validity, run: RunContext) -> Validity:
         """Add the mask file as a layer over the whole slide.

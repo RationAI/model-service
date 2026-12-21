@@ -12,14 +12,22 @@ from tests.support.pipeline_catalog import REGISTRY, model_file, write
 
 
 APP = """
+    inputs:
+      slide: {type: slide}
+      region_of_interest: {type: regions, required: false}
     parameters:
       stride_fraction: {default: 0.5}
     steps:
-      - {use: roi}
-      - {use: tiles, tile_size: 64, mpp: 0.5, stride_fraction: {parameter: stride_fraction}}
-      - {model: m1}
-      - {use: stitch}
-    output: heatmap
+      - {step: roi, from: {slide: slide, regions: region_of_interest}, keep_as: roi}
+      - foreach:
+          step: tiles
+          from: {slide: slide, masks: [roi]}
+          tile_size: 64
+          mpp: 0.5
+          stride_fraction: {parameter: stride_fraction}
+        do: [{model: m1}]
+        combine: {step: stitch}
+        publish: heatmap
     providers:
       empaia:
         name: Test heatmap
@@ -55,8 +63,8 @@ FILE = "catalog/pipelines/a1.yaml"
     [
         pytest.param(
             (
-                "{use: roi}",
-                "{use: roi, required: true}",
+                "region_of_interest: {type: regions, required: false}",
+                "region_of_interest: {type: regions}",
             ),
             "modes.preprocessing",
             "region_of_interest",

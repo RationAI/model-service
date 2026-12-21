@@ -122,10 +122,9 @@ def test_a_mask_input_of_another_resolution_lines_up_with_the_slide(
     assert kept == YES_CORNERS
 
 
-def test_a_mask_input_asks_for_its_input_and_refuses_an_unreadable_file(
+def test_a_mask_input_refuses_an_unreadable_file(
     tmp_path: Path, positional: Path
 ) -> None:
-    assert MaskInput.from_options({}).inputs() == {"tissue_mask": True}
     garbage = tmp_path / "mask.tiff"
     garbage.write_text("not an image")
 
@@ -192,14 +191,12 @@ def test_roi_narrows_to_the_tiles_that_share_area_with_a_region(
     assert kept == {(256, 256), (512, 256)}
 
 
-def test_an_optional_roi_with_no_regions_narrows_nothing_and_a_required_one_says_so(
+def test_a_roi_with_no_regions_narrows_nothing(
     tmp_path: Path, positional: Path
 ) -> None:
     unbounded = corners([Roi.from_options({})], positional, tmp_path)
 
     assert len(unbounded) == 12 * 9
-    assert Roi.from_options({}).inputs() == {"region_of_interest": False}
-    assert Roi.from_options({"required": True}).inputs() == {"region_of_interest": True}
 
 
 def test_a_file_of_no_regions_leaves_nothing_valid(

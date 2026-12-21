@@ -52,6 +52,27 @@ def test_every_catalog_file_fits_the_schema_it_names(path: Path) -> None:
     assert errors == []
 
 
+def pipeline_document(**source: Any) -> dict[str, Any]:
+    return {
+        "inputs": {"slide": {"type": "slide"}},
+        "parameters": {"stride": {"default": 0.5}},
+        "steps": [
+            {
+                "foreach": {
+                    "step": "tiles",
+                    "from": {"slide": "slide"},
+                    "tile_size": 64,
+                    "mpp": 0.5,
+                    **source,
+                },
+                "do": [{"model": "m1"}],
+                "combine": {"step": "stitch"},
+                "publish": "heatmap",
+            }
+        ],
+    }
+
+
 @pytest.mark.parametrize(
     ("schema", "document"),
     [
@@ -69,28 +90,13 @@ def test_every_catalog_file_fits_the_schema_it_names(path: Path) -> None:
         ("models.patch.schema.json", {"runtime": {"thread": 4}}),
         (
             "pipelines.schema.json",
-            {
-                "steps": [{"use": "tiles", "tile_size": 64, "mpp": 0.5, "stride": 0.5}],
-                "output": "heatmap",
-            },
+            pipeline_document(stride=0.5),
         ),
     ],
     ids=["model", "patch", "pipeline"],
 )
 def test_a_misspelt_option_is_flagged(schema: str, document: dict[str, Any]) -> None:
     assert list(SCHEMAS[schema].iter_errors(document)) != []
-
-
-def pipeline_document(**source: Any) -> dict[str, Any]:
-    return {
-        "parameters": {"stride": {"default": 0.5}},
-        "steps": [
-            {"use": "tiles", "tile_size": 64, "mpp": 0.5, **source},
-            {"model": "m1"},
-            {"use": "stitch"},
-        ],
-        "output": "heatmap",
-    }
 
 
 @pytest.mark.parametrize(
@@ -103,7 +109,7 @@ def test_a_scalar_option_may_bind_a_parameter(schema: str) -> None:
 
 
 def test_a_pipeline_without_steps_is_flagged_but_a_patch_may_omit_them() -> None:
-    document = {"output": "heatmap"}
+    document = {"inputs": {"slide": {"type": "slide"}}}
 
     assert list(SCHEMAS["pipelines.schema.json"].iter_errors(document)) != []
     assert list(SCHEMAS["pipelines.patch.schema.json"].iter_errors(document)) == []
@@ -115,8 +121,14 @@ def test_a_pipeline_without_steps_is_flagged_but_a_patch_may_omit_them() -> None
         {"steps": pipeline_document(stride_fraction={"parameter": 1})["steps"]},
         {"steps": pipeline_document(stride_fraction={"name": "stride"})["steps"]},
         {"steps": [{"foo": "bar"}]},
-        {"output": "Bad-Name"},
-        {"output": {"use": "stitch"}},
+        {"steps": [{"step": "tissue_otsu", "keep_as": "Bad-Name"}]},
+        {"steps": [{"step": "tissue_otsu", "from": {"slide": 3}}]},
+        {
+            "steps": [
+                {"foreach": {"step": "tiles"}, "do": [{"model": "m1", "from": {}}]}
+            ]
+        },
+        {"inputs": {"slide": {}}},
         {"parameters": {"stride": {}}},
         {"parameters": {"stride": {"default": 0.5, "min": 0}}},
     ],
@@ -124,8 +136,10 @@ def test_a_pipeline_without_steps_is_flagged_but_a_patch_may_omit_them() -> None
         "number",
         "wrong key",
         "step of neither form",
-        "bad output name",
-        "an output that is a component",
+        "bad kept name",
+        "a binding that is no name",
+        "a binding inside a loop",
+        "an input without a type",
         "no default",
         "extra key",
     ],

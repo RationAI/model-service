@@ -109,14 +109,14 @@ def _chain(
     Returns:
         The value the weights take, after `pre:`, or None if a chain breaks.
     """
-    before = chain.follow(ctx, chain.End(takes, "`input:`"), "pre", pre)
+    before = chain.follow(ctx, chain.End(takes, "`input:`"), ("pre",), pre)
     if before is None:
         return None
     weights_take = before.end.value
     if not post:
         return weights_take
     first = post[0].takes.resolve(post[0].options)
-    walk = chain.follow(ctx, chain.End(first, "the weights"), "post", post)
+    walk = chain.follow(ctx, chain.End(first, "the weights"), ("post",), post)
     if walk is None:
         return None
     end = walk.end

@@ -66,20 +66,25 @@ if TYPE_CHECKING:
 
 
 PIPELINE = """
+    inputs:
+      slide: {type: slide}
+      region_of_interest: {type: regions, required: false}
     parameters:
       stride_fraction: {default: 0.5}
       min_valid_fraction: {default: 0.0}
     steps:
-      - {use: tissue_otsu}
-      - {use: roi}
-      - use: tiles
-        tile_size: 64
-        mpp: 0.5
-        stride_fraction: {parameter: stride_fraction}
-        min_valid_fraction: {parameter: min_valid_fraction}
-      - {model: m1}
-      - {use: stitch}
-    output: heatmap
+      - {step: tissue_otsu, from: {slide: slide}, keep_as: tissue}
+      - {step: roi, from: {slide: slide, regions: region_of_interest}, keep_as: roi}
+      - foreach:
+          step: tiles
+          from: {slide: slide, masks: [tissue, roi]}
+          tile_size: 64
+          mpp: 0.5
+          stride_fraction: {parameter: stride_fraction}
+          min_valid_fraction: {parameter: min_valid_fraction}
+        do: [{model: m1}]
+        combine: {step: stitch}
+        publish: heatmap
     providers:
       empaia:
         name: Test heatmap

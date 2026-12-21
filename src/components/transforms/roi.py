@@ -2,57 +2,32 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Annotated, Any, ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
-from pydantic import Field
-
-from components import REGION_OF_INTEREST, Options
+from components import REGION_OF_INTEREST, Argument, Value
 from components.transforms._narrowing import SlideNarrowing
 
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from components import RunContext, Validity
-
-
-class RoiOptions(Options):
-    """Options of `roi`.
-
-    Attributes:
-        required: Whether the run must give regions of interest.
-    """
-
-    required: Annotated[
-        bool,
-        Field(
-            description=(
-                "Whether a run must give regions of interest, as a `regions` "
-                "file. Without them, an optional `roi` narrows nothing."
-            )
-        ),
-    ] = False
 
 
 class Roi(SlideNarrowing):
     """Narrows the band to the regions of interest the run was given.
 
-    `steps: [roi, tiles, <model>]` cuts only tiles that share some area with
-    a drawn region. With `required: true` the run must give regions; without
-    it a run that gives none is not narrowed. A file of zero regions leaves
-    nothing valid.
+    Bind the optional input of regions to `regions:`; a tile is cut only if it
+    shares some area with a drawn region. A run that gives none is not
+    narrowed. A file of zero regions leaves nothing valid.
     """
 
     name = "roi"
-    Options = RoiOptions
-    example_options: ClassVar[dict[str, Any]] = {"required": False}
-    options: RoiOptions
-
-    def inputs(self) -> dict[str, bool]:
-        """The regions of interest, required or not by the option.
-
-        Returns:
-            Input name to whether it is required.
-        """
-        return {REGION_OF_INTEREST: self.options.required}
+    others: ClassVar[Mapping[str, Argument]] = {
+        "regions": Argument(
+            Value(type="regions", dtype="object", count="one", optional=True)
+        )
+    }
 
     def narrowed(self, band: Validity, run: RunContext) -> Validity:
         """Limit the band to the regions the run gave.

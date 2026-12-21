@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Annotated, ClassVar
 import numpy as np
 from pydantic import Field
 
-from components import Items, ItemTransform, Options, Value
+from components import MASK, Items, ItemTransform, Options, Value
 
 
 if TYPE_CHECKING:
@@ -44,10 +44,9 @@ class ScoreThresholdOptions(Options):
 class ScoreThreshold(ItemTransform):
     """Turns a stitched score map into a limit on where the steps after it work.
 
-    `steps: [tissue_otsu, tiles, <segmenter>, stitch, score_threshold, tiles,
-    <grader>]` cuts the slide again only where the first model found
-    something. It gives back the run's slide; its band is the map's own
-    band, which holds every earlier narrowing, with a layer added that is
+    Placed right after a `stitch`, it has the `tiles` after it cut the slide
+    again only where the first model found something. The item flows on as
+    the run's slide; its band is the map's own band, which holds every earlier narrowing, with a layer added that is
     valid where the map reaches the threshold and some tile scored it. A map
     with no such cell leaves nothing valid, so the `tiles` after it cut
     nothing.
@@ -55,10 +54,11 @@ class ScoreThreshold(ItemTransform):
 
     name = "score_threshold"
     Options = ScoreThresholdOptions
+    main: ClassVar[str] = "scores"
     takes: ClassVar[Value] = Value(
         type="scores", dtype="float32", shape=(1, None, None), count="one"
     )
-    gives: ClassVar[Value] = Value(type="slide", dtype="object", count="one")
+    gives: ClassVar[Value] = MASK
     options: ScoreThresholdOptions
 
     def transform(self, items: Items, run: RunContext) -> Items:

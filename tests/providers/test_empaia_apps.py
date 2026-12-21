@@ -73,21 +73,26 @@ def tmp_catalog(tmp_path: Path, providers: str) -> Catalog:
         root,
         "pipelines/a1.yaml",
         """
+        inputs:
+          slide: {type: slide}
+          region_of_interest: {type: regions, required: false}
         parameters:
           stride_fraction: {default: 0.5}
           flag: {default: true}
           min_valid_fraction: {default: 0.0}
         steps:
-          - {use: pass_slide, flag: {parameter: flag}}
-          - {use: roi}
-          - use: tiles
-            tile_size: 64
-            mpp: 0.5
-            stride_fraction: {parameter: stride_fraction}
-            min_valid_fraction: {parameter: min_valid_fraction}
-          - {model: m1}
-          - {use: stitch}
-        output: heatmap
+          - {step: pass_slide, from: {value: slide}, flag: {parameter: flag}, keep_as: passed}
+          - {step: roi, from: {slide: passed, regions: region_of_interest}, keep_as: roi}
+          - foreach:
+              step: tiles
+              from: {slide: passed, masks: [roi]}
+              tile_size: 64
+              mpp: 0.5
+              stride_fraction: {parameter: stride_fraction}
+              min_valid_fraction: {parameter: min_valid_fraction}
+            do: [{model: m1}]
+            combine: {step: stitch}
+            publish: heatmap
         providers:
           empaia:
             name: Test heatmap

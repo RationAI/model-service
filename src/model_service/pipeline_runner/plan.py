@@ -228,7 +228,7 @@ def compile_plan(pipeline: Pipeline, handles: Mapping[str, ModelHandle]) -> Plan
     before: list[Mapper] = []
     after: list[Mapper] = []
     cut: Split | None = None
-    for step, link in zip(pipeline.steps, pipeline.links, strict=True):
+    for step, link in zip(pipeline.chain, pipeline.links, strict=True):
         mapper: Mapper
         match step:
             case ModelStep(model=model):

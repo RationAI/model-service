@@ -12,7 +12,6 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import numpy as np
-from shapely import box
 
 from components import (
     TISSUE_MASK,
@@ -25,8 +24,6 @@ from components import (
     Split,
     Value,
 )
-from components.value_types import regions
-from components.value_types.regions import Region
 from tests.components.helpers.running import UNKNOWN_SIZE, fake_values
 from tests.components.helpers.slides import fake_slide, mask_file
 
@@ -42,8 +39,8 @@ FAKE_GRID = Grid(source=FAKE_LEVEL, tile_extent=(64, 64), stride=(32, 32), mpp=0
 FAKE_PRODUCER = Producer("fake", ("global", "local_mean"))
 
 
-def declared_reads(component: Chained) -> list[str]:
-    """What a component says it reads from the run, checked.
+def declared_arguments(component: Chained) -> list[str]:
+    """What a component says it reads, checked: the main argument first and as `takes`.
 
     Args:
         component: A chained component built from its example options.
@@ -51,33 +48,31 @@ def declared_reads(component: Chained) -> list[str]:
     Returns:
         What failed.
     """
+    arguments = component.arguments(component.takes)
     failures = []
-    inputs = component.inputs()
-    if not all(isinstance(k, str) and isinstance(v, bool) for k, v in inputs.items()):
-        failures.append(f"inputs() returned {inputs!r}, not input names and flags")
+    if next(iter(arguments)) != component.main:
+        failures.append(f"the main argument `{component.main}` is not the first")
+    if arguments[component.main].value != component.link(component.takes).takes:
+        failures.append("the main argument does not take what `takes` declares")
     return failures
 
 
 def fake_inputs(component: Chained, work_dir: Path) -> dict[str, Path]:
-    """The slide and every input the component requires, as files.
+    """The slide and a file for every required argument that is not the main one.
 
     Args:
         component: A chained component built from its example options.
         work_dir: An empty directory for the files.
 
     Returns:
-        Input paths by name: `slide`, and a regions file or a mask file for
-        each required input the component names.
+        Input paths by name: `slide`, and a mask file for an `image` argument.
     """
     inputs = {"slide": fake_slide(work_dir / "slide.tiff")}
-    for name, required in component.inputs().items():
-        if not required:
-            continue
-        if name == TISSUE_MASK:
-            inputs[name] = mask_file(work_dir / f"{name}.tiff", np.ones((64, 64), bool))
-        else:
-            inputs[name] = work_dir / f"{name}.geojson"
-            regions.write(inputs[name], (Region("all", box(0, 0, 256, 256)),))
+    for name, argument in component.arguments(component.takes).items():
+        if name != component.main and argument.value.type == "image":
+            inputs[TISSUE_MASK] = mask_file(
+                work_dir / f"{TISSUE_MASK}.tiff", np.ones((64, 64), bool)
+            )
     return inputs
 
 

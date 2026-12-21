@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 class ScorePyramid(ItemTransform):
     """Has a pipeline write its stitched score map as a pyramidal 8-bit TIFF.
 
-    `steps: [tiles, <segmenter>, stitch, score_pyramid]` writes the map in
+    A `score_pyramid` step after a loop that ends in `stitch` writes the map in
     the `score_pyramid` format, an image of the slide level that viewers open
     lazily, instead of a `score_grid`. The map must have one channel. The
     data is not touched: the map's value type changes, and the file is made
@@ -22,6 +22,7 @@ class ScorePyramid(ItemTransform):
     """
 
     name = "score_pyramid"
+    main: ClassVar[str] = "scores"
     takes: ClassVar[Value] = Value(
         type="scores", dtype="float32", shape=(1, None, None), count="one"
     )

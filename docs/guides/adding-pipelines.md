@@ -6,7 +6,7 @@ You need the model in the catalog first, see [Adding New Models](adding-models.m
 
 ## What a Pipeline Does
 
-A pipeline is one YAML file in `catalog/pipelines/`. One value flows through its `steps`, starting as the run's slide, and the value after the last step is written as the output file:
+A pipeline is one YAML file in `catalog/pipelines/`. It declares the `inputs` a run takes and the `steps` that make values from them. A step reads values by name and gives one value; the value you mark `publish` is written as the output file:
 
 ```mermaid
 flowchart LR
@@ -33,49 +33,65 @@ Create a new file in `catalog/pipelines/` (for example `catalog/pipelines/my-hea
 
 ```yaml
 summary: Scores each tile of a prostate slide into a heatmap.
+inputs:
+  slide: {type: slide}
+  region_of_interest: {type: regions, required: false}
 parameters:
   stride_fraction: {default: 0.5}
   min_valid_fraction: {default: 0.0}
 steps:
-  - {use: tissue_otsu}
-  - {use: roi}
-  - use: tiles
-    tile_size: 512
-    mpp: 0.468
-    stride_fraction: {parameter: stride_fraction}
-    min_valid_fraction: {parameter: min_valid_fraction}
-  - {model: prostate-classifier-1}
-  - {use: stitch}
-output: heatmap
+  - {step: tissue_otsu, from: {slide: slide}, keep_as: tissue}
+  - {step: roi, from: {slide: slide, regions: region_of_interest}, keep_as: roi}
+  - foreach:
+      step: tiles
+      from: {slide: slide, masks: [tissue, roi]}
+      tile_size: 512
+      mpp: 0.468
+      stride_fraction: {parameter: stride_fraction}
+      min_valid_fraction: {parameter: min_valid_fraction}
+    do:
+      - {model: prostate-classifier-1}
+    combine: {step: stitch}
+    publish: heatmap
 ```
 
 | Key | Required | What it says |
 | --- | --- | --- |
 | `summary` | no | One line saying what the pipeline does. |
+| `inputs` | yes | The values a run brings, by name. |
 | `parameters` | no | What a caller may change per run. |
-| `steps` | yes | The steps, in order. |
-| `output` | yes | The name of the output. |
+| `steps` | yes | The steps and loops, in order. |
 | `providers` | no | How the pipeline is offered outside the HTTP API: an EMPAIA app. |
 
 Any other key is an error.
 
+### `inputs`
+
+Each input has a `type` and, optionally, `required` (default `true`) and `description`. The types are `slide`, `regions` (a GeoJSON file in the `regions` data format) and `image` (a pyramidal image over the whole slide, in which any non-zero pixel means keep). An input with `required: false` may be missing from a run; its value is written `regions?`, and only an argument that takes `regions?` accepts it. A required value fits an argument that takes the optional kind, but not the other way round.
+
+Until masks are ordinary values, the engine reads the slide from `slide` and the optional and mask inputs by fixed names: `slide`, `region_of_interest` and `tissue_mask`. Other names are refused.
+
 ### `steps`
 
-A step has one of two forms:
+A step has one of three forms:
 
-- A **component step** is `{use: <name>, <option>: <value>, …}`. `use` names a transform, a split or a gather from [Components](../reference/components.md).
-- A **model step** is `{model: <model id>}` and takes no other key. It sends every item to that model.
+- A **component step** is `{step: <name>, from: {…}, <option>: <value>, …}`. `step` names a transform, a split or a gather from [Components](../reference/components.md).
+- A **model step** is `{model: <model id>, from: {…}}`. It takes no options.
+- A **loop** is `{foreach: <split step>, do: [<steps>], combine: <gather step>}`. See [Loops](#loops).
 
-Most pipelines have the same shape:
+Keys beside `step` or `model` that are not `from`, `keep_as` or `publish` are the component's options. The names `step`, `model`, `from`, `keep_as`, `publish`, `foreach`, `do` and `combine` are reserved and no component may use them as an option or argument name.
 
-1. Transforms on the slide that limit where tiles are cut, see [Where Tiles Are Cut](#where-tiles-are-cut).
-2. A **split** that turns the one slide into many items. `tiles` cuts grid tiles of `tile_size` pixels at `mpp` microns per pixel.
-3. A model step, which maps each tile to a result. Two model steps can follow each other when the first gives what the second takes.
-4. A **gather** that collects the results into one item. `stitch` places score maps on one map, averaging where tiles overlap. `stack` puts embeddings into the rows of one table.
+`from` binds the step's arguments to names: `from: {slide: slide, regions: region_of_interest}`. A step has a **main argument**, and when `from` leaves it out, it takes the value of the step above. The first step has no step above and needs `from`. An argument that takes a list is written `masks: [tissue, roi]` and may be left out, which gives an empty list; every other argument must be bound. [Components](../reference/components.md) lists each component's arguments and what it gives.
 
-Steps can continue after a gather. `score_threshold` after a `stitch`, followed by another `tiles` and model, cuts the slide again only where the first model scored high.
+`keep_as: <name>` makes the step's value readable by later steps under that name. Inputs, parameters and kept values share one namespace, so a name appears once. `publish: <name>` writes the value as an output file. A published name differs from every other published name, input and parameter; it may equal the same step's `keep_as`. A pipeline publishes one value for now.
 
-The loader follows the value from the slide through every step and reports the first step that takes something other than it is given: value type, dtype, shape, resolution, and one item or many. In practice that means the `tile_size` and `mpp` of `tiles` must equal the height and width in the model's `input.shape` and its `input.mpp`. Cut tiles at the encoder's input size rather than adding a [`resize`](../reference/components.md#resize-transform) step: `resize` changes the magnification, and the `mpp` check does not see it.
+The loader follows each value from its input through every step and reports the first step that takes something other than it is given: value type, dtype, shape, resolution, and one item or many. In practice that means the `tile_size` and `mpp` of `tiles` must equal the height and width in the model's `input.shape` and its `input.mpp`. Cut tiles at the encoder's input size rather than adding a [`resize`](../reference/components.md#resize-transform) step: `resize` changes the magnification, and the `mpp` check does not see it.
+
+### Loops
+
+A loop makes many values from one and turns them back into one. `foreach` is a split such as `tiles`, `do` holds the steps and models that run on each item, and `combine` is the gather that collects the results, such as `stitch` or `stack`. A top-level step cannot give many items. Inside a loop, steps have no `from`, `keep_as` or `publish`: each takes what the one before gives. `from` goes on the `foreach` step, and `keep_as` and `publish` on the loop. A loop does not contain another loop.
+
+Steps can continue after a loop. `score_threshold` after a loop, followed by another one that cuts the slide again only where the first model scored high.
 
 ### Where Tiles Are Cut
 
@@ -86,7 +102,7 @@ A pipeline with only `tiles` sends every grid tile of the slide to the model, gl
 - `roi`: the regions the caller sends as the run input `region_of_interest`.
 - `score_threshold`: cells of a stitched score map at or above `threshold`.
 
-Put them before the `tiles` they should affect. Several combine, and a tile must pass every one. `min_valid_fraction` of `tiles` sets how much of a tile each mask must mark valid; at the default `0.0` any valid pixel is enough. A tile only needs to share some area with one `roi` region. A mask file whose width-to-height ratio differs from the slide's by more than 2% is refused. A run refuses a slide with no level within 1.5x of the `mpp` it reads at, instead of reading another resolution. A level up to 1.5x off is read as it is, without resizing, so tiles can be that far from the model's resolution. A slide whose levels step by 4, such as a 40x Aperio SVS, has no level in range for the catalog models and is refused.
+Put them before the loop they should affect, keep each one with `keep_as`, and list every one of them, in order, in the `masks` of `tiles`. Several combine, and a tile must pass every one. `min_valid_fraction` of `tiles` sets how much of a tile each mask must mark valid; at the default `0.0` any valid pixel is enough. A tile only needs to share some area with one `roi` region. A mask file whose width-to-height ratio differs from the slide's by more than 2% is refused. A run refuses a slide with no level within 1.5x of the `mpp` it reads at, instead of reading another resolution. A level up to 1.5x off is read as it is, without resizing, so tiles can be that far from the model's resolution. A slide whose levels step by 4, such as a 40x Aperio SVS, has no level in range for the catalog models and is refused.
 
 ### `parameters`
 
@@ -98,25 +114,15 @@ Declare a parameter with a default, then bind an option to it with `{parameter: 
 
 A caller sends values by name in a run request's `parameters`, see [HTTP API](http-api.md#step-5-change-a-parameter).
 
-### `output`
+### Published value
 
-`output` is one snake_case name, such as `heatmap`, under which callers find the file in a run's result. The last step must give one item whose value type has a data format: a gather comes last, or a step after it that keeps one item.
+The value you `publish` must be one item whose value type has a data format: a loop with a gather, or a step after it that keeps one item. The name is snake_case, such as `heatmap`, under which callers find the file in a run's result.
 
 - `stitch` gives `scores`, written as a `score_grid` `.npz` file.
 - `stitch` and then `score_pyramid` give `score_pyramid`, written as a pyramidal 8-bit BigTIFF `.tif` that opens lazily in any TIFF viewer, such as QuPath or xOpat. `episeg-heatmap` ends this way, because its map has a score per pixel of the slide level.
 - `stack` gives `table`, written as an `embedding_table` `.h5` file.
 
-[Data Formats](../reference/formats.md) describes each file and how to read it.
-
-### Inputs a Run Needs
-
-You don't list inputs in the file. Every run gives a `slide`, and the steps declare what else they read:
-
-- `slide`: read by every pipeline, always required.
-- `region_of_interest`: read by `roi`, required only with `roi`'s option `required: true`.
-- `tissue_mask`: read by `mask_input`, required whenever the step is present.
-
-`region_of_interest` is a GeoJSON file in the `regions` data format. `tissue_mask` is a pyramidal image over the whole slide in which any non-zero pixel means keep.
+[Data Formats](../reference/formats.md) describes each file and how to read it. The catalog's pipelines, their inputs and their steps are listed in [Pipelines](../reference/pipelines.md).
 
 ## Check the File
 
@@ -132,7 +138,7 @@ Without that line, `test_every_catalog_file_fits_the_schema_it_names` fails with
 A `tiles` step with `tile_size: 256` in front of `virchow2`, which takes 224 px tiles, fails like this:
 
 ```text
-catalog/pipelines/my-embeddings.yaml:steps[3]: model `virchow2` takes image uint8[3,224,224] at 0.5 mpp (model virchow2), but `tiles` at steps[2] gives image uint8[3,256,256] at 0.5 mpp (tile_size: 256). ...
+catalog/pipelines/my-embeddings.yaml:steps[0].do[0]: model `virchow2` takes image uint8[3,224,224] at 0.5 mpp (model virchow2), but `tiles` at steps[0].foreach gives image uint8[3,256,256] at 0.5 mpp (tile_size: 256). ...
 ```
 
 When it passes, regenerate the schemas and `docs/reference/` and commit them with your file, as [Development Setup](development.md#check-your-change) describes.
@@ -177,9 +183,9 @@ providers:
 | `outputs` | yes | The EAD type the pipeline's output is published as. |
 | `viewer` | no | Display settings of the case browser, per input and output. |
 
-- **Modes.** In `standalone` mode a user starts the app on a slide; `standalone: {parameters: [stride_fraction]}` lists the parameters the user may set. In `preprocessing` mode EMPAIA runs the app on new slides whose tags match one of the `triggers`, with the slide alone, so a pipeline that requires another input can only be standalone. An optional input such as `region_of_interest` is fine: preprocessing runs without it, over the whole slide. A trigger's `tissue` and `stain` are EMPAIA tag IDs from `src/model_service/providers/empaia/tags.csv`, or `ANY`.
-- **Inputs.** Each input's `type` picks a [converter](../reference/components.md#converters). Without an entry, `slide` is a `wsi` and `region_of_interest` is a `rectangle`.
-- **Outputs.** The key is the pipeline's `output` name and `type` picks a [publisher](../reference/components.md#publishers). `continuous_pixelmap` publishes a one-channel `score_grid`. No publisher takes an `embedding_table` yet, so an embeddings pipeline can't be an app.
+- **Modes.** In `standalone` mode a user starts the app on a slide; `standalone: {parameters: [stride_fraction]}` lists the parameters the user may set. In `preprocessing` mode EMPAIA runs the app on new slides whose tags match one of the `triggers`, with the slide alone, so a pipeline that requires another input can only be standalone. An input with `required: false` such as `region_of_interest` is fine: preprocessing runs without it, over the whole slide. A trigger's `tissue` and `stain` are EMPAIA tag IDs from `src/model_service/providers/empaia/tags.csv`, or `ANY`.
+- **Inputs.** Each input's `type` picks a [converter](../reference/components.md#converters). Without an entry, an input of type `slide` is a `wsi` and one of type `regions` is a `rectangle`.
+- **Outputs.** The key is the published name and `type` picks a [publisher](../reference/components.md#publishers). `continuous_pixelmap` publishes a one-channel `score_grid`. No publisher takes an `embedding_table` yet, so an embeddings pipeline can't be an app.
 - **Viewer.** An output takes `render` (`shader`, `background`, `metric` or `none`), `visible` and `shader`. Which keys fit which EAD type is the case browser's schema, `src/model_service/providers/empaia/ead/aigopath-viewer.schema.json`, checked when the control plane builds the app.
 
 [EMPAIA Integration](../architecture/empaia.md) explains registration and how a job flows.

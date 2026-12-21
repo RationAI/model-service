@@ -38,7 +38,7 @@ def problems(
         key = next((p for p in reversed(loc) if isinstance(p, str)), "")
         full = render_path(loc)
         if item["type"] == "extra_forbidden":
-            fields = parent.model_fields
+            fields = {f.alias or n: f for n, f in parent.model_fields.items()}
             close = difflib.get_close_matches(key, fields, n=1)
             whose = owner if len(loc) == 1 else render_path(loc[:-1])
             problem = Problem(

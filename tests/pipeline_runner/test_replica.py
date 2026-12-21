@@ -41,7 +41,7 @@ from model_service.pipeline_runner.settings import ReplicaSettings
 from model_service.providers.shared_storage.access import SharedStorageAccessFactory
 from model_service.providers.shared_storage.runner import input_access
 from tests.components.helpers import FakeHandle, fake_slide
-from tests.support.pipeline_catalog import model_file, resolve
+from tests.support.pipeline_catalog import loop, model_file, resolve
 
 
 if TYPE_CHECKING:
@@ -50,13 +50,15 @@ if TYPE_CHECKING:
     from model_service.catalog.pipelines import ResolvedPipeline
 
 
-HEATMAP = "{use: tiles, tile_size: 64, mpp: 0.5}, {model: m1}, {use: stitch}"
+HEATMAP = loop(
+    "tile_size: 64, mpp: 0.5", "{model: m1}", "stitch", keys="publish: heatmap"
+)
 WEIGHTS = "/weights/model.onnx"
 
 
 @pytest.fixture
 def resolved(tmp_path: Path) -> ResolvedPipeline:
-    return resolve(tmp_path / "catalog", HEATMAP, "heatmap", {"m1": model_file()})
+    return resolve(tmp_path / "catalog", HEATMAP, {"m1": model_file()})
 
 
 def handle(resolved: ResolvedPipeline, **options: Any) -> FakeHandle:
@@ -238,7 +240,7 @@ def test_a_document_changed_after_admission_is_refused(
     resolved: ResolvedPipeline, storage: Path
 ) -> None:
     changed = copy.deepcopy(resolved.document)
-    changed["steps"][0]["stride_fraction"] = 0.25
+    changed["steps"][0]["foreach"]["stride_fraction"] = 0.25
     run_request = request(resolved, storage)
     run_request = PipelineRunRequest(run_request.invocation, changed)
 
@@ -433,10 +435,20 @@ def test_a_cancelled_run_waits_for_cleanup_however_often_cancelled(
 # ---- two stages: what a failed or cancelled run leaves, and its progress ----
 
 CASCADE = (
-    "{use: tiles, tile_size: 200, mpp: 0.475, stride_fraction: 0.5}, {model: first},"
-    " {use: stitch}, {use: score_threshold},"
-    " {use: tiles, tile_size: 96, mpp: 0.475, stride_fraction: 0.5}, {model: second},"
-    " {use: stitch}"
+    loop(
+        "tile_size: 200, mpp: 0.475, stride_fraction: 0.5",
+        "{model: first}",
+        "stitch",
+        keys="keep_as: first_map",
+    )
+    + ", {step: score_threshold, from: {scores: first_map}, keep_as: found}, "
+    + loop(
+        "tile_size: 96, mpp: 0.475, stride_fraction: 0.5",
+        "{model: second}",
+        "stitch",
+        masks="found",
+        keys="publish: map",
+    )
 )
 CASCADE_MODELS = {
     "first": model_file(200, 0.475, output="type: scores, shape: [1, 200, 200]"),
@@ -457,7 +469,7 @@ def as_scores(tile: np.ndarray) -> np.ndarray:
 def cascade(tmp_path: Path, storage: Path, pyramid: Path) -> ResolvedPipeline:
     """Two stages over `positional_slide`, the output `map`."""
     shutil.copy(pyramid, storage / "slide.tiff")
-    return resolve(tmp_path / "cascade", CASCADE, "map", CASCADE_MODELS)
+    return resolve(tmp_path / "cascade", CASCADE, CASCADE_MODELS)
 
 
 def cascade_handles(resolved: ResolvedPipeline, **second: Any) -> dict[str, FakeHandle]:

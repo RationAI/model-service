@@ -22,38 +22,42 @@ if TYPE_CHECKING:
 FILE = "catalog/pipelines/a1.yaml"
 
 STRIDE = """
+    inputs: {slide: {type: slide}}
     parameters:
       stride: {default: 0.5}
     steps:
-      - {use: tiles, tile_size: 64, mpp: 0.5, stride_fraction: {parameter: stride}}
-      - {model: m1}
-      - {use: stitch}
-    output: heatmap
+      - foreach: {step: tiles, from: {slide: slide}, tile_size: 64, mpp: 0.5, stride_fraction: {parameter: stride}}
+        do: [{model: m1}]
+        combine: {step: stitch}
+        publish: heatmap
 """
 
 MEAN = """
+    inputs: {slide: {type: slide}}
     parameters:
       p: {default: 1}
     steps:
-      - {use: tiles, tile_size: 64, mpp: 0.5}
-      - {use: mean_intensity, channels: {parameter: p}, scale: {parameter: p}}
-      - {use: stitch}
-    output: t
+      - foreach: {step: tiles, from: {slide: slide}, tile_size: 64, mpp: 0.5}
+        do: [{step: mean_intensity, channels: {parameter: p}, scale: {parameter: p}}]
+        combine: {step: stitch}
+        publish: t
 """
 
 TWO_TILINGS = """
+    inputs: {slide: {type: slide}}
     parameters:
       first: {default: 0.5}
       second: {default: 1.0}
     steps:
-      - {use: tiles, tile_size: 64, mpp: 0.5, stride_fraction: {parameter: first}}
-      - {model: m1}
-      - {use: stitch}
-      - {use: score_threshold}
-      - {use: tiles, tile_size: 8, mpp: 32, stride_fraction: {parameter: second}}
-      - {model: scores-model}
-      - {use: stitch}
-    output: heatmap
+      - foreach: {step: tiles, from: {slide: slide}, tile_size: 64, mpp: 0.5, stride_fraction: {parameter: first}}
+        do: [{model: m1}]
+        combine: {step: stitch}
+        keep_as: scores
+      - {step: score_threshold, from: {scores: scores}, keep_as: found}
+      - foreach: {step: tiles, from: {slide: slide, masks: [found]}, tile_size: 8, mpp: 32, stride_fraction: {parameter: second}}
+        do: [{model: scores-model}]
+        combine: {step: stitch}
+        publish: heatmap
 """
 SHARED = TWO_TILINGS.replace("{parameter: second}", "{parameter: first}").replace(
     "      second: {default: 1.0}\n", ""
@@ -61,7 +65,7 @@ SHARED = TWO_TILINGS.replace("{parameter: second}", "{parameter: first}").replac
 
 
 def stride(resolved: Pipeline, step: int) -> Any:
-    return resolved.steps[step].options.stride_fraction  # type: ignore[attr-defined]
+    return resolved.chain[step].options.stride_fraction  # type: ignore[attr-defined]
 
 
 @pytest.fixture
@@ -124,7 +128,7 @@ def test_a_value_the_options_cross_field_check_refuses_names_the_parameter(
     )
     resolved = pipeline(root, SOURCE_OF_NORMALISATION)
 
-    with pytest.raises(InvalidParameters, match=r"source; .*steps\[1\]"):
+    with pytest.raises(InvalidParameters, match=r"source; .*steps\[0\]\.do\[0\]"):
         resolved.with_parameters({"source": None})
 
 
@@ -154,46 +158,44 @@ def test_a_value_is_taken_as_sent_without_conversion(root: Path, value: object) 
 
 
 SOURCE_OF_NORMALISATION = """
+    inputs: {slide: {type: slide}}
     parameters:
       source: {default: imagenet}
     steps:
-      - {use: tiles, tile_size: 64, mpp: 0.5}
-      - {use: normalize, preset: {parameter: source}}
-      - {model: m1}
-      - {use: stitch}
-    output: heatmap
+      - foreach: {step: tiles, from: {slide: slide}, tile_size: 64, mpp: 0.5}
+        do: [{step: normalize, preset: {parameter: source}}, {model: m1}]
+        combine: {step: stitch}
+        publish: heatmap
 """
 
 TILE_SIZE = """
+    inputs: {slide: {type: slide}}
     parameters:
       tile: {default: 64}
-      need: {default: false}
     steps:
-      - {use: roi, required: {parameter: need}}
-      - use: tiles
-        tile_size: {parameter: tile}
-        mpp: 0.5
-      - {model: m1}
-      - {use: stitch}
-    output: heatmap
+      - foreach: {step: tiles, from: {slide: slide}, tile_size: {parameter: tile}, mpp: 0.5}
+        do: [{model: m1}]
+        combine: {step: stitch}
+        publish: heatmap
 """
 
 MODE = """
+    inputs: {slide: {type: slide}}
     parameters:
       choice: {default: a}
     steps:
-      - {use: pass_slide, mode: {parameter: choice}}
-      - {use: tiles, tile_size: 64, mpp: 0.5}
-      - {model: m1}
-      - {use: stitch}
-    output: heatmap
+      - {step: pass_slide, from: {value: slide}, mode: {parameter: choice}, keep_as: passed}
+      - foreach: {step: tiles, from: {slide: passed}, tile_size: 64, mpp: 0.5}
+        do: [{model: m1}]
+        combine: {step: stitch}
+        publish: heatmap
 """
 
 
 def test_a_value_the_model_does_not_take_is_refused_by_the_load_checks(
     root: Path,
 ) -> None:
-    with pytest.raises(InvalidParameters, match=r"tile; .*steps\[2\]: .*m1"):
+    with pytest.raises(InvalidParameters, match=r"tile; .*steps\[0\]\.do\[0\]: .*m1"):
         pipeline(root, TILE_SIZE).with_parameters({"tile": 128})
 
 
@@ -203,32 +205,22 @@ def test_an_odd_tile_size_with_the_default_stride_is_refused_at_load(
     (error,) = errors(
         root,
         """
+    inputs: {slide: {type: slide}}
     steps:
-      - {use: tiles, tile_size: 101, mpp: 0.5}
-      - {model: m1}
-      - {use: stitch}
-    output: heatmap
+      - foreach: {step: tiles, from: {slide: slide}, tile_size: 101, mpp: 0.5}
+        do: [{model: m1}]
+        combine: {step: stitch}
+        publish: heatmap
 """,
     )
 
-    assert (error.file, error.path) == (FILE, "steps[0].stride_fraction")
+    assert (error.file, error.path) == (FILE, "steps[0].foreach.stride_fraction")
     assert error.hint
-
-
-def test_a_value_that_makes_an_input_required_is_taken_and_the_run_needs_it(
-    root: Path,
-) -> None:
-    resolved = pipeline(root, TILE_SIZE)
-
-    tuned = resolved.with_parameters({"need": True})
-
-    assert resolved.inputs == {"slide": True, "region_of_interest": False}
-    assert tuned.inputs == {"slide": True, "region_of_interest": True}
 
 
 def test_an_enumeration_option_binds_and_its_default_is_checked(root: Path) -> None:
     loaded = pipeline(root, MODE)
-    assert loaded.steps[0].options.mode == "a"  # type: ignore[attr-defined]
+    assert loaded.chain[0].options.mode == "a"  # type: ignore[attr-defined]
     assert str(
         errors(root, MODE.replace("{default: a}", "{default: maybe}"))[0]
     ).startswith(f"{FILE}:parameters.choice.default: `maybe` is invalid")
@@ -283,13 +275,13 @@ def test_the_parameters_schema_describes_the_parameters_a_run_may_send(
         ),
         pytest.param(
             STRIDE.replace("{parameter: stride}", "{parameter: strid}"),
-            ["steps[0].stride_fraction.parameter"],
+            ["steps[0].foreach.stride_fraction.parameter"],
             ["strid", "stride"],
             id="a binding to an undeclared parameter",
         ),
         pytest.param(
-            STRIDE.replace("use: tiles", "use: tilez"),
-            ["steps[0].use"],
+            STRIDE.replace("step: tiles", "step: tilez"),
+            ["steps[0].foreach.step"],
             ["tilez"],
             id="a misspelt component whose options bind",
         ),
@@ -307,13 +299,13 @@ def test_the_parameters_schema_describes_the_parameters_a_run_may_send(
         ),
         pytest.param(
             MEAN,
-            ["steps[1].scale"],
+            ["steps[0].do[0].scale"],
             ["channels", "scale"],
             id="bound options with different schemas",
         ),
         pytest.param(
             STRIDE.replace("{parameter: stride}", "{parameter: stride, default: 1}"),
-            ["steps[0].stride_fraction.default"],
+            ["steps[0].foreach.stride_fraction.default"],
             ["default"],
             id="a binding with more than a parameter name",
         ),
@@ -331,7 +323,9 @@ def test_a_parameter_mistake_is_reported_where_it_is(
 def test_an_option_the_component_does_not_have_cannot_be_bound(root: Path) -> None:
     found = errors(root, STRIDE.replace("stride_fraction", "stride_frac"))
 
-    assert str(found[0]).startswith(f"{FILE}:steps[0].stride_frac: unknown option")
+    assert str(found[0]).startswith(
+        f"{FILE}:steps[0].foreach.stride_frac: unknown option"
+    )
 
 
 @pytest.fixture

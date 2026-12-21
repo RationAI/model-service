@@ -1,36 +1,41 @@
 """Pipeline files: resolving one with every load-time check.
 
-A pipeline file lists steps (which may call models) and the name of its
-output. One value flows through it: it starts as the run's slide, each step
-takes the value the one before gives, and the last, one item, is written as
-the output's file. The `parameters` block lists what callers may change;
-options bind to a parameter
+A pipeline file declares its inputs and lists steps (which may call models)
+and loops. Each step binds its arguments to inputs or to values earlier steps
+kept, and what it gives can be kept or published as the run's output. The
+`parameters` block lists what callers may change; options bind to a parameter
 with `{parameter: <name>}`:
 
 ```yaml
 summary: Scores each tile of a prostate slide into a heatmap.
+inputs:
+  slide: {type: slide}
 parameters:
   stride_fraction: {default: 0.5}
 steps:
-  - {use: tiles, stride_fraction: {parameter: stride_fraction}}
-  - {model: prostate-classifier-1}
-  - {use: stitch}
-output: heatmap
+  - foreach:
+      step: tiles
+      from: {slide: slide}
+      tile_size: 512
+      mpp: 0.468
+      stride_fraction: {parameter: stride_fraction}
+    do: [{model: prostate-classifier-1}]
+    combine: {step: stitch}
+    publish: heatmap
 ```
 """
 
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import TYPE_CHECKING, Annotated, Any
+from typing import TYPE_CHECKING, Any
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field
 
-from components import NAME
-from model_service.catalog import chain
 from model_service.catalog.errors import CatalogInvalid
-from model_service.catalog.pipelines import checks, output, parameters, references
+from model_service.catalog.pipelines import checks, inputs, parameters, references
 from model_service.catalog.pipelines.declaration import Pipeline
+from model_service.catalog.pipelines.inputs import InputFields, InputName
 from model_service.catalog.pipelines.parameters import ParameterFields, ParameterName
 from model_service.catalog.pipelines.section import resolve_offers
 
@@ -42,7 +47,6 @@ if TYPE_CHECKING:
 
 
 FOLDER = "pipelines"
-OutputName = Annotated[str, StringConstraints(pattern=f"^{NAME.pattern}$")]
 
 
 class Fields(BaseModel):
@@ -53,28 +57,29 @@ class Fields(BaseModel):
 
     Attributes:
         summary: One line saying what the pipeline does.
+        inputs: What a run is given: `{<name>: {type: <value type>}}`.
         parameters: What callers may change: `{<name>: {default: …}}`.
-        steps: Steps, in order.
-        output: The output's name.
+        steps: Steps and loops, in order.
         providers: How the pipeline is offered beyond the public API, e.g. in EMPAIA.
     """
 
     model_config = ConfigDict(extra="forbid")
 
     summary: str = Field("", description="One line saying what the pipeline does.")
+    inputs: dict[InputName, InputFields] = Field(
+        description="What a run is given: `{<name>: {type: <value type>, "
+        "required: <bool>}}`. A step reads an input by name in `from:`.",
+    )
     parameters: dict[ParameterName, ParameterFields] = Field(
         default_factory=dict,
         description="What callers may change: `{<name>: {default: <value>}}`. "
         "An option binds to one with `{parameter: <name>}`.",
     )
     steps: Any = Field(
-        description="Steps in order: `{use: <component>, …}` or `{model: <id>}`. "
-        "The first step takes the run's slide.",
-    )
-    output: OutputName = Field(
-        description="The pipeline's output name in snake_case, e.g. `heatmap`. "
-        "The last step gives it: one item whose value type has a data format, "
-        "as a `stitch` or a `stack` makes."
+        description="Steps in order: `{step: <component>, from: {…}, …}`, "
+        "`{model: <id>, from: {…}}`, or a loop `{foreach: {…}, do: […], "
+        "combine: {…}}`. `keep_as: <name>` names a value for later steps and "
+        "`publish: <name>` writes it as a run output.",
     )
     providers: Any = Field(
         None, description="How the pipeline is offered: `{empaia: {…}}` for an app."
@@ -99,6 +104,7 @@ def build_pipeline(
     """
     fields = ctx.fields(Fields, document)
     binder = parameters.Binder(ctx, fields.parameters if fields else None, values)
+    declared_inputs = None if fields is None else inputs.resolve(ctx, fields.inputs)
     # A missing `steps` key is reported by the fields check alone.
     steps = (
         references.steps(ctx.binding(binder), document["steps"])
@@ -108,22 +114,34 @@ def build_pipeline(
     # A step that failed may hold a binding, so only resolved steps can show
     # a parameter bound nowhere.
     declared = None if steps is None else binder.parameters()
-    if fields is None or declared is None or steps is None or ctx.errors:
+    if (
+        fields is None
+        or declared_inputs is None
+        or declared is None
+        or steps is None
+        or ctx.errors
+    ):
         return None
-    walk = chain.follow(ctx, chain.End(chain.SLIDE, "the run's slide"), "steps", steps)
-    if ctx.errors or walk is None:
-        return None
-    checked = output.check(ctx, fields.output, walk.end)
+    checked = checks.check(ctx, steps, declared_inputs, declared)
     if ctx.errors or checked is None:
+        return None
+    if len(checked.outputs) != 1:
+        ctx.error(
+            ("steps",),
+            f"the pipeline publishes {len(checked.outputs)} values",
+            "One `publish:`; several published values are delivered later",
+            "keep one `publish:`",
+        )
         return None
     pipeline = Pipeline(
         id=ctx.document_id,
         summary=fields.summary,
         parameters=declared,
-        steps=tuple(steps),
-        links=walk.links,
-        output=checked,
-        inputs=checks.inputs(steps),
+        steps=checked.items,
+        chain=checked.chain,
+        links=checked.links,
+        output=checked.outputs[0],
+        inputs=declared_inputs,
         declaration=document,
         reload=lambda again: resolve_pipeline(document, ctx.fresh(), again),
     )

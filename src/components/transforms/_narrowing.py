@@ -5,7 +5,7 @@ from __future__ import annotations
 from abc import abstractmethod
 from typing import TYPE_CHECKING, ClassVar
 
-from components import ItemTransform, Value
+from components import MASK, ItemTransform, Value
 
 
 if TYPE_CHECKING:
@@ -13,14 +13,16 @@ if TYPE_CHECKING:
 
 
 class SlideNarrowing(ItemTransform):
-    """An item transform from the slide to the slide whose only work is to narrow the band.
+    """An item transform from the slide to a mask whose only work is to narrow the band.
 
-    A subclass says where the value stays valid by implementing `narrowed`;
-    the slide itself and everything else about the item carry on unchanged.
+    A subclass says where the value stays valid by implementing `narrowed`.
+    Until masks are values of their own, the mask it gives is the slide's band
+    itself: the item flows on as the slide, narrowed.
     """
 
+    main: ClassVar[str] = "slide"
     takes: ClassVar[Value] = Value(type="slide", dtype="object", count="one")
-    gives: ClassVar[Value] = Value(type="slide", dtype="object", count="one")
+    gives: ClassVar[Value] = MASK
 
     @abstractmethod
     def narrowed(self, band: Validity, run: RunContext) -> Validity:

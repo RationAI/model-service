@@ -1,7 +1,7 @@
 """The chain check: each step takes the value the one before it gives.
 
-A pipeline is a chain (the slide, then steps) and so is a model (`input:`,
-`pre:`, the weights, `post:`, `output:`). Each link declares the value it
+A model is a chain (`input:`, `pre:`, the weights, `post:`, `output:`), and so
+is a pipeline's loop (what the split cuts, the `do:` steps, the `combine:`). Each link declares the value it
 takes and gives; the check follows the value from the start, fills in the
 sizes it learns, and reports the first link that takes something else, naming
 both ends: type, dtype, shape, item count and resolution. A link may also
@@ -28,10 +28,6 @@ if TYPE_CHECKING:
     from components import Contract, Problem, Producer
     from model_service.catalog.context import ResolveContext
     from model_service.catalog.errors import YamlPath
-
-
-SLIDE = Value(type="slide", dtype="object", count="one")
-"""The value a pipeline starts from: the run's slide, one item."""
 
 
 class Linkable(Protocol):
@@ -145,21 +141,23 @@ class Walk:
     Attributes:
         links: One link per step, in order.
         end: Where it ends.
+        producer: The last model since the last split, as after the last link.
     """
 
     links: tuple[Link, ...]
     end: End
+    producer: Producer | None = None
 
 
 def follow(
-    ctx: ResolveContext, start: End, key: str, sources: Sequence[Linkable]
+    ctx: ResolveContext, start: End, path: YamlPath, sources: Sequence[Linkable]
 ) -> Walk | None:
     """Follow the value through the chain, reporting the first link that doesn't fit.
 
     Args:
         ctx: Collects errors.
         start: The first value and who gives it.
-        key: The file key holding the sources, e.g. `steps`.
+        path: Where the sources are in the file, e.g. `("pre",)`.
         sources: The components or steps, in order.
 
     Returns:
@@ -169,13 +167,13 @@ def follow(
     links: list[Link] = []
     producer: Producer | None = None
     for i, source in enumerate(sources):
-        link = Link.of((key, i), source, end.value, producer)
+        link = Link.of((*path, i), source, end.value, producer)
         if not takes(ctx, link, end):
             return None
         links.append(link)
         end = End(link.outgoing, link.named)
         producer = source.producer_after(producer)
-    return Walk(tuple(links), end)
+    return Walk(tuple(links), end, producer)
 
 
 def takes(ctx: ResolveContext, link: Link, end: End) -> bool:

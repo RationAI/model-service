@@ -17,10 +17,11 @@ if TYPE_CHECKING:
 
     from model_service.catalog.chain import Link
     from model_service.catalog.models import Model
+    from model_service.catalog.pipelines.inputs import PipelineInput
     from model_service.catalog.pipelines.output import PipelineOutput
     from model_service.catalog.pipelines.parameters import Parameter
     from model_service.catalog.pipelines.section import PipelineSection
-    from model_service.catalog.pipelines.steps import PipelineStep
+    from model_service.catalog.pipelines.steps import Loop, PipelineStep, Step
 
 
 @dataclass(frozen=True)
@@ -31,13 +32,15 @@ class Pipeline:
         id: The pipeline ID, the file name.
         summary: One line saying what it does.
         parameters: What callers may change, by name.
-        steps: Component steps and model steps, in order.
-        links: One link per step, as the load-time walk met it: the value
-            before the step and what it takes and gives there. The runner
-            compiles from them without checking the chain again.
-        output: The output: its name and the final value, one item.
-        inputs: Input name to whether a run must give it: the slide, and the
-            union of what the components read.
+        steps: The steps and loops as the file declares them, each with the
+            value it gives.
+        chain: The component and model steps the engine runs, in order: a
+            loop as its split, `do:` steps and `combine:` step.
+        links: One link per entry of `chain`, as the load-time walk met it:
+            the value before the step and what it takes and gives there. The
+            runner compiles from them without checking the chain again.
+        output: The published value: its name and the value, one item.
+        inputs: The declared inputs, by name.
         declaration: The file after the environment's patch.
         reload: Loads the file again with the parameter values it is given,
             raising `CatalogInvalid` for what fails.
@@ -48,10 +51,11 @@ class Pipeline:
     id: str
     summary: str
     parameters: Mapping[str, Parameter]
-    steps: tuple[PipelineStep, ...]
+    steps: tuple[Step | Loop, ...]
+    chain: tuple[PipelineStep, ...]
     links: tuple[Link, ...] = field(compare=False, repr=False)
     output: PipelineOutput
-    inputs: Mapping[str, bool]
+    inputs: Mapping[str, PipelineInput]
     declaration: dict[str, Any] = field(compare=False, repr=False)
     reload: Callable[[Mapping[str, Any]], Pipeline] = field(compare=False, repr=False)
     offers: Mapping[str, object] = field(default_factory=dict)
@@ -59,7 +63,7 @@ class Pipeline:
     @property
     def models(self) -> dict[str, Model]:
         """The models the model steps call, by ID, in step order."""
-        return {m.id: m for s in self.steps for m in s.models()}
+        return {m.id: m for s in self.chain for m in s.models()}
 
     def offer[T](self, section: PipelineSection[T]) -> T | None:
         """How a provider offers the pipeline.

@@ -26,7 +26,7 @@ from tests.components.helpers import (
     mask_file,
     positional_slide,
 )
-from tests.support.pipeline_catalog import model_file, resolve, run
+from tests.support.pipeline_catalog import SLIDE, loop, model_file, resolve, run
 
 
 if TYPE_CHECKING:
@@ -59,11 +59,15 @@ def test_a_model_after_an_encoder_scores_each_tile_like_a_scorer_on_pixels(
     tmp_path: Path, positional: Path
 ) -> None:
     """An embedding has no pixel resolution, so the second model's map is placed per tile."""
-    tiling = "{use: tiles, tile_size: 200, mpp: 0.475, stride_fraction: 0.5}"
+    tiling = "tile_size: 200, mpp: 0.475, stride_fraction: 0.5"
     encoded = resolve(
         tmp_path / "encoded",
-        f"{tiling}, {{model: encoder}}, {{model: classifier}}, {{use: stitch}}",
-        "heatmap",
+        loop(
+            tiling,
+            "{model: encoder}, {model: classifier}",
+            "stitch",
+            keys="publish: heatmap",
+        ),
         {
             "encoder": model_file(
                 200, 0.475, output="type: embedding, summaries: [tile], shape: [1, 2]"
@@ -76,8 +80,7 @@ def test_a_model_after_an_encoder_scores_each_tile_like_a_scorer_on_pixels(
     )
     direct = resolve(
         tmp_path / "direct",
-        f"{tiling}, {{model: scorer}}, {{use: stitch}}",
-        "heatmap",
+        loop(tiling, "{model: scorer}", "stitch", keys="publish: heatmap"),
         {"scorer": model_file(200, 0.475, output="type: scores, shape: [1, 1, 1]")},
     )
 
@@ -116,8 +119,8 @@ def test_a_read_level_then_a_whole_slide_model_gets_the_level_in_one_piece(
 ) -> None:
     resolved = resolve(
         tmp_path / "catalog",
-        "{use: read_level, mpp: 1.0}, {model: whole}",
-        "score",
+        "{step: read_level, from: {slide: slide}, mpp: 1.0}, "
+        "{model: whole, publish: score}",
         {
             "whole": model_file(
                 input="type: image, shape: [3, 570, 760], mpp: 1.0",
@@ -152,8 +155,8 @@ def test_a_level_of_another_size_than_the_model_takes_is_the_callers_error(
 ) -> None:
     resolved = resolve(
         tmp_path / "catalog",
-        "{use: read_level, mpp: 1.0}, {model: whole}",
-        "score",
+        "{step: read_level, from: {slide: slide}, mpp: 1.0}, "
+        "{model: whole, publish: score}",
         {"whole": model_file(input="type: image, shape: [3, 512, 512], mpp: 1.0")},
     )
     handle = FakeHandle(lambda image: np.zeros((1, 1, 1), np.float32))
@@ -176,10 +179,23 @@ REGIONS = (
 SEGMENTER = {
     "segmenter": model_file(256, 0.25, output="type: scores, shape: [1, 256, 256]")
 }
+MASKS = (
+    "{step: mask_input, from: {slide: slide, image: tissue_mask}, keep_as: tissue}, "
+    "{step: roi, from: {slide: slide, regions: region_of_interest}, keep_as: roi}"
+)
+MASKED_INPUTS = (
+    f"{SLIDE}, tissue_mask: {{type: image}}, region_of_interest: {{type: regions}}"
+)
 MASKED_STEPS = (
-    "{use: mask_input}, {use: roi, required: true},"
-    " {use: tiles, tile_size: 256, mpp: 0.25, stride_fraction: 1.0},"
-    " {model: segmenter}, {use: stitch}"
+    MASKS
+    + ", "
+    + loop(
+        "tile_size: 256, mpp: 0.25, stride_fraction: 1.0",
+        "{model: segmenter}",
+        "stitch",
+        masks="tissue, roi",
+        keys="publish: heatmap",
+    )
 )
 
 
@@ -198,7 +214,7 @@ def test_the_map_is_scored_exactly_where_the_mask_and_a_region_both_reach(
     mask = mask_file(tmp_path / "mask.tiff", BLOCKS)
     drawn = tmp_path / "regions.geojson"
     regions.write(drawn, REGIONS)
-    resolved = resolve(tmp_path / "catalog", MASKED_STEPS, "heatmap", SEGMENTER)
+    resolved = resolve(tmp_path / "catalog", MASKED_STEPS, SEGMENTER, MASKED_INPUTS)
 
     written = run(
         resolved,
@@ -245,12 +261,24 @@ def test_a_mask_input_then_a_thresholded_segmentation_limit_the_second_models_ti
 ) -> None:
     resolved = resolve(
         tmp_path / "catalog",
-        "{use: mask_input}, {use: tiles, tile_size: 256, mpp: 0.25, stride_fraction: 1.0},"
-        " {model: segmenter}, {use: stitch}, {use: score_threshold},"
-        " {use: tiles, tile_size: 128, mpp: 0.25, stride_fraction: 1.0},"
-        " {model: grader}, {use: stack}",
-        "corners",
+        "{step: mask_input, from: {slide: slide, image: tissue_mask}, keep_as: tissue}, "
+        + loop(
+            "tile_size: 256, mpp: 0.25, stride_fraction: 1.0",
+            "{model: segmenter}",
+            "stitch",
+            masks="tissue",
+            keys="keep_as: found_map",
+        )
+        + ", {step: score_threshold, from: {scores: found_map}, keep_as: found}, "
+        + loop(
+            "tile_size: 128, mpp: 0.25, stride_fraction: 1.0",
+            "{model: grader}",
+            "stack",
+            masks="tissue, found",
+            keys="publish: corners",
+        ),
         {**SEGMENTER, "grader": GRADER},
+        f"{SLIDE}, tissue_mask: {{type: image}}",
     )
     mask = mask_file(tmp_path / "mask.tiff", BLOCK)
 
@@ -298,11 +326,20 @@ def test_a_downsampled_map_thresholded_on_an_uneven_level_picks_the_exact_tiles(
     )
     resolved = resolve(
         tmp_path / "catalog",
-        "{use: tiles, tile_size: 256, mpp: 0.25, stride_fraction: 1.0},"
-        " {model: segmenter}, {use: stitch}, {use: score_threshold},"
-        " {use: tiles, tile_size: 128, mpp: 0.25, stride_fraction: 1.0},"
-        " {model: grader}, {use: stitch}",
-        "graded",
+        loop(
+            "tile_size: 256, mpp: 0.25, stride_fraction: 1.0",
+            "{model: segmenter}",
+            "stitch",
+            keys="keep_as: found_map",
+        )
+        + ", {step: score_threshold, from: {scores: found_map}, keep_as: found}, "
+        + loop(
+            "tile_size: 128, mpp: 0.25, stride_fraction: 1.0",
+            "{model: grader}",
+            "stitch",
+            masks="found",
+            keys="publish: graded",
+        ),
         {
             "segmenter": model_file(
                 256, 0.25, output="type: scores, shape: [1, 64, 64]"

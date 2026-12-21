@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 class Stitch(Gather):
     """Places each tile's score map on one map, averaging where tiles overlap.
 
-    `steps: [tiles, <model>, stitch]`. The map covers the grid of tiles, so it
+    `combine: {step: stitch}` after a `tiles` loop over a model. The map covers the grid of tiles, so it
     reaches past the level's edge when the last tile does; a cell no tile
     covered is NaN, so a cell scored 0 differs from one never scored.
 
@@ -37,6 +37,7 @@ class Stitch(Gather):
     """
 
     name = "stitch"
+    main: ClassVar[str] = "scores"
     takes: ClassVar[Value] = Value(
         type="scores", dtype="float32", shape=("c", None, None)
     )

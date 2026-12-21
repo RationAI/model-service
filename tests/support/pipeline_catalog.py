@@ -64,26 +64,61 @@ def write(root: Path, name: str, text: str) -> None:
     path.write_text(textwrap.dedent(text))
 
 
+SLIDE = "slide: {type: slide}"
+TISSUE = "{step: tissue_otsu, from: {slide: slide}, keep_as: tissue}"
+ROI = "region_of_interest: {type: regions, required: false}"
+
+
+def loop(
+    tiles: str,
+    do: str,
+    combine: str,
+    *,
+    masks: str = "",
+    split: str = "tiles",
+    keys: str = "",
+) -> str:
+    """One `foreach` entry of `steps:`, in flow style.
+
+    Args:
+        tiles: The split's options, e.g. `tile_size: 64, mpp: 0.5`.
+        do: The per-item steps, comma-separated.
+        combine: The gather's component and options, e.g. `stitch`.
+        masks: The kept masks `tiles` reads, comma-separated.
+        split: The split's component.
+        keys: Keys of the loop itself, e.g. `publish: heatmap`.
+
+    Returns:
+        The entry; the split reads the input `slide`.
+    """
+    reads = f"slide: slide, masks: [{masks}]" if masks else "slide: slide"
+    after = f", {keys}" if keys else ""
+    return (
+        f"{{foreach: {{step: {split}, from: {{{reads}}}, {tiles}}}, "
+        f"do: [{do}], combine: {{step: {combine}}}{after}}}"
+    )
+
+
 def resolve(
     root: Path,
     steps: str,
-    output: str,
     models: Mapping[str, str] | None = None,
+    inputs: str = SLIDE,
 ) -> ResolvedPipeline:
     """Write models and one pipeline, `p1`, under `root` and resolve it.
 
     Args:
         root: An empty folder to use as the catalog.
         steps: The pipeline's steps, without the brackets.
-        output: The pipeline's output.
         models: Model file text by model ID; `model_file()` makes it.
+        inputs: The pipeline's inputs, without the braces.
 
     Returns:
         The pipeline as the control plane resolves it for a run.
     """
     for name, text in (models or {}).items():
         write(root, f"models/{name}.yaml", text)
-    write(root, "pipelines/p1.yaml", f"steps: [{steps}]\noutput: {output}\n")
+    write(root, "pipelines/p1.yaml", f"inputs: {{{inputs}}}\nsteps: [{steps}]\n")
     return resolve_run(load_catalog(root, registry=REGISTRY), "p1")
 
 
@@ -114,7 +149,7 @@ def run(
 def step_option(
     document: Mapping[str, JsonValue], index: int, option: str
 ) -> JsonValue:
-    """One option of a step in a resolved pipeline's document.
+    """One option of a step, or of a loop's split, in a resolved pipeline's document.
 
     Args:
         document: The document `resolve_run` made.
@@ -128,4 +163,6 @@ def step_option(
     assert isinstance(steps, list)
     step = steps[index]
     assert isinstance(step, dict)
-    return step[option]
+    split = step.get("foreach", step)
+    assert isinstance(split, dict)
+    return split[option]

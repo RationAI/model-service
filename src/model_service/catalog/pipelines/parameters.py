@@ -7,7 +7,7 @@ its components to it:
 parameters:
   stride: {default: 0.5}
 steps:
-  - {use: tiles, stride_fraction: {parameter: stride}}
+  - foreach: {step: tiles, from: {slide: slide}, stride_fraction: {parameter: stride}}
 ```
 
 The `Binder` fills a bound option with the parameter's value while the file

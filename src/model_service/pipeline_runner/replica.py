@@ -266,9 +266,7 @@ def _check_inputs(pipeline: Pipeline, names: Collection[str]) -> None:
         InvalidInvocation: Naming the missing and unknown inputs.
     """
     declared = pipeline.inputs
-    missing = sorted(
-        n for n, required in declared.items() if required and n not in names
-    )
+    missing = sorted(n for n, i in declared.items() if i.required and n not in names)
     unknown = sorted(set(names) - set(declared))
     if missing or unknown:
         raise InvalidInvocation(

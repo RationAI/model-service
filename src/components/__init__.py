@@ -33,9 +33,12 @@ provider's gateway satisfies.
 
 from components._kinds import (
     KINDS,
+    MASK,
     NAME,
     REGION_OF_INTEREST,
+    RESERVED,
     TISSUE_MASK,
+    Argument,
     BatchFunction,
     Chained,
     Commit,
@@ -77,9 +80,12 @@ from components._kinds import (
 
 __all__ = [
     "KINDS",
+    "MASK",
     "NAME",
     "REGION_OF_INTEREST",
+    "RESERVED",
     "TISSUE_MASK",
+    "Argument",
     "BatchFunction",
     "Chained",
     "Commit",

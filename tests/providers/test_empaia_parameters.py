@@ -78,13 +78,14 @@ def test_primitive_is_no_input_type(tmp_path: Path) -> None:
         root,
         "pipelines/a1.yaml",
         """
+        inputs: {slide: {type: slide}}
         parameters:
           stride_fraction: {default: 0.5}
         steps:
-          - {use: tiles, tile_size: 64, mpp: 0.5, stride_fraction: {parameter: stride_fraction}}
-          - {model: m1}
-          - {use: stitch}
-        output: heatmap
+          - foreach: {step: tiles, from: {slide: slide}, tile_size: 64, mpp: 0.5, stride_fraction: {parameter: stride_fraction}}
+            do: [{model: m1}]
+            combine: {step: stitch}
+            publish: heatmap
         providers:
           empaia:
             name: Test heatmap

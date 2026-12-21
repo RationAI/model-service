@@ -14,8 +14,8 @@ if TYPE_CHECKING:
 class TissueOtsu(SlideNarrowing):
     """Finds tissue on the slide's coarse level and narrows the band to it.
 
-    Put it before `tiles` to leave empty glass out: `steps: [tissue_otsu,
-    tiles, <model>]`. Detection is ratiopath's `tissue_mask` (grayscale,
+    Put it before `tiles` to leave empty glass out: a `{step: tissue_otsu, from: {slide: slide},
+    keep_as: tissue}` step whose name `tiles` lists under `masks`. Detection is ratiopath's `tissue_mask` (grayscale,
     multi-Otsu, closing and opening) on the level closest to 8 µm/px, with
     transparent regions counted as white. Multi-Otsu treats only the
     brightest class as glass, so on a slide with little tissue and a large

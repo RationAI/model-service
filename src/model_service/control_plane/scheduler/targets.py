@@ -7,7 +7,7 @@ attempt sends that document to the pipeline runner.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 
 if TYPE_CHECKING:
@@ -51,5 +51,6 @@ class ExecutionTarget:
 
     @property
     def output(self) -> str:
-        """The name of the output the resolved document writes."""
-        return str(self.pipeline["output"])
+        """The name of the output the resolved document writes: its one published value."""
+        (published,) = cast("list[str]", self.pipeline["published"])
+        return published

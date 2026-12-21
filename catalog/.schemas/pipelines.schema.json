@@ -110,11 +110,95 @@
       "title": "EmpaiaOutputEntry",
       "type": "object"
     },
+    "InputFields": {
+      "additionalProperties": false,
+      "description": "One entry of `inputs:`.",
+      "properties": {
+        "type": {
+          "description": "The input's value type, e.g. `slide` or `regions`.",
+          "title": "Type",
+          "type": "string"
+        },
+        "required": {
+          "default": true,
+          "description": "Whether a run must give it. Without it, a step that takes the input gets `None`, and must take an optional value (`X?`).",
+          "title": "Required",
+          "type": "boolean"
+        },
+        "description": {
+          "default": "",
+          "description": "What the input is, for callers.",
+          "title": "Description",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "input",
+      "type": "object"
+    },
     "JsonValue": {},
     "ModelRef": {
       "additionalProperties": false,
       "description": "A model step: calls a model on every item.",
       "properties": {
+        "from": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Binds each argument to a name of an input or kept value, or a list of names for a list argument. Without it the main argument takes the value of the step above.",
+          "title": "From"
+        },
+        "keep_as": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Names the value so later steps can read it.",
+          "title": "Keep As"
+        },
+        "publish": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Writes the value as a run output under this name.",
+          "title": "Publish"
+        },
         "model": {
           "description": "A model ID, the name of a file in `models/`.",
           "title": "Model",
@@ -552,43 +636,189 @@
       "title": "ViewerShader",
       "type": "object"
     },
-    "gather_stack": {
+    "components__gathers__stack__gather_stack__1": {
       "additionalProperties": false,
       "description": "Stacks each tile's embedding as a row of one table.",
       "properties": {
-        "use": {
+        "step": {
           "const": "stack",
           "description": "The gather `stack`.",
-          "title": "Use",
+          "title": "Step",
           "type": "string"
         }
       },
       "required": [
-        "use"
+        "step"
       ],
       "title": "stack (gather)",
       "type": "object"
     },
-    "gather_stitch": {
+    "components__gathers__stack__gather_stack__2": {
       "additionalProperties": false,
-      "description": "Places each tile's score map on one map, averaging where tiles overlap.",
+      "description": "Stacks each tile's embedding as a row of one table.",
       "properties": {
-        "use": {
-          "const": "stitch",
-          "description": "The gather `stitch`.",
-          "title": "Use",
+        "from": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Binds each argument to a name of an input or kept value, or a list of names for a list argument. Without it the main argument takes the value of the step above.",
+          "title": "From"
+        },
+        "keep_as": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Names the value so later steps can read it.",
+          "title": "Keep As"
+        },
+        "publish": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Writes the value as a run output under this name.",
+          "title": "Publish"
+        },
+        "step": {
+          "const": "stack",
+          "description": "The gather `stack`.",
+          "title": "Step",
           "type": "string"
         }
       },
       "required": [
-        "use"
+        "step"
+      ],
+      "title": "stack (gather)",
+      "type": "object"
+    },
+    "components__gathers__stitch__gather_stitch__1": {
+      "additionalProperties": false,
+      "description": "Places each tile's score map on one map, averaging where tiles overlap.",
+      "properties": {
+        "step": {
+          "const": "stitch",
+          "description": "The gather `stitch`.",
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step"
       ],
       "title": "stitch (gather)",
       "type": "object"
     },
-    "split_tiles": {
+    "components__gathers__stitch__gather_stitch__2": {
       "additionalProperties": false,
-      "description": "Grid tiles of a slide level, where the validity band lets them through.",
+      "description": "Places each tile's score map on one map, averaging where tiles overlap.",
+      "properties": {
+        "from": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Binds each argument to a name of an input or kept value, or a list of names for a list argument. Without it the main argument takes the value of the step above.",
+          "title": "From"
+        },
+        "keep_as": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Names the value so later steps can read it.",
+          "title": "Keep As"
+        },
+        "publish": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Writes the value as a run output under this name.",
+          "title": "Publish"
+        },
+        "step": {
+          "const": "stitch",
+          "description": "The gather `stitch`.",
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "title": "stitch (gather)",
+      "type": "object"
+    },
+    "components__splits__tiles__split_tiles__1": {
+      "additionalProperties": false,
+      "description": "Grid tiles of a slide level, where the masks let them through.",
       "properties": {
         "tile_size": {
           "anyOf": [
@@ -647,22 +877,154 @@
           "description": "How much of a tile each mask before `tiles` must say is valid for the tile to be analysed: from 0 up to but not including 1. 0 analyses every tile with any valid pixel; 0.5 needs more than half. Drawn regions only need to share some area with the tile.",
           "title": "Min Valid Fraction"
         },
-        "use": {
+        "step": {
           "const": "tiles",
           "description": "The split `tiles`.",
-          "title": "Use",
+          "title": "Step",
           "type": "string"
         }
       },
       "required": [
         "tile_size",
         "mpp",
-        "use"
+        "step"
       ],
       "title": "tiles (split)",
       "type": "object"
     },
-    "transform_center_crop": {
+    "components__splits__tiles__split_tiles__2": {
+      "additionalProperties": false,
+      "description": "Grid tiles of a slide level, where the masks let them through.",
+      "properties": {
+        "from": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Binds each argument to a name of an input or kept value, or a list of names for a list argument. Without it the main argument takes the value of the step above.",
+          "title": "From"
+        },
+        "keep_as": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Names the value so later steps can read it.",
+          "title": "Keep As"
+        },
+        "publish": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Writes the value as a run output under this name.",
+          "title": "Publish"
+        },
+        "tile_size": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "$ref": "#/$defs/ParameterRef"
+            }
+          ],
+          "description": "Tile edge in pixels.",
+          "title": "Tile Size"
+        },
+        "mpp": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/ParameterRef"
+            }
+          ],
+          "description": "Microns per pixel to read at (the closest slide level; a slide with no level within 1.5x of it is refused).",
+          "title": "Mpp"
+        },
+        "stride_fraction": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0.0625,
+              "multipleOf": 0.0625,
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/ParameterRef"
+            }
+          ],
+          "default": 0.5,
+          "description": "How far apart tiles are, as a share of the tile size: a multiple of 1/16 (0.0625) from 0.0625 up to 1. 1 places tiles side by side; 0.5 overlaps them by half, for a finer result that takes about four times as long.",
+          "title": "Stride Fraction"
+        },
+        "min_valid_fraction": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/ParameterRef"
+            }
+          ],
+          "default": 0.0,
+          "description": "How much of a tile each mask before `tiles` must say is valid for the tile to be analysed: from 0 up to but not including 1. 0 analyses every tile with any valid pixel; 0.5 needs more than half. Drawn regions only need to share some area with the tile.",
+          "title": "Min Valid Fraction"
+        },
+        "step": {
+          "const": "tiles",
+          "description": "The split `tiles`.",
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tile_size",
+        "mpp",
+        "step"
+      ],
+      "title": "tiles (split)",
+      "type": "object"
+    },
+    "components__transforms__center_crop__transform_center_crop__1": {
       "additionalProperties": false,
       "description": "Keeps the centre square of each uint8 tile, as torchvision's `CenterCrop`.",
       "properties": {
@@ -679,38 +1041,198 @@
           "description": "The edge of the centre square kept, in pixels.",
           "title": "Size"
         },
-        "use": {
+        "step": {
           "const": "center_crop",
           "description": "The transform `center_crop`.",
-          "title": "Use",
+          "title": "Step",
           "type": "string"
         }
       },
       "required": [
         "size",
-        "use"
+        "step"
       ],
       "title": "center_crop (transform)",
       "type": "object"
     },
-    "transform_class_scores": {
+    "components__transforms__center_crop__transform_center_crop__2": {
       "additionalProperties": false,
-      "description": "Gives a classifier's per-tile scores the axes of a score map.",
+      "description": "Keeps the centre square of each uint8 tile, as torchvision's `CenterCrop`.",
       "properties": {
-        "use": {
-          "const": "class_scores",
-          "description": "The transform `class_scores`.",
-          "title": "Use",
+        "from": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Binds each argument to a name of an input or kept value, or a list of names for a list argument. Without it the main argument takes the value of the step above.",
+          "title": "From"
+        },
+        "keep_as": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Names the value so later steps can read it.",
+          "title": "Keep As"
+        },
+        "publish": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Writes the value as a run output under this name.",
+          "title": "Publish"
+        },
+        "size": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "$ref": "#/$defs/ParameterRef"
+            }
+          ],
+          "description": "The edge of the centre square kept, in pixels.",
+          "title": "Size"
+        },
+        "step": {
+          "const": "center_crop",
+          "description": "The transform `center_crop`.",
+          "title": "Step",
           "type": "string"
         }
       },
       "required": [
-        "use"
+        "size",
+        "step"
+      ],
+      "title": "center_crop (transform)",
+      "type": "object"
+    },
+    "components__transforms__class_scores__transform_class_scores__1": {
+      "additionalProperties": false,
+      "description": "Gives a classifier's per-tile scores the axes of a score map.",
+      "properties": {
+        "step": {
+          "const": "class_scores",
+          "description": "The transform `class_scores`.",
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step"
       ],
       "title": "class_scores (transform)",
       "type": "object"
     },
-    "transform_cls_mean_pool": {
+    "components__transforms__class_scores__transform_class_scores__2": {
+      "additionalProperties": false,
+      "description": "Gives a classifier's per-tile scores the axes of a score map.",
+      "properties": {
+        "from": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Binds each argument to a name of an input or kept value, or a list of names for a list argument. Without it the main argument takes the value of the step above.",
+          "title": "From"
+        },
+        "keep_as": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Names the value so later steps can read it.",
+          "title": "Keep As"
+        },
+        "publish": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Writes the value as a run output under this name.",
+          "title": "Publish"
+        },
+        "step": {
+          "const": "class_scores",
+          "description": "The transform `class_scores`.",
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "title": "class_scores (transform)",
+      "type": "object"
+    },
+    "components__transforms__cls_mean_pool__transform_cls_mean_pool__1": {
       "additionalProperties": false,
       "description": "Pools a ViT's tokens into two vectors: the class token and the patch mean.",
       "properties": {
@@ -728,37 +1250,197 @@
           "description": "Register tokens after the class token, left out of the mean (Virchow2 has 4).",
           "title": "Registers"
         },
-        "use": {
+        "step": {
           "const": "cls_mean_pool",
           "description": "The transform `cls_mean_pool`.",
-          "title": "Use",
+          "title": "Step",
           "type": "string"
         }
       },
       "required": [
-        "use"
+        "step"
       ],
       "title": "cls_mean_pool (transform)",
       "type": "object"
     },
-    "transform_mask_input": {
+    "components__transforms__cls_mean_pool__transform_cls_mean_pool__2": {
       "additionalProperties": false,
-      "description": "Narrows the band to a mask given as the run input `tissue_mask`.",
+      "description": "Pools a ViT's tokens into two vectors: the class token and the patch mean.",
       "properties": {
-        "use": {
-          "const": "mask_input",
-          "description": "The transform `mask_input`.",
-          "title": "Use",
+        "from": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Binds each argument to a name of an input or kept value, or a list of names for a list argument. Without it the main argument takes the value of the step above.",
+          "title": "From"
+        },
+        "keep_as": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Names the value so later steps can read it.",
+          "title": "Keep As"
+        },
+        "publish": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Writes the value as a run output under this name.",
+          "title": "Publish"
+        },
+        "registers": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "$ref": "#/$defs/ParameterRef"
+            }
+          ],
+          "default": 0,
+          "description": "Register tokens after the class token, left out of the mean (Virchow2 has 4).",
+          "title": "Registers"
+        },
+        "step": {
+          "const": "cls_mean_pool",
+          "description": "The transform `cls_mean_pool`.",
+          "title": "Step",
           "type": "string"
         }
       },
       "required": [
-        "use"
+        "step"
+      ],
+      "title": "cls_mean_pool (transform)",
+      "type": "object"
+    },
+    "components__transforms__mask_input__transform_mask_input__1": {
+      "additionalProperties": false,
+      "description": "Narrows the band to a mask given as the run input `tissue_mask`.",
+      "properties": {
+        "step": {
+          "const": "mask_input",
+          "description": "The transform `mask_input`.",
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step"
       ],
       "title": "mask_input (transform)",
       "type": "object"
     },
-    "transform_normalize": {
+    "components__transforms__mask_input__transform_mask_input__2": {
+      "additionalProperties": false,
+      "description": "Narrows the band to a mask given as the run input `tissue_mask`.",
+      "properties": {
+        "from": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Binds each argument to a name of an input or kept value, or a list of names for a list argument. Without it the main argument takes the value of the step above.",
+          "title": "From"
+        },
+        "keep_as": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Names the value so later steps can read it.",
+          "title": "Keep As"
+        },
+        "publish": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Writes the value as a run output under this name.",
+          "title": "Publish"
+        },
+        "step": {
+          "const": "mask_input",
+          "description": "The transform `mask_input`.",
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "title": "mask_input (transform)",
+      "type": "object"
+    },
+    "components__transforms__normalize__transform_normalize__1": {
       "additionalProperties": false,
       "description": "Turns uint8 RGB tiles into the float32 input most PyTorch models expect.",
       "properties": {
@@ -803,37 +1485,224 @@
           "default": null,
           "description": "Per-channel (RGB) standard deviation, on the [0, 1] scale."
         },
-        "use": {
+        "step": {
           "const": "normalize",
           "description": "The transform `normalize`.",
-          "title": "Use",
+          "title": "Step",
           "type": "string"
         }
       },
       "required": [
-        "use"
+        "step"
       ],
       "title": "normalize (transform)",
       "type": "object"
     },
-    "transform_one_summary": {
+    "components__transforms__normalize__transform_normalize__2": {
       "additionalProperties": false,
-      "description": "Gives a model's vector the summaries axis an embedding has.",
+      "description": "Turns uint8 RGB tiles into the float32 input most PyTorch models expect.",
       "properties": {
-        "use": {
-          "const": "one_summary",
-          "description": "The transform `one_summary`.",
-          "title": "Use",
+        "from": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Binds each argument to a name of an input or kept value, or a list of names for a list argument. Without it the main argument takes the value of the step above.",
+          "title": "From"
+        },
+        "keep_as": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Names the value so later steps can read it.",
+          "title": "Keep As"
+        },
+        "publish": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Writes the value as a run output under this name.",
+          "title": "Publish"
+        },
+        "preset": {
+          "anyOf": [
+            {
+              "const": "imagenet",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/ParameterRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Named mean and std: `imagenet` is mean (0.485, 0.456, 0.406), std (0.229, 0.224, 0.225). Give either this or `mean` and `std`.",
+          "title": "Preset"
+        },
+        "mean": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Triple"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Per-channel (RGB) mean, on the [0, 1] scale."
+        },
+        "std": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Triple"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Per-channel (RGB) standard deviation, on the [0, 1] scale."
+        },
+        "step": {
+          "const": "normalize",
+          "description": "The transform `normalize`.",
+          "title": "Step",
           "type": "string"
         }
       },
       "required": [
-        "use"
+        "step"
+      ],
+      "title": "normalize (transform)",
+      "type": "object"
+    },
+    "components__transforms__one_summary__transform_one_summary__1": {
+      "additionalProperties": false,
+      "description": "Gives a model's vector the summaries axis an embedding has.",
+      "properties": {
+        "step": {
+          "const": "one_summary",
+          "description": "The transform `one_summary`.",
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step"
       ],
       "title": "one_summary (transform)",
       "type": "object"
     },
-    "transform_read_level": {
+    "components__transforms__one_summary__transform_one_summary__2": {
+      "additionalProperties": false,
+      "description": "Gives a model's vector the summaries axis an embedding has.",
+      "properties": {
+        "from": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Binds each argument to a name of an input or kept value, or a list of names for a list argument. Without it the main argument takes the value of the step above.",
+          "title": "From"
+        },
+        "keep_as": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Names the value so later steps can read it.",
+          "title": "Keep As"
+        },
+        "publish": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Writes the value as a run output under this name.",
+          "title": "Publish"
+        },
+        "step": {
+          "const": "one_summary",
+          "description": "The transform `one_summary`.",
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "title": "one_summary (transform)",
+      "type": "object"
+    },
+    "components__transforms__read_level__transform_read_level__1": {
       "additionalProperties": false,
       "description": "Reads the slide level closest to `mpp` as one RGB image.",
       "properties": {
@@ -850,21 +1719,108 @@
           "description": "Microns per pixel to read the slide at: the closest slide level is read whole, so choose a coarse one for a whole-slide model. The model must declare that level's exact size. A slide with no level within 1.5x of it is refused.",
           "title": "Mpp"
         },
-        "use": {
+        "step": {
           "const": "read_level",
           "description": "The transform `read_level`.",
-          "title": "Use",
+          "title": "Step",
           "type": "string"
         }
       },
       "required": [
         "mpp",
-        "use"
+        "step"
       ],
       "title": "read_level (transform)",
       "type": "object"
     },
-    "transform_resize": {
+    "components__transforms__read_level__transform_read_level__2": {
+      "additionalProperties": false,
+      "description": "Reads the slide level closest to `mpp` as one RGB image.",
+      "properties": {
+        "from": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Binds each argument to a name of an input or kept value, or a list of names for a list argument. Without it the main argument takes the value of the step above.",
+          "title": "From"
+        },
+        "keep_as": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Names the value so later steps can read it.",
+          "title": "Keep As"
+        },
+        "publish": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Writes the value as a run output under this name.",
+          "title": "Publish"
+        },
+        "mpp": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/ParameterRef"
+            }
+          ],
+          "description": "Microns per pixel to read the slide at: the closest slide level is read whole, so choose a coarse one for a whole-slide model. The model must declare that level's exact size. A slide with no level within 1.5x of it is refused.",
+          "title": "Mpp"
+        },
+        "step": {
+          "const": "read_level",
+          "description": "The transform `read_level`.",
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "required": [
+        "mpp",
+        "step"
+      ],
+      "title": "read_level (transform)",
+      "type": "object"
+    },
+    "components__transforms__resize__transform_resize__1": {
       "additionalProperties": false,
       "description": "Resizes uint8 RGB tiles, as torchvision's `Resize` does to a PIL image.",
       "properties": {
@@ -899,85 +1855,396 @@
           "description": "The resampling filter: `bilinear`, `bicubic` or `nearest`.",
           "title": "Interpolation"
         },
-        "use": {
+        "step": {
           "const": "resize",
           "description": "The transform `resize`.",
-          "title": "Use",
+          "title": "Step",
           "type": "string"
         }
       },
       "required": [
         "size",
-        "use"
+        "step"
       ],
       "title": "resize (transform)",
       "type": "object"
     },
-    "transform_roi": {
+    "components__transforms__resize__transform_resize__2": {
       "additionalProperties": false,
-      "description": "Narrows the band to the regions of interest the run was given.",
+      "description": "Resizes uint8 RGB tiles, as torchvision's `Resize` does to a PIL image.",
       "properties": {
-        "required": {
+        "from": {
           "anyOf": [
             {
-              "type": "boolean"
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Binds each argument to a name of an input or kept value, or a list of names for a list argument. Without it the main argument takes the value of the step above.",
+          "title": "From"
+        },
+        "keep_as": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Names the value so later steps can read it.",
+          "title": "Keep As"
+        },
+        "publish": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Writes the value as a run output under this name.",
+          "title": "Publish"
+        },
+        "size": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
             },
             {
               "$ref": "#/$defs/ParameterRef"
             }
           ],
-          "default": false,
-          "description": "Whether a run must give regions of interest, as a `regions` file. Without them, an optional `roi` narrows nothing.",
-          "title": "Required"
+          "description": "The shorter edge after resizing, in pixels; the longer edge keeps the aspect ratio, so a square tile becomes `size` x `size`.",
+          "title": "Size"
         },
-        "use": {
-          "const": "roi",
-          "description": "The transform `roi`.",
-          "title": "Use",
+        "interpolation": {
+          "anyOf": [
+            {
+              "enum": [
+                "bilinear",
+                "bicubic",
+                "nearest"
+              ],
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/ParameterRef"
+            }
+          ],
+          "default": "bilinear",
+          "description": "The resampling filter: `bilinear`, `bicubic` or `nearest`.",
+          "title": "Interpolation"
+        },
+        "step": {
+          "const": "resize",
+          "description": "The transform `resize`.",
+          "title": "Step",
           "type": "string"
         }
       },
       "required": [
-        "use"
+        "size",
+        "step"
+      ],
+      "title": "resize (transform)",
+      "type": "object"
+    },
+    "components__transforms__roi__transform_roi__1": {
+      "additionalProperties": false,
+      "description": "Narrows the band to the regions of interest the run was given.",
+      "properties": {
+        "step": {
+          "const": "roi",
+          "description": "The transform `roi`.",
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step"
       ],
       "title": "roi (transform)",
       "type": "object"
     },
-    "transform_score_map": {
+    "components__transforms__roi__transform_roi__2": {
       "additionalProperties": false,
-      "description": "Gives a segmenter's per-pixel scores the channel axis of a score map.",
+      "description": "Narrows the band to the regions of interest the run was given.",
       "properties": {
-        "use": {
-          "const": "score_map",
-          "description": "The transform `score_map`.",
-          "title": "Use",
+        "from": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Binds each argument to a name of an input or kept value, or a list of names for a list argument. Without it the main argument takes the value of the step above.",
+          "title": "From"
+        },
+        "keep_as": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Names the value so later steps can read it.",
+          "title": "Keep As"
+        },
+        "publish": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Writes the value as a run output under this name.",
+          "title": "Publish"
+        },
+        "step": {
+          "const": "roi",
+          "description": "The transform `roi`.",
+          "title": "Step",
           "type": "string"
         }
       },
       "required": [
-        "use"
+        "step"
+      ],
+      "title": "roi (transform)",
+      "type": "object"
+    },
+    "components__transforms__score_map__transform_score_map__1": {
+      "additionalProperties": false,
+      "description": "Gives a segmenter's per-pixel scores the channel axis of a score map.",
+      "properties": {
+        "step": {
+          "const": "score_map",
+          "description": "The transform `score_map`.",
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step"
       ],
       "title": "score_map (transform)",
       "type": "object"
     },
-    "transform_score_pyramid": {
+    "components__transforms__score_map__transform_score_map__2": {
       "additionalProperties": false,
-      "description": "Has a pipeline write its stitched score map as a pyramidal 8-bit TIFF.",
+      "description": "Gives a segmenter's per-pixel scores the channel axis of a score map.",
       "properties": {
-        "use": {
-          "const": "score_pyramid",
-          "description": "The transform `score_pyramid`.",
-          "title": "Use",
+        "from": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Binds each argument to a name of an input or kept value, or a list of names for a list argument. Without it the main argument takes the value of the step above.",
+          "title": "From"
+        },
+        "keep_as": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Names the value so later steps can read it.",
+          "title": "Keep As"
+        },
+        "publish": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Writes the value as a run output under this name.",
+          "title": "Publish"
+        },
+        "step": {
+          "const": "score_map",
+          "description": "The transform `score_map`.",
+          "title": "Step",
           "type": "string"
         }
       },
       "required": [
-        "use"
+        "step"
+      ],
+      "title": "score_map (transform)",
+      "type": "object"
+    },
+    "components__transforms__score_pyramid__transform_score_pyramid__1": {
+      "additionalProperties": false,
+      "description": "Has a pipeline write its stitched score map as a pyramidal 8-bit TIFF.",
+      "properties": {
+        "step": {
+          "const": "score_pyramid",
+          "description": "The transform `score_pyramid`.",
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step"
       ],
       "title": "score_pyramid (transform)",
       "type": "object"
     },
-    "transform_score_threshold": {
+    "components__transforms__score_pyramid__transform_score_pyramid__2": {
+      "additionalProperties": false,
+      "description": "Has a pipeline write its stitched score map as a pyramidal 8-bit TIFF.",
+      "properties": {
+        "from": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Binds each argument to a name of an input or kept value, or a list of names for a list argument. Without it the main argument takes the value of the step above.",
+          "title": "From"
+        },
+        "keep_as": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Names the value so later steps can read it.",
+          "title": "Keep As"
+        },
+        "publish": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Writes the value as a run output under this name.",
+          "title": "Publish"
+        },
+        "step": {
+          "const": "score_pyramid",
+          "description": "The transform `score_pyramid`.",
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "title": "score_pyramid (transform)",
+      "type": "object"
+    },
+    "components__transforms__score_threshold__transform_score_threshold__1": {
       "additionalProperties": false,
       "description": "Turns a stitched score map into a limit on where the steps after it work.",
       "properties": {
@@ -996,79 +2263,724 @@
           "description": "The score at or above which a cell stays valid, from 0 to 1. Cells no tile scored are never valid.",
           "title": "Threshold"
         },
-        "use": {
+        "step": {
           "const": "score_threshold",
           "description": "The transform `score_threshold`.",
-          "title": "Use",
+          "title": "Step",
           "type": "string"
         }
       },
       "required": [
-        "use"
+        "step"
       ],
       "title": "score_threshold (transform)",
       "type": "object"
     },
-    "transform_sigmoid": {
+    "components__transforms__score_threshold__transform_score_threshold__2": {
       "additionalProperties": false,
-      "description": "Maps each logit to a probability on its own.",
+      "description": "Turns a stitched score map into a limit on where the steps after it work.",
       "properties": {
-        "use": {
-          "const": "sigmoid",
-          "description": "The transform `sigmoid`.",
-          "title": "Use",
+        "from": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Binds each argument to a name of an input or kept value, or a list of names for a list argument. Without it the main argument takes the value of the step above.",
+          "title": "From"
+        },
+        "keep_as": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Names the value so later steps can read it.",
+          "title": "Keep As"
+        },
+        "publish": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Writes the value as a run output under this name.",
+          "title": "Publish"
+        },
+        "threshold": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/ParameterRef"
+            }
+          ],
+          "default": 0.5,
+          "description": "The score at or above which a cell stays valid, from 0 to 1. Cells no tile scored are never valid.",
+          "title": "Threshold"
+        },
+        "step": {
+          "const": "score_threshold",
+          "description": "The transform `score_threshold`.",
+          "title": "Step",
           "type": "string"
         }
       },
       "required": [
-        "use"
+        "step"
+      ],
+      "title": "score_threshold (transform)",
+      "type": "object"
+    },
+    "components__transforms__sigmoid__transform_sigmoid__1": {
+      "additionalProperties": false,
+      "description": "Maps each logit to a probability on its own.",
+      "properties": {
+        "step": {
+          "const": "sigmoid",
+          "description": "The transform `sigmoid`.",
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step"
       ],
       "title": "sigmoid (transform)",
       "type": "object"
     },
-    "transform_softmax": {
+    "components__transforms__sigmoid__transform_sigmoid__2": {
       "additionalProperties": false,
-      "description": "Turns each item's logits into probabilities that sum to 1.",
+      "description": "Maps each logit to a probability on its own.",
       "properties": {
-        "use": {
-          "const": "softmax",
-          "description": "The transform `softmax`.",
-          "title": "Use",
+        "from": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Binds each argument to a name of an input or kept value, or a list of names for a list argument. Without it the main argument takes the value of the step above.",
+          "title": "From"
+        },
+        "keep_as": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Names the value so later steps can read it.",
+          "title": "Keep As"
+        },
+        "publish": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Writes the value as a run output under this name.",
+          "title": "Publish"
+        },
+        "step": {
+          "const": "sigmoid",
+          "description": "The transform `sigmoid`.",
+          "title": "Step",
           "type": "string"
         }
       },
       "required": [
-        "use"
+        "step"
+      ],
+      "title": "sigmoid (transform)",
+      "type": "object"
+    },
+    "components__transforms__softmax__transform_softmax__1": {
+      "additionalProperties": false,
+      "description": "Turns each item's logits into probabilities that sum to 1.",
+      "properties": {
+        "step": {
+          "const": "softmax",
+          "description": "The transform `softmax`.",
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step"
       ],
       "title": "softmax (transform)",
       "type": "object"
     },
-    "transform_tissue_otsu": {
+    "components__transforms__softmax__transform_softmax__2": {
       "additionalProperties": false,
-      "description": "Finds tissue on the slide's coarse level and narrows the band to it.",
+      "description": "Turns each item's logits into probabilities that sum to 1.",
       "properties": {
-        "use": {
-          "const": "tissue_otsu",
-          "description": "The transform `tissue_otsu`.",
-          "title": "Use",
+        "from": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Binds each argument to a name of an input or kept value, or a list of names for a list argument. Without it the main argument takes the value of the step above.",
+          "title": "From"
+        },
+        "keep_as": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Names the value so later steps can read it.",
+          "title": "Keep As"
+        },
+        "publish": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Writes the value as a run output under this name.",
+          "title": "Publish"
+        },
+        "step": {
+          "const": "softmax",
+          "description": "The transform `softmax`.",
+          "title": "Step",
           "type": "string"
         }
       },
       "required": [
-        "use"
+        "step"
+      ],
+      "title": "softmax (transform)",
+      "type": "object"
+    },
+    "components__transforms__tissue_otsu__transform_tissue_otsu__1": {
+      "additionalProperties": false,
+      "description": "Finds tissue on the slide's coarse level and narrows the band to it.",
+      "properties": {
+        "step": {
+          "const": "tissue_otsu",
+          "description": "The transform `tissue_otsu`.",
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step"
       ],
       "title": "tissue_otsu (transform)",
+      "type": "object"
+    },
+    "components__transforms__tissue_otsu__transform_tissue_otsu__2": {
+      "additionalProperties": false,
+      "description": "Finds tissue on the slide's coarse level and narrows the band to it.",
+      "properties": {
+        "from": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Binds each argument to a name of an input or kept value, or a list of names for a list argument. Without it the main argument takes the value of the step above.",
+          "title": "From"
+        },
+        "keep_as": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Names the value so later steps can read it.",
+          "title": "Keep As"
+        },
+        "publish": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Writes the value as a run output under this name.",
+          "title": "Publish"
+        },
+        "step": {
+          "const": "tissue_otsu",
+          "description": "The transform `tissue_otsu`.",
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "title": "tissue_otsu (transform)",
+      "type": "object"
+    },
+    "loop": {
+      "additionalProperties": false,
+      "properties": {
+        "foreach": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "center_crop": "#/$defs/components__transforms__center_crop__transform_center_crop__2",
+                  "class_scores": "#/$defs/components__transforms__class_scores__transform_class_scores__2",
+                  "cls_mean_pool": "#/$defs/components__transforms__cls_mean_pool__transform_cls_mean_pool__2",
+                  "mask_input": "#/$defs/components__transforms__mask_input__transform_mask_input__2",
+                  "normalize": "#/$defs/components__transforms__normalize__transform_normalize__2",
+                  "one_summary": "#/$defs/components__transforms__one_summary__transform_one_summary__2",
+                  "read_level": "#/$defs/components__transforms__read_level__transform_read_level__2",
+                  "resize": "#/$defs/components__transforms__resize__transform_resize__2",
+                  "roi": "#/$defs/components__transforms__roi__transform_roi__2",
+                  "score_map": "#/$defs/components__transforms__score_map__transform_score_map__2",
+                  "score_pyramid": "#/$defs/components__transforms__score_pyramid__transform_score_pyramid__2",
+                  "score_threshold": "#/$defs/components__transforms__score_threshold__transform_score_threshold__2",
+                  "sigmoid": "#/$defs/components__transforms__sigmoid__transform_sigmoid__2",
+                  "softmax": "#/$defs/components__transforms__softmax__transform_softmax__2",
+                  "stack": "#/$defs/components__gathers__stack__gather_stack__2",
+                  "stitch": "#/$defs/components__gathers__stitch__gather_stitch__2",
+                  "tiles": "#/$defs/components__splits__tiles__split_tiles__2",
+                  "tissue_otsu": "#/$defs/components__transforms__tissue_otsu__transform_tissue_otsu__2"
+                },
+                "propertyName": "step"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/components__transforms__center_crop__transform_center_crop__2"
+                },
+                {
+                  "$ref": "#/$defs/components__transforms__class_scores__transform_class_scores__2"
+                },
+                {
+                  "$ref": "#/$defs/components__transforms__cls_mean_pool__transform_cls_mean_pool__2"
+                },
+                {
+                  "$ref": "#/$defs/components__transforms__mask_input__transform_mask_input__2"
+                },
+                {
+                  "$ref": "#/$defs/components__transforms__normalize__transform_normalize__2"
+                },
+                {
+                  "$ref": "#/$defs/components__transforms__one_summary__transform_one_summary__2"
+                },
+                {
+                  "$ref": "#/$defs/components__transforms__read_level__transform_read_level__2"
+                },
+                {
+                  "$ref": "#/$defs/components__transforms__resize__transform_resize__2"
+                },
+                {
+                  "$ref": "#/$defs/components__transforms__roi__transform_roi__2"
+                },
+                {
+                  "$ref": "#/$defs/components__transforms__score_map__transform_score_map__2"
+                },
+                {
+                  "$ref": "#/$defs/components__transforms__score_pyramid__transform_score_pyramid__2"
+                },
+                {
+                  "$ref": "#/$defs/components__transforms__score_threshold__transform_score_threshold__2"
+                },
+                {
+                  "$ref": "#/$defs/components__transforms__sigmoid__transform_sigmoid__2"
+                },
+                {
+                  "$ref": "#/$defs/components__transforms__softmax__transform_softmax__2"
+                },
+                {
+                  "$ref": "#/$defs/components__gathers__stack__gather_stack__2"
+                },
+                {
+                  "$ref": "#/$defs/components__gathers__stitch__gather_stitch__2"
+                },
+                {
+                  "$ref": "#/$defs/components__splits__tiles__split_tiles__2"
+                },
+                {
+                  "$ref": "#/$defs/components__transforms__tissue_otsu__transform_tissue_otsu__2"
+                }
+              ]
+            },
+            {
+              "$ref": "#/$defs/ModelRef"
+            }
+          ],
+          "description": "The split step, with its `from:` and options.",
+          "title": "Foreach"
+        },
+        "do": {
+          "description": "Steps run on each item the split cuts, in order; bound by position.",
+          "items": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "center_crop": "#/$defs/components__transforms__center_crop__transform_center_crop__1",
+                    "class_scores": "#/$defs/components__transforms__class_scores__transform_class_scores__1",
+                    "cls_mean_pool": "#/$defs/components__transforms__cls_mean_pool__transform_cls_mean_pool__1",
+                    "mask_input": "#/$defs/components__transforms__mask_input__transform_mask_input__1",
+                    "normalize": "#/$defs/components__transforms__normalize__transform_normalize__1",
+                    "one_summary": "#/$defs/components__transforms__one_summary__transform_one_summary__1",
+                    "read_level": "#/$defs/components__transforms__read_level__transform_read_level__1",
+                    "resize": "#/$defs/components__transforms__resize__transform_resize__1",
+                    "roi": "#/$defs/components__transforms__roi__transform_roi__1",
+                    "score_map": "#/$defs/components__transforms__score_map__transform_score_map__1",
+                    "score_pyramid": "#/$defs/components__transforms__score_pyramid__transform_score_pyramid__1",
+                    "score_threshold": "#/$defs/components__transforms__score_threshold__transform_score_threshold__1",
+                    "sigmoid": "#/$defs/components__transforms__sigmoid__transform_sigmoid__1",
+                    "softmax": "#/$defs/components__transforms__softmax__transform_softmax__1",
+                    "stack": "#/$defs/components__gathers__stack__gather_stack__1",
+                    "stitch": "#/$defs/components__gathers__stitch__gather_stitch__1",
+                    "tiles": "#/$defs/components__splits__tiles__split_tiles__1",
+                    "tissue_otsu": "#/$defs/components__transforms__tissue_otsu__transform_tissue_otsu__1"
+                  },
+                  "propertyName": "step"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/components__transforms__center_crop__transform_center_crop__1"
+                  },
+                  {
+                    "$ref": "#/$defs/components__transforms__class_scores__transform_class_scores__1"
+                  },
+                  {
+                    "$ref": "#/$defs/components__transforms__cls_mean_pool__transform_cls_mean_pool__1"
+                  },
+                  {
+                    "$ref": "#/$defs/components__transforms__mask_input__transform_mask_input__1"
+                  },
+                  {
+                    "$ref": "#/$defs/components__transforms__normalize__transform_normalize__1"
+                  },
+                  {
+                    "$ref": "#/$defs/components__transforms__one_summary__transform_one_summary__1"
+                  },
+                  {
+                    "$ref": "#/$defs/components__transforms__read_level__transform_read_level__1"
+                  },
+                  {
+                    "$ref": "#/$defs/components__transforms__resize__transform_resize__1"
+                  },
+                  {
+                    "$ref": "#/$defs/components__transforms__roi__transform_roi__1"
+                  },
+                  {
+                    "$ref": "#/$defs/components__transforms__score_map__transform_score_map__1"
+                  },
+                  {
+                    "$ref": "#/$defs/components__transforms__score_pyramid__transform_score_pyramid__1"
+                  },
+                  {
+                    "$ref": "#/$defs/components__transforms__score_threshold__transform_score_threshold__1"
+                  },
+                  {
+                    "$ref": "#/$defs/components__transforms__sigmoid__transform_sigmoid__1"
+                  },
+                  {
+                    "$ref": "#/$defs/components__transforms__softmax__transform_softmax__1"
+                  },
+                  {
+                    "$ref": "#/$defs/components__gathers__stack__gather_stack__1"
+                  },
+                  {
+                    "$ref": "#/$defs/components__gathers__stitch__gather_stitch__1"
+                  },
+                  {
+                    "$ref": "#/$defs/components__splits__tiles__split_tiles__1"
+                  },
+                  {
+                    "$ref": "#/$defs/components__transforms__tissue_otsu__transform_tissue_otsu__1"
+                  }
+                ]
+              },
+              {
+                "$ref": "#/$defs/model_in_loop"
+              }
+            ]
+          },
+          "title": "Do",
+          "type": "array"
+        },
+        "combine": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "center_crop": "#/$defs/components__transforms__center_crop__transform_center_crop__1",
+                  "class_scores": "#/$defs/components__transforms__class_scores__transform_class_scores__1",
+                  "cls_mean_pool": "#/$defs/components__transforms__cls_mean_pool__transform_cls_mean_pool__1",
+                  "mask_input": "#/$defs/components__transforms__mask_input__transform_mask_input__1",
+                  "normalize": "#/$defs/components__transforms__normalize__transform_normalize__1",
+                  "one_summary": "#/$defs/components__transforms__one_summary__transform_one_summary__1",
+                  "read_level": "#/$defs/components__transforms__read_level__transform_read_level__1",
+                  "resize": "#/$defs/components__transforms__resize__transform_resize__1",
+                  "roi": "#/$defs/components__transforms__roi__transform_roi__1",
+                  "score_map": "#/$defs/components__transforms__score_map__transform_score_map__1",
+                  "score_pyramid": "#/$defs/components__transforms__score_pyramid__transform_score_pyramid__1",
+                  "score_threshold": "#/$defs/components__transforms__score_threshold__transform_score_threshold__1",
+                  "sigmoid": "#/$defs/components__transforms__sigmoid__transform_sigmoid__1",
+                  "softmax": "#/$defs/components__transforms__softmax__transform_softmax__1",
+                  "stack": "#/$defs/components__gathers__stack__gather_stack__1",
+                  "stitch": "#/$defs/components__gathers__stitch__gather_stitch__1",
+                  "tiles": "#/$defs/components__splits__tiles__split_tiles__1",
+                  "tissue_otsu": "#/$defs/components__transforms__tissue_otsu__transform_tissue_otsu__1"
+                },
+                "propertyName": "step"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/components__transforms__center_crop__transform_center_crop__1"
+                },
+                {
+                  "$ref": "#/$defs/components__transforms__class_scores__transform_class_scores__1"
+                },
+                {
+                  "$ref": "#/$defs/components__transforms__cls_mean_pool__transform_cls_mean_pool__1"
+                },
+                {
+                  "$ref": "#/$defs/components__transforms__mask_input__transform_mask_input__1"
+                },
+                {
+                  "$ref": "#/$defs/components__transforms__normalize__transform_normalize__1"
+                },
+                {
+                  "$ref": "#/$defs/components__transforms__one_summary__transform_one_summary__1"
+                },
+                {
+                  "$ref": "#/$defs/components__transforms__read_level__transform_read_level__1"
+                },
+                {
+                  "$ref": "#/$defs/components__transforms__resize__transform_resize__1"
+                },
+                {
+                  "$ref": "#/$defs/components__transforms__roi__transform_roi__1"
+                },
+                {
+                  "$ref": "#/$defs/components__transforms__score_map__transform_score_map__1"
+                },
+                {
+                  "$ref": "#/$defs/components__transforms__score_pyramid__transform_score_pyramid__1"
+                },
+                {
+                  "$ref": "#/$defs/components__transforms__score_threshold__transform_score_threshold__1"
+                },
+                {
+                  "$ref": "#/$defs/components__transforms__sigmoid__transform_sigmoid__1"
+                },
+                {
+                  "$ref": "#/$defs/components__transforms__softmax__transform_softmax__1"
+                },
+                {
+                  "$ref": "#/$defs/components__gathers__stack__gather_stack__1"
+                },
+                {
+                  "$ref": "#/$defs/components__gathers__stitch__gather_stitch__1"
+                },
+                {
+                  "$ref": "#/$defs/components__splits__tiles__split_tiles__1"
+                },
+                {
+                  "$ref": "#/$defs/components__transforms__tissue_otsu__transform_tissue_otsu__1"
+                }
+              ]
+            },
+            {
+              "$ref": "#/$defs/model_in_loop"
+            }
+          ],
+          "description": "The gather step that makes one value of the items.",
+          "title": "Combine"
+        },
+        "keep_as": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Names the loop's value so later steps can read it.",
+          "title": "Keep As"
+        },
+        "publish": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Writes the loop's value as a run output under this name.",
+          "title": "Publish"
+        }
+      },
+      "required": [
+        "foreach",
+        "do",
+        "combine"
+      ],
+      "title": "loop",
+      "type": "object"
+    },
+    "model_in_loop": {
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "description": "A model ID, the name of a file in `models/`.",
+          "title": "Model",
+          "type": "string"
+        }
+      },
+      "required": [
+        "model"
+      ],
+      "title": "model step",
       "type": "object"
     }
   },
   "additionalProperties": false,
-  "description": "Pipeline files: steps (which may call models) and the output's name.",
+  "description": "Pipeline files: inputs, steps (which may call models) and loops, and the values they publish.",
   "properties": {
     "summary": {
       "default": "",
       "description": "One line saying what the pipeline does.",
       "title": "Summary",
       "type": "string"
+    },
+    "inputs": {
+      "description": "What a run is given: `{<name>: {type: <value type>, required: <bool>}}`. A step reads an input by name in `from:`.",
+      "patternProperties": {
+        "^[a-z][a-z0-9]*(_[a-z0-9]+)*$": {
+          "$ref": "#/$defs/InputFields"
+        }
+      },
+      "title": "Inputs",
+      "type": "object"
     },
     "parameters": {
       "description": "What callers may change: `{<name>: {default: <value>}}`. An option binds to one with `{parameter: <name>}`.",
@@ -1081,103 +2993,100 @@
       "type": "object"
     },
     "steps": {
-      "description": "Steps in order: `{use: <component>, …}` or `{model: <id>}`. The first step takes the run's slide.",
+      "description": "Steps in order: `{step: <component>, from: {…}, …}`, `{model: <id>, from: {…}}`, or a loop `{foreach: {…}, do: […], combine: {…}}`. `keep_as: <name>` names a value for later steps and `publish: <name>` writes it as a run output.",
       "items": {
         "anyOf": [
           {
             "discriminator": {
               "mapping": {
-                "center_crop": "#/$defs/transform_center_crop",
-                "class_scores": "#/$defs/transform_class_scores",
-                "cls_mean_pool": "#/$defs/transform_cls_mean_pool",
-                "mask_input": "#/$defs/transform_mask_input",
-                "normalize": "#/$defs/transform_normalize",
-                "one_summary": "#/$defs/transform_one_summary",
-                "read_level": "#/$defs/transform_read_level",
-                "resize": "#/$defs/transform_resize",
-                "roi": "#/$defs/transform_roi",
-                "score_map": "#/$defs/transform_score_map",
-                "score_pyramid": "#/$defs/transform_score_pyramid",
-                "score_threshold": "#/$defs/transform_score_threshold",
-                "sigmoid": "#/$defs/transform_sigmoid",
-                "softmax": "#/$defs/transform_softmax",
-                "stack": "#/$defs/gather_stack",
-                "stitch": "#/$defs/gather_stitch",
-                "tiles": "#/$defs/split_tiles",
-                "tissue_otsu": "#/$defs/transform_tissue_otsu"
+                "center_crop": "#/$defs/components__transforms__center_crop__transform_center_crop__2",
+                "class_scores": "#/$defs/components__transforms__class_scores__transform_class_scores__2",
+                "cls_mean_pool": "#/$defs/components__transforms__cls_mean_pool__transform_cls_mean_pool__2",
+                "mask_input": "#/$defs/components__transforms__mask_input__transform_mask_input__2",
+                "normalize": "#/$defs/components__transforms__normalize__transform_normalize__2",
+                "one_summary": "#/$defs/components__transforms__one_summary__transform_one_summary__2",
+                "read_level": "#/$defs/components__transforms__read_level__transform_read_level__2",
+                "resize": "#/$defs/components__transforms__resize__transform_resize__2",
+                "roi": "#/$defs/components__transforms__roi__transform_roi__2",
+                "score_map": "#/$defs/components__transforms__score_map__transform_score_map__2",
+                "score_pyramid": "#/$defs/components__transforms__score_pyramid__transform_score_pyramid__2",
+                "score_threshold": "#/$defs/components__transforms__score_threshold__transform_score_threshold__2",
+                "sigmoid": "#/$defs/components__transforms__sigmoid__transform_sigmoid__2",
+                "softmax": "#/$defs/components__transforms__softmax__transform_softmax__2",
+                "stack": "#/$defs/components__gathers__stack__gather_stack__2",
+                "stitch": "#/$defs/components__gathers__stitch__gather_stitch__2",
+                "tiles": "#/$defs/components__splits__tiles__split_tiles__2",
+                "tissue_otsu": "#/$defs/components__transforms__tissue_otsu__transform_tissue_otsu__2"
               },
-              "propertyName": "use"
+              "propertyName": "step"
             },
             "oneOf": [
               {
-                "$ref": "#/$defs/transform_center_crop"
+                "$ref": "#/$defs/components__transforms__center_crop__transform_center_crop__2"
               },
               {
-                "$ref": "#/$defs/transform_class_scores"
+                "$ref": "#/$defs/components__transforms__class_scores__transform_class_scores__2"
               },
               {
-                "$ref": "#/$defs/transform_cls_mean_pool"
+                "$ref": "#/$defs/components__transforms__cls_mean_pool__transform_cls_mean_pool__2"
               },
               {
-                "$ref": "#/$defs/transform_mask_input"
+                "$ref": "#/$defs/components__transforms__mask_input__transform_mask_input__2"
               },
               {
-                "$ref": "#/$defs/transform_normalize"
+                "$ref": "#/$defs/components__transforms__normalize__transform_normalize__2"
               },
               {
-                "$ref": "#/$defs/transform_one_summary"
+                "$ref": "#/$defs/components__transforms__one_summary__transform_one_summary__2"
               },
               {
-                "$ref": "#/$defs/transform_read_level"
+                "$ref": "#/$defs/components__transforms__read_level__transform_read_level__2"
               },
               {
-                "$ref": "#/$defs/transform_resize"
+                "$ref": "#/$defs/components__transforms__resize__transform_resize__2"
               },
               {
-                "$ref": "#/$defs/transform_roi"
+                "$ref": "#/$defs/components__transforms__roi__transform_roi__2"
               },
               {
-                "$ref": "#/$defs/transform_score_map"
+                "$ref": "#/$defs/components__transforms__score_map__transform_score_map__2"
               },
               {
-                "$ref": "#/$defs/transform_score_pyramid"
+                "$ref": "#/$defs/components__transforms__score_pyramid__transform_score_pyramid__2"
               },
               {
-                "$ref": "#/$defs/transform_score_threshold"
+                "$ref": "#/$defs/components__transforms__score_threshold__transform_score_threshold__2"
               },
               {
-                "$ref": "#/$defs/transform_sigmoid"
+                "$ref": "#/$defs/components__transforms__sigmoid__transform_sigmoid__2"
               },
               {
-                "$ref": "#/$defs/transform_softmax"
+                "$ref": "#/$defs/components__transforms__softmax__transform_softmax__2"
               },
               {
-                "$ref": "#/$defs/gather_stack"
+                "$ref": "#/$defs/components__gathers__stack__gather_stack__2"
               },
               {
-                "$ref": "#/$defs/gather_stitch"
+                "$ref": "#/$defs/components__gathers__stitch__gather_stitch__2"
               },
               {
-                "$ref": "#/$defs/split_tiles"
+                "$ref": "#/$defs/components__splits__tiles__split_tiles__2"
               },
               {
-                "$ref": "#/$defs/transform_tissue_otsu"
+                "$ref": "#/$defs/components__transforms__tissue_otsu__transform_tissue_otsu__2"
               }
             ]
           },
           {
             "$ref": "#/$defs/ModelRef"
+          },
+          {
+            "$ref": "#/$defs/loop"
           }
         ]
       },
       "title": "Steps",
       "type": "array"
-    },
-    "output": {
-      "description": "The pipeline's output name in snake_case, e.g. `heatmap`. The last step gives it: one item whose value type has a data format, as a `stitch` or a `stack` makes.",
-      "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
-      "title": "Output",
-      "type": "string"
     },
     "providers": {
       "$ref": "#/$defs/Providers",
@@ -1186,8 +3095,8 @@
     }
   },
   "required": [
-    "steps",
-    "output"
+    "inputs",
+    "steps"
   ],
   "title": "pipeline",
   "type": "object"

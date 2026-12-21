@@ -240,16 +240,22 @@ catalog/models/ files `models` selects, patched for `environment`.
 {{/*
 The pipelines this release deploys, as JSON {id: document}: the
 catalog/pipelines/ files `pipelines` selects, patched for `environment`. A
-pipeline whose `{model: <id>}` step names a model this release does not
-deploy fails the render, naming both.
+pipeline whose `{model: <id>}` step (at the top level or in a loop's `do:`)
+names a model this release does not deploy fails the render, naming both.
 */}}
 {{- define "model-service.pipelines" -}}
 {{- $pipelines := include "model-service.catalogDocuments" (dict "root" . "folder" "pipelines" "key" "pipelines") | fromJson }}
 {{- $models := include "model-service.models" . | fromJson }}
 {{- range $id, $pipeline := $pipelines }}
 {{- range $pipeline.steps | default list }}
+{{- $entries := list . }}
+{{- if and (kindIs "map" .) (hasKey . "do") }}
+{{- $entries = concat $entries .do }}
+{{- end }}
+{{- range $entries }}
 {{- if and (kindIs "map" .) (hasKey . "model") (not (hasKey $models (toString .model))) }}
 {{- fail (printf "pipeline %s calls model %s, which this release does not deploy: add it to models or leave %s out of pipelines" $id .model $id) }}
+{{- end }}
 {{- end }}
 {{- end }}
 {{- end }}

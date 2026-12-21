@@ -11,7 +11,7 @@ a pipeline step, beside the catalog's model step.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from components._kinds.component import Component
@@ -19,6 +19,8 @@ from components._kinds.slot import Slot
 
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from components._kinds.items import Producer
     from components._kinds.problems import Problem
     from components._kinds.values import Count, Value
@@ -37,12 +39,35 @@ class Contract:
     gives: Value
 
 
+@dataclass(frozen=True)
+class Argument:
+    """A value a component reads at run time, bound by a step's `from:`.
+
+    Attributes:
+        value: What it takes; `value.optional` makes it `X?`, which takes `None`.
+        many: Whether `from:` binds a list of names, as `masks: [tissue, roi]`;
+            an omitted list is empty.
+    """
+
+    value: Value
+    many: bool = False
+
+
+RESERVED = frozenset(
+    {"step", "model", "from", "keep_as", "publish", "foreach", "do", "combine"}
+)
+"""Keys of a pipeline step that no component option may use."""
+
+
 class Chained(Component):
     """A component in a pipeline's chain: it takes a value and gives one.
 
     Attributes:
-        takes: The value it takes.
+        takes: The value its main argument takes.
         gives: The value it gives.
+        main: The name of the main argument, which `takes` describes and which
+            a step without `from:` binds to the value of the step above.
+        others: Its other arguments, by name, in order.
         counts: The item counts a kind's `takes` and `gives` must declare,
             e.g. one and many for a split; None for the transform kind,
             whose components keep the count (`ItemTransform` checks it).
@@ -51,15 +76,31 @@ class Chained(Component):
     declares: ClassVar[tuple[str, ...]] = ("takes", "gives")
     takes: ClassVar[Value]
     gives: ClassVar[Value]
+    main: ClassVar[str] = "value"
+    others: ClassVar[Mapping[str, Argument]] = {}
     counts: ClassVar[tuple[Count, Count] | None] = None
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         """Check a concrete component declares the item counts of its kind.
 
         Raises:
-            TypeError: If `takes` or `gives` declares another count.
+            TypeError: If `takes` or `gives` declares another count, or an
+                option or argument is named like a step key or twice.
         """
         super().__init_subclass__(**kwargs)
+        if "name" in cls.__dict__ and (
+            clash := sorted(
+                RESERVED & {*cls.Options.model_fields, cls.main, *cls.others}
+            )
+        ):
+            raise TypeError(
+                f"{cls.__qualname__}: {', '.join(clash)} is a step key, not a "
+                "name for an option or an argument"
+            )
+        if "name" in cls.__dict__ and cls.main in cls.others:
+            raise TypeError(
+                f"{cls.__qualname__}: argument {cls.main!r} is declared twice"
+            )
         if (
             "name" in cls.__dict__
             and cls.counts is not None
@@ -118,13 +159,30 @@ class Chained(Component):
         """
         return producer
 
-    def inputs(self) -> dict[str, bool]:
-        """The run inputs this component reads beside the slide; they may follow from options.
+    def arguments(self, incoming: Value) -> dict[str, Argument]:
+        """The arguments a step binds, options filled in, the main one first.
+
+        Args:
+            incoming: The value bound to the main argument.
 
         Returns:
-            Input name (e.g. `region_of_interest`) to whether it is required.
+            Argument name to what it takes.
         """
-        return {}
+        return {
+            self.main: Argument(self.link(incoming).takes),
+            **{
+                name: replace(a, value=a.value.resolve(self.options))
+                for name, a in self.others.items()
+            },
+        }
+
+    def as_step(self) -> dict[str, Any]:
+        """The component as a pipeline step with every option written out.
+
+        Returns:
+            `step` and every option, defaults included, as JSON values.
+        """
+        return {"step": self.name, **self.options.model_dump(mode="json")}
 
     def models(self) -> tuple[()]:
         """The models a pipeline step calls.

@@ -4,15 +4,20 @@
 
 - **binding**: `{parameter: <name>}` as an option's value, which then takes the parameter's value.
 - **catalog**: `catalog/models/<id>.yaml` and `catalog/pipelines/<id>.yaml`. The file name is the ID.
-- **component**: A class in `src/components/` that a catalog file names with `use: <name>`. Listed in [Components](reference/components.md).
+- **argument**: A value a component reads, bound with `from:`. The main argument takes the step above by default.
+- **component**: A class in `src/components/` that a catalog file names with `use:` (models) or `step:` (pipelines). Listed in [Components](reference/components.md).
 - **digest**: SHA-256 of what decides a model's outputs: `loader`, `runtime`, `pre`, `post`, `input`, `output` and `batching.max_size`.
 - **environment**: One deployment target, with Helm values and patches in `deploy/helm/environments/<environment>/`.
 - **model**: A file in `catalog/models/`. See [Adding New Models](guides/adding-models.md).
-- **output**: The one file a pipeline writes, the value after its last step.
+- **input**: A value a run brings, declared under a pipeline's `inputs` with a type and whether it is required. An optional one has the value `X?`.
+- **keep_as**: Names a step's value so later steps can read it.
+- **loop**: `foreach` a split, `do` per-item steps, `combine` a gather.
+- **option**: A literal or `{parameter: …}` on a step that sets how its component works.
+- **output**: A file a pipeline writes: the value of its `publish` step.
 - **parameter**: An entry of a pipeline's `parameters`, with a `default`, that a caller may set per run.
 - **patch**: `<environment>/models/<id>.yaml` or `<environment>/pipelines/<id>.yaml`: only the keys that differ there, deep-merged over the base file.
 - **pipeline**: A file in `catalog/pipelines/`. See [Adding New Pipelines](guides/adding-pipelines.md).
-- **step**: An entry of a pipeline's `steps`: `{use: <name>, …}` or `{model: <id>}`.
+- **step**: An entry of a pipeline's `steps`: `{step: <name>, …}`, `{model: <id>}` or a loop.
 
 ## Data
 
@@ -20,13 +25,14 @@
 - **gather**: Collects many items into one: `stitch`, `stack`.
 - **grid**: Tile size and stride of a split. A gather uses it to put the results back.
 - **item**: One element of a value, such as a tile, with key, data and placement.
-- **item transform**: A transform that needs placements, the validity band or the run's inputs, so only `steps` can name it.
+- **item transform**: A transform that needs placements, the validity band or the run's inputs, so only a pipeline can name it.
+- **mask**: What `tissue_otsu`, `roi`, `mask_input` and `score_threshold` give; `tiles` lists them under `masks`.
 - **placement**: An item's position, size and level scale on the slide.
 - **split**: Turns one item into many: `tiles`.
 - **transform**: Maps each item to one item. One that works on bare arrays also fits `pre` and `post`.
 - **validity band**: Where on the slide data is meaningful. Mask steps (`tissue_otsu`, `roi`, `mask_input`, `score_threshold`) narrow it, and `tiles` skips the rest.
 - **value**: What flows from step to step: value type, dtype, shape, resolution, and whether it is one item or many.
-- **value type**: `slide`, `image`, `scores`, `score_pyramid`, `embedding`, `table`, `value` or `regions`.
+- **value type**: `slide`, `image`, `mask`, `scores`, `score_pyramid`, `embedding`, `table`, `value` or `regions`.
 
 ## Running
 

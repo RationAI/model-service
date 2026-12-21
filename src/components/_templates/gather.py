@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 class MyComponent(Gather):
     """<One sentence: what the tiles are collected into>.
 
-    `steps: [{use: my_component}, …]`, after a split. Its result is one item
+    `combine: {step: my_component}` in a loop. Its result is one item
     backed by a temporary file, which the runner releases once the step after
     it has read it.
     """

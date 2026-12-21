@@ -4,18 +4,24 @@
 # of interest. The map is as large as the slide level, so it is written as a
 # pyramidal 8-bit TIFF that viewers open lazily, not as a score grid.
 summary: Scores each pixel of a slide's tissue for epithelium into a heatmap.
+inputs:
+  slide: {type: slide}
+  region_of_interest: {type: regions, required: false}
 parameters:
   stride_fraction: {default: 0.5}
   min_valid_fraction: {default: 0.0}
 steps:
-  - {use: tissue_otsu}
-  - {use: roi}
-  - use: tiles
-    tile_size: 1024
-    mpp: 0.468
-    stride_fraction: {parameter: stride_fraction}
-    min_valid_fraction: {parameter: min_valid_fraction}
-  - {model: episeg-1}
-  - {use: stitch}
-  - {use: score_pyramid}
-output: heatmap
+  - {step: tissue_otsu, from: {slide: slide}, keep_as: tissue}
+  - {step: roi, from: {slide: slide, regions: region_of_interest}, keep_as: roi}
+  - foreach:
+      step: tiles
+      from: {slide: slide, masks: [tissue, roi]}
+      tile_size: 1024
+      mpp: 0.468
+      stride_fraction: {parameter: stride_fraction}
+      min_valid_fraction: {parameter: min_valid_fraction}
+    do:
+      - {model: episeg-1}
+    combine: {step: stitch}
+    keep_as: scores
+  - {step: score_pyramid, from: {scores: scores}, publish: heatmap}

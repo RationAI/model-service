@@ -69,6 +69,6 @@ def _check_invocation(pipeline: Pipeline, invocation: Invocation) -> None:
         raise InvalidInvocation(
             f"unknown inputs: {', '.join(unknown)}; {pipeline.id} reads {inputs}"
         )
-    required = {name for name, needed in pipeline.inputs.items() if needed}
+    required = {name for name, i in pipeline.inputs.items() if i.required}
     if missing := sorted(required - invocation.inputs.keys()):
         raise InvalidInvocation(f"missing inputs: {', '.join(missing)}")

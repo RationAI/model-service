@@ -2,17 +2,23 @@
 # Tiles at the model's 224 px and 0.5 µm/px side by side, an optional region
 # of interest. Each row holds both summaries, global and local_mean.
 summary: Embeds each tissue tile of a slide with Virchow2 into an HDF5 table.
+inputs:
+  slide: {type: slide}
+  region_of_interest: {type: regions, required: false}
 parameters:
   stride_fraction: {default: 1.0}
   min_valid_fraction: {default: 0.0}
 steps:
-  - {use: tissue_otsu}
-  - {use: roi}
-  - use: tiles
-    tile_size: 224
-    mpp: 0.5
-    stride_fraction: {parameter: stride_fraction}
-    min_valid_fraction: {parameter: min_valid_fraction}
-  - {model: virchow2}
-  - {use: stack}
-output: embeddings
+  - {step: tissue_otsu, from: {slide: slide}, keep_as: tissue}
+  - {step: roi, from: {slide: slide, regions: region_of_interest}, keep_as: roi}
+  - foreach:
+      step: tiles
+      from: {slide: slide, masks: [tissue, roi]}
+      tile_size: 224
+      mpp: 0.5
+      stride_fraction: {parameter: stride_fraction}
+      min_valid_fraction: {parameter: min_valid_fraction}
+    do:
+      - {model: virchow2}
+    combine: {step: stack}
+    publish: embeddings

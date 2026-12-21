@@ -38,7 +38,7 @@ from tests.components.helpers import (
     positional_slide,
 )
 from tests.components.helpers.handles import brightness
-from tests.support.pipeline_catalog import model_file, resolve, run
+from tests.support.pipeline_catalog import TISSUE, loop, model_file, resolve, run
 
 
 if TYPE_CHECKING:
@@ -49,11 +49,35 @@ if TYPE_CHECKING:
 
 
 KEYS = 49
-HEATMAP = "{use: tiles, tile_size: 64, mpp: 0.5}, {model: m1}, {use: stitch}"
+HEATMAP = loop(
+    "tile_size: 64, mpp: 0.5", "{model: m1}", "stitch", keys="publish: heatmap"
+)
 
 
 def heatmap(tmp_path: Path, steps: str = HEATMAP) -> ResolvedPipeline:
-    return resolve(tmp_path / "catalog", steps, "heatmap", {"m1": model_file()})
+    return resolve(tmp_path / "catalog", steps, {"m1": model_file()})
+
+
+def cascade(tags: str, log: Path) -> str:
+    """Stages that each tile where the one before found something, ending in `map`."""
+    steps = []
+    for i, tag in enumerate(tags):
+        last = i == len(tags) - 1
+        steps.append(
+            loop(
+                "tile_size: 200, mpp: 0.475, stride_fraction: 0.5",
+                f"{{model: {tag}}}",
+                f"logged_stitch, log: '{log}', tag: {tag}",
+                masks=",".join(f"found_{t}" for t in tags[:i]),
+                keys="publish: map" if last else f"keep_as: scores_{tag}",
+            )
+        )
+        if not last:
+            steps.append(
+                f"{{step: score_threshold, from: {{scores: scores_{tag}}}, "
+                f"threshold: 0.0, keep_as: found_{tag}}}"
+            )
+    return ", ".join(steps)
 
 
 @pytest.fixture
@@ -75,7 +99,17 @@ def test_progress_is_the_share_of_keys_done_skipped_tiles_included(
     progress: list[float] = []
 
     run(
-        heatmap(tmp_path, f"{{use: tissue_otsu}}, {HEATMAP}"),
+        heatmap(
+            tmp_path,
+            f"{TISSUE}, "
+            + loop(
+                "tile_size: 64, mpp: 0.5",
+                "{model: m1}",
+                "stitch",
+                masks="tissue",
+                keys="publish: heatmap",
+            ),
+        ),
         {"slide": slide},
         out / "heatmap.npz",
         {"m1": model},
@@ -95,11 +129,20 @@ def test_progress_counts_every_key_of_a_stage_whose_tiles_are_all_dropped(
     )
     resolved = resolve(
         tmp_path / "catalog",
-        "{use: tiles, tile_size: 256, mpp: 0.25, stride_fraction: 1.0},"
-        " {model: segmenter}, {use: stitch}, {use: score_threshold},"
-        " {use: tiles, tile_size: 128, mpp: 0.25, stride_fraction: 1.0},"
-        " {model: grader}, {use: stack}",
-        "corners",
+        loop(
+            "tile_size: 256, mpp: 0.25, stride_fraction: 1.0",
+            "{model: segmenter}",
+            "stitch",
+            keys="keep_as: found_map",
+        )
+        + ", {step: score_threshold, from: {scores: found_map}, keep_as: found}, "
+        + loop(
+            "tile_size: 128, mpp: 0.25, stride_fraction: 1.0",
+            "{model: grader}",
+            "stack",
+            masks="found",
+            keys="publish: corners",
+        ),
         {
             "segmenter": model_file(
                 256, 0.25, output="type: scores, shape: [1, 256, 256]"
@@ -156,9 +199,14 @@ def test_stacked_embeddings_come_out_in_key_order_whatever_order_they_finish(
 ) -> None:
     resolved = resolve(
         tmp_path / "catalog",
-        "{use: tissue_otsu}, {use: tiles, tile_size: 200, mpp: 0.475, stride_fraction: 0.5},"
-        " {model: encoder}, {use: stack}",
-        "embeddings",
+        f"{TISSUE}, "
+        + loop(
+            "tile_size: 200, mpp: 0.475, stride_fraction: 0.5",
+            "{model: encoder}",
+            "stack",
+            masks="tissue",
+            keys="publish: embeddings",
+        ),
         {
             "encoder": model_file(
                 200,
@@ -217,15 +265,9 @@ def test_a_gathers_result_is_released_once_the_next_stage_is_done(
 
         return FakeHandle(compute)
 
-    tiling = "{use: tiles, tile_size: 200, mpp: 0.475, stride_fraction: 0.5}"
-    stages = [
-        f"{tiling}, {{model: {tag}}}, {{use: logged_stitch, log: '{log}', tag: {tag}}}"
-        for tag in "abc"
-    ]
     resolved = resolve(
         tmp_path / "catalog",
-        ", {use: score_threshold, threshold: 0.0}, ".join(stages),
-        "map",
+        cascade("abc", log),
         {
             tag: model_file(200, 0.475, output="type: scores, shape: [1, 200, 200]")
             for tag in "abc"
@@ -262,14 +304,9 @@ def test_a_run_that_stops_in_its_second_stage_releases_every_gather_it_opened(
     tmp_path: Path, pyramid: Path, ending: str
 ) -> None:
     log = tmp_path / "log"
-    tiling = "{use: tiles, tile_size: 200, mpp: 0.475, stride_fraction: 0.5}"
     resolved = resolve(
         tmp_path / "catalog",
-        ", {use: score_threshold, threshold: 0.0}, ".join(
-            f"{tiling}, {{model: {tag}}}, {{use: logged_stitch, log: '{log}', tag: {tag}}}"
-            for tag in "ab"
-        ),
-        "map",
+        cascade("ab", log),
         {
             tag: model_file(200, 0.475, output="type: scores, shape: [1, 200, 200]")
             for tag in "ab"
@@ -308,8 +345,12 @@ def test_a_model_free_pipeline_runs_without_handles(
 ) -> None:
     resolved = resolve(
         tmp_path / "catalog",
-        "{use: tiles, tile_size: 64, mpp: 0.5}, {use: mean_intensity}, {use: stitch}",
-        "heatmap",
+        loop(
+            "tile_size: 64, mpp: 0.5",
+            "{step: mean_intensity}",
+            "stitch",
+            keys="publish: heatmap",
+        ),
     )
 
     grid = score_grid.read(run(resolved, {"slide": slide}, out / "heatmap.npz"))
@@ -439,8 +480,13 @@ def test_cancelling_a_run_twice_still_waits_for_running_reads_before_closing_the
 ) -> None:
     resolved = resolve(
         tmp_path / "catalog",
-        "{use: slow_tiles, load_s: 0.5}, {use: mean_intensity}, {use: stitch}",
-        "heatmap",
+        loop(
+            "load_s: 0.5",
+            "{step: mean_intensity}",
+            "stitch",
+            split="slow_tiles",
+            keys="publish: heatmap",
+        ),
     )
 
     async def cancel_while_reading() -> None:

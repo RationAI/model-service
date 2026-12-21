@@ -48,8 +48,8 @@ One entry of the reply, shortened:
   "id": "prostate-heatmap",
   "summary": "Scores each tile of a prostate slide into a heatmap.",
   "inputs": {
-    "slide": {"required": true},
-    "region_of_interest": {"required": false}
+    "slide": {"type": "slide", "required": true},
+    "region_of_interest": {"type": "regions", "required": false}
   },
   "outputs": {
     "heatmap": {
@@ -68,7 +68,7 @@ One entry of the reply, shortened:
 }
 ```
 
-`inputs` are the files a run names, `outputs` the file it writes, `parameters` what a run may change, `models` the models it calls, and `providers` the file's `providers` block.
+`inputs` are the files a run names, with their type and whether the run must give them, `outputs` the file it writes, `parameters` what a run may change, `models` the models it calls, and `providers` the file's `providers` block.
 
 `GET /v1/models` lists the models. Each has its `id`, its `declaration` (the model file after the environment's patch), its `digest` and the deployed `pipelines` that call it. `GET /v1/models/{model_id}` returns one; an ID that is not deployed is `404` `unknown_model`.
 

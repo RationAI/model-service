@@ -1,9 +1,8 @@
 """RunContext: the run's own artifacts, which any component may read.
 
 The flowing value stays one thing; the slide and the inputs the run was given,
-such as the regions a user drew, belong to the run. A component declares the
-inputs it reads (`inputs()` on `Component`), and the run opens each on first
-use.
+such as the regions a user drew, belong to the run. A step binds the inputs it reads
+to its arguments, and the run opens each on first use.
 """
 
 from __future__ import annotations

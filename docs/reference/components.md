@@ -2,7 +2,7 @@
 
 # Components
 
-A catalog file names a component with `{use: <name>, …options}`; EMPAIA converters and publishers are picked by `type:` instead. A component's kind decides where it may be named, and its folder under `src/components/` says the same. To write one, see [Write a component](../guides/writing-components.md).
+A model file names a component with `{use: <name>, …options}`; a pipeline step with `{step: <name>, from: {<argument>: <name>}, …options}`. EMPAIA converters and publishers are picked by `type:` instead. A component's kind decides where it may be named, and its folder under `src/components/` says the same. To write one, see [Write a component](../guides/writing-components.md).
 
 | Kind | Usable in | Folder |
 | --- | --- | --- |
@@ -149,8 +149,8 @@ torchvision does.
 
 - **Usable in:** model `pre:`, model `post:`, pipeline `steps:`
 - **Example:** `{use: center_crop, size: 224}`
-- **Takes:** `image uint8[3,?,?]`
-- **Gives:** `image uint8[3,size,size]`
+- **Arguments:** `value` (main): `image uint8[3,?,?]`
+- **Gives:** `image uint8[3,224,224]`
 - **Code:** `src/components/transforms/center_crop.py`
 
 | Option | Type | Default | Description |
@@ -166,7 +166,7 @@ Gives a classifier's per-tile scores the axes of a score map.
 
 - **Usable in:** model `pre:`, model `post:`, pipeline `steps:`
 - **Example:** `{use: class_scores}`
-- **Takes:** `float32[c]`
+- **Arguments:** `value` (main): `float32[c]`
 - **Gives:** `scores float32[c,1,1]`
 - **Code:** `src/components/transforms/class_scores.py`
 
@@ -185,7 +185,7 @@ the transform runs.
 
 - **Usable in:** model `pre:`, model `post:`, pipeline `steps:`
 - **Example:** `{use: cls_mean_pool, registers: 4}`
-- **Takes:** `float32[tokens,dim]`
+- **Arguments:** `value` (main): `float32[tokens,dim]`
 - **Gives:** `embedding float32[2,dim]`
 - **Code:** `src/components/transforms/cls_mean_pool.py`
 
@@ -197,18 +197,16 @@ the transform runs.
 
 Narrows the band to a mask given as the run input `tissue_mask`.
 
-`steps: [mask_input, tiles, <model>]` tiles the slide only where a mask
-made elsewhere (by QC, by an earlier job, by hand) says yes. The input is
-a pyramidal image over the whole slide, and any non-zero pixel means
-keep. The level read is the one closest in size to the slide's coarse
+Tiles the slide only where a mask made elsewhere (by QC, by an earlier
+job, by hand) says yes. The `image` argument is a pyramidal image over
+the whole slide, and any non-zero pixel means keep. The level read is the one closest in size to the slide's coarse
 tissue level, the level `tissue_otsu` works on, so a mask of any
-resolution can be used. The run must give the input.
+resolution can be used.
 
 - **Usable in:** pipeline `steps:`
-- **Example:** `{use: mask_input}`
-- **Takes:** `slide object (one item)`
-- **Gives:** `slide object (one item)`
-- **Inputs (example options):** `tissue_mask` (required)
+- **Example:** `{step: mask_input, from: {slide: <name>}}`
+- **Arguments:** `slide` (main): `slide object (one item)`<br>`image`: `image uint8[3,?,?] (one item)`
+- **Gives:** `mask bool (one item)`
 - **Code:** `src/components/transforms/mask_input.py`
 
 ### `normalize` (transform)
@@ -222,7 +220,7 @@ the result matches it bit for bit.
 
 - **Usable in:** model `pre:`, model `post:`, pipeline `steps:`
 - **Example:** `{use: normalize, preset: imagenet}`
-- **Takes:** `image uint8[3,height,width]`
+- **Arguments:** `value` (main): `image uint8[3,height,width]`
 - **Gives:** `float32[3,height,width]`
 - **Code:** `src/components/transforms/normalize.py`
 
@@ -242,7 +240,7 @@ Prov-GigaPath's class token.
 
 - **Usable in:** model `pre:`, model `post:`, pipeline `steps:`
 - **Example:** `{use: one_summary}`
-- **Takes:** `float32[dim]`
+- **Arguments:** `value` (main): `float32[dim]`
 - **Gives:** `embedding float32[1,dim]`
 - **Code:** `src/components/transforms/one_summary.py`
 
@@ -250,7 +248,7 @@ Prov-GigaPath's class token.
 
 Reads the slide level closest to `mpp` as one RGB image.
 
-`steps: [read_level, <whole-slide model>]` gives a model the whole level
+`{step: read_level, from: {slide: slide}}` then a model step gives a model the whole level
 instead of tiles. The model must declare that level's exact size, so this
 suits fixed-size slides until model inputs can have a free spatial size.
 The image is held in memory, so the level must fit: a
@@ -258,9 +256,9 @@ level above the size tissue detection allows is refused. The item is
 placed over that level at scale 1.
 
 - **Usable in:** pipeline `steps:`
-- **Example:** `{use: read_level, mpp: 0.5}`
-- **Takes:** `slide object (one item)`
-- **Gives:** `image uint8[3,?,?] (one item)`
+- **Example:** `{step: read_level, from: {slide: <name>}, mpp: 0.5}`
+- **Arguments:** `slide` (main): `slide object (one item)`
+- **Gives:** `image uint8[3,?,?] (one item) at 0.5 mpp`
 - **Code:** `src/components/transforms/read_level.py`
 
 | Option | Type | Default | Description |
@@ -283,7 +281,7 @@ the chain's mpp check seeing it.
 
 - **Usable in:** model `pre:`, model `post:`, pipeline `steps:`
 - **Example:** `{use: resize, size: 256, interpolation: bicubic}`
-- **Takes:** `image uint8[3,?,?]`
+- **Arguments:** `value` (main): `image uint8[3,?,?]`
 - **Gives:** `image uint8[3,?,?]`
 - **Code:** `src/components/transforms/resize.py`
 
@@ -296,21 +294,15 @@ the chain's mpp check seeing it.
 
 Narrows the band to the regions of interest the run was given.
 
-`steps: [roi, tiles, <model>]` cuts only tiles that share some area with
-a drawn region. With `required: true` the run must give regions; without
-it a run that gives none is not narrowed. A file of zero regions leaves
-nothing valid.
+Bind the optional input of regions to `regions:`; a tile is cut only if it
+shares some area with a drawn region. A run that gives none is not
+narrowed. A file of zero regions leaves nothing valid.
 
 - **Usable in:** pipeline `steps:`
-- **Example:** `{use: roi, required: false}`
-- **Takes:** `slide object (one item)`
-- **Gives:** `slide object (one item)`
-- **Inputs (example options):** `region_of_interest` (optional)
+- **Example:** `{step: roi, from: {slide: <name>}}`
+- **Arguments:** `slide` (main): `slide object (one item)`<br>`regions`: `regions? object (one item)`
+- **Gives:** `mask bool (one item)`
 - **Code:** `src/components/transforms/roi.py`
-
-| Option | Type | Default | Description |
-| --- | --- | --- | --- |
-| `required` | boolean | `false` | Whether a run must give regions of interest, as a `regions` file. Without them, an optional `roi` narrows nothing. |
 
 ### `score_map` (transform)
 
@@ -322,7 +314,7 @@ epithelium score.
 
 - **Usable in:** model `pre:`, model `post:`, pipeline `steps:`
 - **Example:** `{use: score_map}`
-- **Takes:** `float32[h,w]`
+- **Arguments:** `value` (main): `float32[h,w]`
 - **Gives:** `scores float32[1,h,w]`
 - **Code:** `src/components/transforms/score_map.py`
 
@@ -330,15 +322,15 @@ epithelium score.
 
 Has a pipeline write its stitched score map as a pyramidal 8-bit TIFF.
 
-`steps: [tiles, <segmenter>, stitch, score_pyramid]` writes the map in
+A `score_pyramid` step after a loop that ends in `stitch` writes the map in
 the `score_pyramid` format, an image of the slide level that viewers open
 lazily, instead of a `score_grid`. The map must have one channel. The
 data is not touched: the map's value type changes, and the file is made
 from the map when the pipeline's output is written.
 
 - **Usable in:** pipeline `steps:`
-- **Example:** `{use: score_pyramid}`
-- **Takes:** `scores float32[1,?,?] (one item)`
+- **Example:** `{step: score_pyramid, from: {scores: <name>}}`
+- **Arguments:** `scores` (main): `scores float32[1,?,?] (one item)`
 - **Gives:** `score_pyramid float32[...] (one item)`
 - **Code:** `src/components/transforms/score_pyramid.py`
 
@@ -346,18 +338,17 @@ from the map when the pipeline's output is written.
 
 Turns a stitched score map into a limit on where the steps after it work.
 
-`steps: [tissue_otsu, tiles, <segmenter>, stitch, score_threshold, tiles,
-<grader>]` cuts the slide again only where the first model found
-something. It gives back the run's slide; its band is the map's own
-band, which holds every earlier narrowing, with a layer added that is
+Placed right after a `stitch`, it has the `tiles` after it cut the slide
+again only where the first model found something. The item flows on as
+the run's slide; its band is the map's own band, which holds every earlier narrowing, with a layer added that is
 valid where the map reaches the threshold and some tile scored it. A map
 with no such cell leaves nothing valid, so the `tiles` after it cut
 nothing.
 
 - **Usable in:** pipeline `steps:`
-- **Example:** `{use: score_threshold}`
-- **Takes:** `scores float32[1,?,?] (one item)`
-- **Gives:** `slide object (one item)`
+- **Example:** `{step: score_threshold, from: {scores: <name>}}`
+- **Arguments:** `scores` (main): `scores float32[1,?,?] (one item)`
+- **Gives:** `mask bool (one item)`
 - **Code:** `src/components/transforms/score_threshold.py`
 
 | Option | Type | Default | Description |
@@ -373,7 +364,7 @@ its sigmoid.
 
 - **Usable in:** model `pre:`, model `post:`, pipeline `steps:`
 - **Example:** `{use: sigmoid}`
-- **Takes:** `float32[...]`
+- **Arguments:** `value` (main): `float32[...]`
 - **Gives:** `float32[...]`
 - **Code:** `src/components/transforms/sigmoid.py`
 
@@ -387,7 +378,7 @@ axis, so `(channels,)` and a `(channels, height, width)` score map both work.
 
 - **Usable in:** model `pre:`, model `post:`, pipeline `steps:`
 - **Example:** `{use: softmax}`
-- **Takes:** `float32[...]`
+- **Arguments:** `value` (main): `float32[...]`
 - **Gives:** `float32[...]`
 - **Code:** `src/components/transforms/softmax.py`
 
@@ -395,8 +386,8 @@ axis, so `(channels,)` and a `(channels, height, width)` score map both work.
 
 Finds tissue on the slide's coarse level and narrows the band to it.
 
-Put it before `tiles` to leave empty glass out: `steps: [tissue_otsu,
-tiles, <model>]`. Detection is ratiopath's `tissue_mask` (grayscale,
+Put it before `tiles` to leave empty glass out: a `{step: tissue_otsu, from: {slide: slide},
+keep_as: tissue}` step whose name `tiles` lists under `masks`. Detection is ratiopath's `tissue_mask` (grayscale,
 multi-Otsu, closing and opening) on the level closest to 8 µm/px, with
 transparent regions counted as white. Multi-Otsu treats only the
 brightest class as glass, so on a slide with little tissue and a large
@@ -405,9 +396,9 @@ it never drops tissue. A slide with no level coarse enough, or too
 uniform to threshold, is refused; use a pipeline without this transform.
 
 - **Usable in:** pipeline `steps:`
-- **Example:** `{use: tissue_otsu}`
-- **Takes:** `slide object (one item)`
-- **Gives:** `slide object (one item)`
+- **Example:** `{step: tissue_otsu, from: {slide: <name>}}`
+- **Arguments:** `slide` (main): `slide object (one item)`
+- **Gives:** `mask bool (one item)`
 - **Code:** `src/components/transforms/tissue_otsu.py`
 
 ## Splits
@@ -419,20 +410,21 @@ component that declares otherwise fails when its class is created.
 
 ### `tiles` (split)
 
-Grid tiles of a slide level, where the validity band lets them through.
+Grid tiles of a slide level, where the masks let them through.
 
 Every grid position is a key, so skipped tiles still count toward
 progress. A pipeline that wants no background, or only drawn regions,
-puts the item transforms that narrow the band (`tissue_otsu`, `roi`) before it. A
+lists the masks (`tissue_otsu`, `roi`) in `masks:`, every mask step above
+it in order. A
 tile is read when every raster of the band says more than
 `min_valid_fraction` of it is valid, and the regions, if any, share some
 area with it. The grid covers at least one tile, even over a level
 smaller than a tile.
 
 - **Usable in:** pipeline `steps:`
-- **Example:** `{use: tiles, tile_size: 64, mpp: 0.5}`
-- **Takes:** `slide object (one item)`
-- **Gives:** `image uint8[3,tile_size,tile_size]`
+- **Example:** `{step: tiles, from: {slide: <name>}, tile_size: 64, mpp: 0.5}`
+- **Arguments:** `slide` (main): `slide object (one item)`<br>`masks`: list of `mask bool (one item)`
+- **Gives:** `image uint8[3,64,64] at 0.5 mpp`
 - **Code:** `src/components/splits/tiles.py`
 
 | Option | Type | Default | Description |
@@ -458,15 +450,15 @@ value type's format.
 
 Stacks each tile's embedding as a row of one table.
 
-`steps: [tiles, <encoder>, stack]`; as the last step it makes the
+`combine: {step: stack}` after a `tiles` loop over an encoder; published, it makes the
 pipeline's `embedding_table` file. Tiles arrive in key order, so the rows
 follow the grid row by row, and tiles the split skipped have no row. A
 table with no tile is empty. The item it gives holds a `TableFile`, the
 path to the finished file, not the rows.
 
 - **Usable in:** pipeline `steps:`
-- **Example:** `{use: stack}`
-- **Takes:** `embedding float32[?,?]`
+- **Example:** `{step: stack, from: {embeddings: <name>}}`
+- **Arguments:** `embeddings` (main): `embedding float32[?,?]`
 - **Gives:** `table object (one item)`
 - **Code:** `src/components/gathers/stack.py`
 
@@ -474,7 +466,7 @@ path to the finished file, not the rows.
 
 Places each tile's score map on one map, averaging where tiles overlap.
 
-`steps: [tiles, <model>, stitch]`. The map covers the grid of tiles, so it
+`combine: {step: stitch}` after a `tiles` loop over a model. The map covers the grid of tiles, so it
 reaches past the level's edge when the last tile does; a cell no tile
 covered is NaN, so a cell scored 0 differs from one never scored.
 
@@ -484,8 +476,8 @@ overlapping scores sum in the same order on every run and the map is the
 same to the bit.
 
 - **Usable in:** pipeline `steps:`
-- **Example:** `{use: stitch}`
-- **Takes:** `scores float32[c,?,?]`
+- **Example:** `{step: stitch, from: {scores: <name>}}`
+- **Arguments:** `scores` (main): `scores float32[c,?,?]`
 - **Gives:** `scores float32[c,?,?] (one item)`
 - **Code:** `src/components/gathers/stitch.py`
 

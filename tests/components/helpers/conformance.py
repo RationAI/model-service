@@ -82,7 +82,7 @@ def check(component: type[Component], work_dir: Path) -> list[str]:
         built = component.from_options(component.example_options)
         try:
             if isinstance(built, Chained):
-                failures += chain.declared_reads(built)
+                failures += chain.declared_arguments(built)
             if isinstance(built, ItemTransform):
                 failures += _transform(built, work_dir)
             elif isinstance(built, Split):
@@ -237,11 +237,16 @@ def _one_item_transform(
             else chain.fake_items(replace(chain.known(takes), count="one"), 1)
         ).with_validity(FAKE_BAND)
         out = transform.transform(item, run)
-    failures = _band_kept(transform, item, out)
+    # Until masks are values, a step that gives a mask hands on the slide itself
+    # with its band narrowed.
+    makes_mask = transform.gives.type == "mask"
+    failures = [] if makes_mask else _band_kept(transform, item, out)
     if len(out) != 1 or out.keys != item.keys:
         failures.append(
             f"gave {len(out)} items with keys {out.keys}; a transform keeps them"
         )
+    if makes_mask:
+        return failures
     taken = Value(
         type=takes.type,
         dtype=takes.dtype,

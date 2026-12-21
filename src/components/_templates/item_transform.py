@@ -34,7 +34,7 @@ class MyComponentOptions(Options):
 class MyComponent(ItemTransform):
     """<One sentence: what it does and where to use it>.
 
-    `steps: [{use: my_component}, tiles, <model>]` in a pipeline; a model's
+    `{step: my_component, from: {…}}` in a pipeline; a model's
     `pre:` and `post:` cannot name it.
     """
 

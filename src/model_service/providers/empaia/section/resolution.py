@@ -23,11 +23,12 @@ if TYPE_CHECKING:
     from model_service.catalog.context import ResolveContext
     from model_service.catalog.errors import YamlPath
     from model_service.catalog.pipelines.declaration import Pipeline
+    from model_service.catalog.pipelines.inputs import PipelineInput
 
 
 WSI = "wsi"
-# The input types a pipeline need not declare, by input name.
-DEFAULT_INPUT_TYPES = {"slide": WSI, "region_of_interest": "rectangle"}
+# The EMPAIA type of an input that names none, by the input's value type.
+DEFAULT_INPUT_TYPES = {"slide": WSI, "regions": "rectangle"}
 PATH: YamlPath = ("providers", "empaia")
 
 
@@ -60,13 +61,13 @@ class ResolvedEmpaiaApp:
     viewer: ViewerConfig = field(default_factory=ViewerConfig)
 
     def mode_inputs(
-        self, mode: AppMode | None, required: Mapping[str, bool]
+        self, mode: AppMode | None, declared: Mapping[str, PipelineInput]
     ) -> list[str]:
         """The inputs a mode takes: every one standalone, the required ones in preprocessing.
 
         Args:
             mode: The mode.
-            required: Whether each input is required, the pipeline's `inputs`.
+            declared: The pipeline's `inputs`.
 
         Returns:
             Input names, in the pipeline's order.
@@ -74,7 +75,7 @@ class ResolvedEmpaiaApp:
         return [
             name
             for name in self.inputs
-            if mode is AppMode.STANDALONE or required.get(name, False)
+            if mode is AppMode.STANDALONE or declared[name].required
         ]
 
 
@@ -103,14 +104,18 @@ def resolve_empaia(
     if (
         slide is not None
         and modes.preprocessing is not None
-        and (needed := [n for n, r in pipeline.inputs.items() if r and n != slide])
+        and (
+            needed := [
+                n for n, i in pipeline.inputs.items() if i.required and n != slide
+            ]
+        )
     ):
         ctx.error(
             (*PATH, "modes", "preprocessing"),
             f"preprocessing starts a job with the slide alone, but {pipeline.id} "
             f"requires {', '.join(needed)}",
             "Standalone mode only, or an optional input",
-            "drop `preprocessing:` or make the input optional in its component",
+            "drop `preprocessing:` or declare the input `required: false`",
         )
     if inputs is None or slide is None or parameters is None or outputs is None:
         return None
@@ -156,13 +161,15 @@ def _inputs(
             (*PATH, "inputs", name),
             f"{pipeline.id} has no input `{name}`",
             f"Inputs: {', '.join(pipeline.inputs)}",
-            "list only inputs the components read",
+            "list only inputs the pipeline declares",
         )
         ok = False
     converters: dict[str, InputConverter] = {}
     for name in pipeline.inputs:
         declared = dict(fields.inputs.get(name, {}))
-        ead_type = declared.pop(TYPE, DEFAULT_INPUT_TYPES.get(name))
+        ead_type = declared.pop(
+            TYPE, DEFAULT_INPUT_TYPES.get(pipeline.inputs[name].type)
+        )
         path: YamlPath = (*PATH, "inputs", name)
         if ead_type is None:
             ctx.error(

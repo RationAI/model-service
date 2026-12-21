@@ -52,7 +52,7 @@ def cut_slide(
     inputs = {"slide": slide} | ({"region_of_interest": roi} if roi else {})
     narrowing: list[ItemTransform] = [TissueOtsu.from_options({})] if tissue else []
     if roi:
-        narrowing.append(Roi.from_options({"required": True}))
+        narrowing.append(Roi.from_options({}))
     return run_split(
         Tiles.from_options(options),
         inputs,

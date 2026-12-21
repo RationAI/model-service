@@ -17,7 +17,7 @@ from components import slots
 from model_service.catalog.models.fields import Fields as ModelFields
 from model_service.catalog.pipelines.document import Fields as PipelineFields
 from model_service.catalog.pipelines.parameters import ParameterRef
-from model_service.catalog.pipelines.references import ModelRef
+from model_service.catalog.pipelines.references import LoopRef, ModelRef, StepKeys
 from model_service.catalog.pipelines.section import PROVIDERS_CONFIG, PROVIDERS_DOC
 from tools.generate.empaia_schema import SECTION_SCHEMAS
 
@@ -35,15 +35,20 @@ MODEL_SUMMARY = (
     "Model files: a loader, a runtime, transforms, and what goes in and out."
 )
 PIPELINE_SUMMARY = (
-    "Pipeline files: steps (which may call models) and the output's name."
+    "Pipeline files: inputs, steps (which may call models) and loops, and the "
+    "values they publish."
 )
 
 
-def with_use(component: type[Component]) -> type[BaseModel]:
-    """A component's options plus the `use:` key that names it.
+def with_use(
+    component: type[Component], key: str = "use", *bound: type[BaseModel]
+) -> type[BaseModel]:
+    """A component's options plus the key that names it.
 
     Args:
         component: A component class.
+        key: The key that names it: `use` in a model file, `step` in a pipeline.
+        *bound: Bases that add the keys a pipeline step binds with.
 
     Returns:
         A model titled `<name> (<kind>)`, which forbids unknown keys as the
@@ -52,12 +57,14 @@ def with_use(component: type[Component]) -> type[BaseModel]:
     namespace = {
         "__module__": component.__module__,
         "__doc__": first_paragraph(component.__doc__),
-        "__annotations__": {"use": Literal[component.name]},
-        "model_config": ConfigDict(title=f"{component.name} ({component.kind})"),
-        "use": Field(description=f"The {component.kind} `{component.name}`."),
+        "__annotations__": {key: Literal[component.name]},
+        "model_config": ConfigDict(
+            title=f"{component.name} ({component.kind})", populate_by_name=True
+        ),
+        key: Field(description=f"The {component.kind} `{component.name}`."),
     }
     name = f"{component.kind}_{component.name}"
-    return cast("type[BaseModel]", type(name, (component.Options,), namespace))
+    return cast("type[BaseModel]", type(name, (component.Options, *bound), namespace))
 
 
 def with_bindings(model: type[BaseModel]) -> type[BaseModel]:
@@ -67,14 +74,16 @@ def with_bindings(model: type[BaseModel]) -> type[BaseModel]:
         model: What `with_use` gave.
 
     Returns:
-        A subclass in which each scalar option other than `use` is that
+        A subclass in which each scalar option other than its key is that
         option's type or a `ParameterRef`; the other options are unchanged.
     """
     schema = model.model_json_schema()
     defs = schema.get("$defs", {})
     fields: dict[str, Any] = {}
     for name, info in model.model_fields.items():
-        if name == "use" or not _scalar(schema["properties"][name], defs):
+        if name in {"use", "step", *StepKeys.model_fields} or not _scalar(
+            schema["properties"][name], defs
+        ):
             continue
         spec: dict[str, Any] = {"description": info.description}
         if not info.is_required():
@@ -98,6 +107,7 @@ def usable(
     registry: Registry,
     slot: Slot[Any],
     shape: Callable[[type[Component]], type[BaseModel]] = with_use,
+    key: str = "use",
 ) -> Any:
     """The type of one `{use: …}` value in a slot: any component usable there.
 
@@ -105,6 +115,7 @@ def usable(
         registry: The components.
         slot: The slot.
         shape: Gives the schema model of one component.
+        key: The key that names the component, which tells the union's models apart.
 
     Returns:
         A type for a pydantic field: one model, a union told apart by `use`,
@@ -116,7 +127,7 @@ def usable(
     if len(models) == 1:
         (model,) = models
         return model
-    return Annotated[Union[tuple(models)], Field(discriminator="use")]  # noqa: UP007
+    return Annotated[Union[tuple(models)], Field(discriminator=key)]  # noqa: UP007
 
 
 def _scalar(prop: dict[str, Any], defs: dict[str, Any]) -> bool:
@@ -273,14 +284,22 @@ def pipeline_schema(
     Returns:
         The file's model, for its JSON Schema.
     """
-    step = usable(registry, slots.STEPS, bindable) | ModelRef
+    step = usable(registry, slots.STEPS, bindable, "step") | ModelRef
+    inner = usable(registry, slots.STEPS, positional, "step") | _positional(ModelRef)
+    loop = create_model(
+        "loop",
+        __base__=LoopRef,
+        foreach=(step, Field(description=LoopRef.model_fields["foreach"].description)),
+        do=(list[inner], Field(description=LoopRef.model_fields["do"].description)),  # type: ignore[valid-type]
+        combine=(inner, Field(description=LoopRef.model_fields["combine"].description)),
+    )
     info = PipelineFields.model_fields
     return create_model(
         "pipeline",
         __base__=PipelineFields,
         __doc__=PIPELINE_SUMMARY,
         steps=(
-            list[step],  # type: ignore[valid-type]
+            list[step | loop],  # type: ignore[valid-type]
             Field(description=info["steps"].description),
         ),
         providers=(
@@ -291,15 +310,43 @@ def pipeline_schema(
 
 
 def bindable(component: type[Component]) -> type[BaseModel]:
-    """A component's schema model, its scalar options open to parameter bindings.
+    """A pipeline step's schema model, its scalar options open to parameter bindings.
 
     Args:
         component: A component usable in a pipeline file.
 
     Returns:
-        The model.
+        The model, with the keys `from:`, `keep_as:` and `publish:`.
     """
-    return with_bindings(with_use(component))
+    return with_bindings(with_use(component, "step", StepKeys))
+
+
+def positional(component: type[Component]) -> type[BaseModel]:
+    """The schema model of a step inside a loop, bound by position.
+
+    Args:
+        component: A component usable in a pipeline file.
+
+    Returns:
+        The model, without the binding keys.
+    """
+    return with_bindings(with_use(component, "step"))
+
+
+def _positional(model: type[ModelRef]) -> type[BaseModel]:
+    """A model step's schema inside a loop.
+
+    Args:
+        model: `ModelRef`.
+
+    Returns:
+        The model without the binding keys.
+    """
+    return create_model(
+        "model_in_loop",
+        __config__=ConfigDict(extra="forbid", title="model step"),
+        model=(str, Field(description=model.model_fields["model"].description)),
+    )
 
 
 def providers_schema(

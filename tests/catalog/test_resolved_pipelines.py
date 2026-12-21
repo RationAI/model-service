@@ -29,18 +29,22 @@ def catalog(tmp_path: Path) -> Catalog:
         "pipelines/a1.yaml",
         """
         summary: Scores tiles.
+        inputs:
+          slide: {type: slide, description: The slide.}
         parameters:
           stride_fraction: {default: 0.5}
           min_valid_fraction: {default: 0.0}
         steps:
-          - use: tiles
-            tile_size: 64
-            mpp: 0.5
-            stride_fraction: {parameter: stride_fraction}
-            min_valid_fraction: {parameter: min_valid_fraction}
-          - {model: m1}
-          - {use: stitch}
-        output: heatmap
+          - foreach:
+              step: tiles
+              from: {slide: slide}
+              tile_size: 64
+              mpp: 0.5
+              stride_fraction: {parameter: stride_fraction}
+              min_valid_fraction: {parameter: min_valid_fraction}
+            do: [{model: m1}]
+            combine: {step: stitch}
+            publish: heatmap
         """,
     )
     return load_catalog(root, registry=REGISTRY)
@@ -56,24 +60,31 @@ def test_a_run_resolves_every_option_and_names_its_models(
         "stride_fraction": 0.25,
         "min_valid_fraction": 0.0,
     }
+    assert resolved.document["inputs"] == {
+        "slide": {"type": "slide", "required": True, "description": "The slide."}
+    }
     assert resolved.document["steps"] == [
         {
-            "use": "tiles",
-            "tile_size": 64,
-            "mpp": 0.5,
-            "stride_fraction": 0.25,
-            "min_valid_fraction": 0.0,
-        },
-        {"model": "m1"},
-        {"use": "stitch"},
+            "foreach": {
+                "step": "tiles",
+                "from": {"slide": "slide"},
+                "tile_size": 64,
+                "mpp": 0.5,
+                "stride_fraction": 0.25,
+                "min_valid_fraction": 0.0,
+            },
+            "do": [{"model": "m1"}],
+            "combine": {"step": "stitch"},
+            "publish": "heatmap",
+        }
     ]
-    assert resolved.document["output"] == "heatmap"
     assert set(resolved.document) == {
         "id",
         "summary",
         "parameters",
+        "inputs",
         "steps",
-        "output",
+        "published",
         "models",
         "digest",
     }
@@ -133,8 +144,12 @@ def test_the_runner_reads_back_a_model_that_takes_another_models_output(
         root,
         "pipelines/a1.yaml",
         """
-        steps: [{use: tiles, tile_size: 64, mpp: 0.5}, {model: encoder}, {model: classifier}, {use: stitch}]
-        output: heatmap
+        inputs: {slide: {type: slide}}
+        steps:
+          - foreach: {step: tiles, from: {slide: slide}, tile_size: 64, mpp: 0.5}
+            do: [{model: encoder}, {model: classifier}]
+            combine: {step: stitch}
+            publish: heatmap
         """,
     )
     resolved = resolve_run(load_catalog(root, registry=REGISTRY), "a1")
