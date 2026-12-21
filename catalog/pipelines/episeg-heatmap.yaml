@@ -22,5 +22,4 @@ steps:
     do:
       - {model: episeg-1}
     combine: {step: stitch}
-    keep_as: scores
-  - {step: score_pyramid, from: {scores: scores}, publish: heatmap}
+  - {step: score_pyramid, publish: heatmap}
