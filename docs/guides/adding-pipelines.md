@@ -69,7 +69,7 @@ Any other key is an error.
 
 Each input has a `type` and, optionally, `required` (default `true`) and `description`. The types are `slide`, `regions` (a GeoJSON file in the `regions` data format) and `image` (a pyramidal image over the whole slide, in which any non-zero pixel means keep). An input with `required: false` may be missing from a run; its value is written `regions?`, and only an argument that takes `regions?` accepts it. A required value fits an argument that takes the optional kind, but not the other way round.
 
-Until masks are ordinary values, the engine reads the slide from `slide` and the optional and mask inputs by fixed names: `slide`, `region_of_interest` and `tissue_mask`. Other names are refused.
+A run reads each input it is given before the first step, under the name the file declares. A name is free to choose; `slide` is not special.
 
 ### `steps`
 
@@ -84,6 +84,8 @@ Keys beside `step` or `model` that are not `from`, `keep_as` or `publish` are th
 `from` binds the step's arguments to names: `from: {slide: slide, regions: region_of_interest}`. A step has a **main argument**, and when `from` leaves it out, it takes the value of the step above. The first step has no step above and needs `from`. An argument that takes a list is written `masks: [tissue, roi]` and may be left out, which gives an empty list; every other argument must be bound. [Components](../reference/components.md) lists each component's arguments and what it gives.
 
 `keep_as: <name>` makes the step's value readable by later steps under that name. Inputs, parameters and kept values share one namespace, so a name appears once. `publish: <name>` writes the value as an output file. A published name differs from every other published name, input and parameter; it may equal the same step's `keep_as`. A pipeline publishes one value for now.
+
+A run runs the top-level steps in order and holds the inputs and every value a step gives until the last step that reads it is done, then releases it: a score map kept for a later step stays on disk only until that step has read it. The published value is written as its step ends.
 
 The loader follows each value from its input through every step and reports the first step that takes something other than it is given: value type, dtype, shape, resolution, and one item or many. In practice that means the `tile_size` and `mpp` of `tiles` must equal the height and width in the model's `input.shape` and its `input.mpp`. Cut tiles at the encoder's input size rather than adding a [`resize`](../reference/components.md#resize-transform) step: `resize` changes the magnification, and the `mpp` check does not see it.
 
@@ -102,7 +104,7 @@ A pipeline with only `tiles` sends every grid tile of the slide to the model, gl
 - `roi`: the regions the caller sends as the run input `region_of_interest`.
 - `score_threshold`: cells of a stitched score map at or above `threshold`.
 
-Put them before the loop they should affect, keep each one with `keep_as`, and list every one of them, in order, in the `masks` of `tiles`. Several combine, and a tile must pass every one. `min_valid_fraction` of `tiles` sets how much of a tile each mask must mark valid; at the default `0.0` any valid pixel is enough. A tile only needs to share some area with one `roi` region. A mask file whose width-to-height ratio differs from the slide's by more than 2% is refused. A run refuses a slide with no level within 1.5x of the `mpp` it reads at, instead of reading another resolution. A level up to 1.5x off is read as it is, without resizing, so tiles can be that far from the model's resolution. A slide whose levels step by 4, such as a 40x Aperio SVS, has no level in range for the catalog models and is refused.
+Put them before the loop they should affect, keep each one with `keep_as`, and list the ones that loop should cut with in the `masks` of `tiles`; a mask made from a score map, such as `score_threshold`, reads only that map, so list the earlier masks again. Several combine, and a tile must pass every one. `min_valid_fraction` of `tiles` sets how much of a tile each mask must mark valid; at the default `0.0` any valid pixel is enough. A tile only needs to share some area with one `roi` region. A mask file whose width-to-height ratio differs from the slide's by more than 2% is refused. A run refuses a slide with no level within 1.5x of the `mpp` it reads at, instead of reading another resolution. A level up to 1.5x off is read as it is, without resizing, so tiles can be that far from the model's resolution. A slide whose levels step by 4, such as a 40x Aperio SVS, has no level in range for the catalog models and is refused.
 
 ### `parameters`
 

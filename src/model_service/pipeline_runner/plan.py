@@ -1,26 +1,19 @@
-"""A compiled plan: the stages of one run, each ended by a gather.
+"""A compiled plan: the stages of one run, in the order the file lists them.
 
-A pipeline is one chain through which a value flows: maps, splits and gathers
-in a list. `compile_plan` cuts the list into stages at the gathers. A stage
-starts from one item (the slide, or what the gather before it made) and maps
-it. Then it either ends, or fans out: a split makes many items, the stage
-streams them through more maps, and a gather ends it by making one again. A
-stage has at most one split, because a split takes one item and the value
-after it is many. The last stage has no fan when a model maps the whole slide
-to one item; a gather that ends the list is not followed by an empty stage. The
-final value is one item, which the engine writes in its value type's format.
-
-The load-time walk (`chain.follow`) already checked every link and recorded
-the value before it, so compiling only sorts the links by kind. It is the one
-place that asks which kind a link is. A plan holds component instances, which
-keep state while they run, so a plan is built for one run.
+A pipeline is a list of top-level steps and loops, each taking values by name
+and giving one. `compile_plan` makes each a stage: a step is one map; a loop is
+one stage that splits its item, streams the pieces through the maps of `do:` and
+gathers them into one item again. The load-time check (`checks`) already bound
+every argument to the key of a value, so compiling only builds the components and
+works out when each value has been read for the last time.
 
 The maps of a stage are mappers, each turning a batch of items into one. A
 transform step runs in the read pool; a model step awaits its handle. Both
 take items and give items, so a stage applies them in order without asking
 which is which. A model's replica sees bare arrays: the mapper puts back the
-placements. The gather of a stage learns the last model before it, the
-producer, from the plan when it opens.
+placements. The gather of a loop learns the last model before it, the
+producer, from the plan when it opens. A plan holds component instances, which
+keep state while they run, so a plan is built for one run.
 """
 
 from __future__ import annotations
@@ -29,20 +22,31 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
-from components import Gather, InvalidInvocation, Items, ItemTransform, Producer, Split
+from components import (
+    Gather,
+    InvalidInvocation,
+    Items,
+    ItemTransform,
+    Others,
+    Producer,
+    Split,
+    Value,
+)
 from model_service.catalog.pipelines import ModelStep
+from model_service.catalog.pipelines.steps import Loop, Step, stage_key
 from model_service.pipeline_runner.models import model_call
 from model_service.pipeline_runner.threads import in_thread
 
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Iterator, Mapping
     from concurrent.futures import Executor
 
-    from components import RunContext, Value
     from model_service.catalog.models import Model
     from model_service.catalog.pipelines import Pipeline
+    from model_service.catalog.pipelines.inputs import PipelineInput
     from model_service.catalog.pipelines.output import PipelineOutput
+    from model_service.catalog.pipelines.steps import PipelineStep, Reads
     from model_service.pipeline_runner.models import ModelHandle
 
 
@@ -58,12 +62,12 @@ class Mapper(ABC):
     batch_size: int = 1
 
     @abstractmethod
-    async def apply(self, items: Items, run: RunContext, pool: Executor) -> Items:
+    async def apply(self, items: Items, others: Others, pool: Executor) -> Items:
         """Map some items.
 
         Args:
-            items: The items, with their placements.
-            run: The run's artifacts.
+            items: The items bound to the main argument, with their placements.
+            others: What the step bound to the other arguments, by name.
             pool: The read pool, for what blocks.
 
         Returns:
@@ -83,25 +87,25 @@ class TransformMapper(Mapper):
         self._transform = transform
         self.label = transform.name
 
-    async def apply(self, items: Items, run: RunContext, pool: Executor) -> Items:
+    async def apply(self, items: Items, others: Others, pool: Executor) -> Items:
         """Run the transform's `transform` in the pool.
 
         Args:
             items: The items.
-            run: The run's artifacts.
+            others: What the step bound to the other arguments, by name.
             pool: The read pool.
 
         Returns:
             What the transform gives.
         """
-        return await in_thread(pool, self._transform.transform, items, run)
+        return await in_thread(pool, self._transform.transform, items, others)
 
 
 class ModelMapper(Mapper):
     """A model step: each item is its own call to the model's handle.
 
-    The items it gives keep their keys, placements and band. The replica never
-    sees the band; the mapper puts it back.
+    The items it gives keep their keys and placements. The replica never sees
+    them; the mapper puts them back.
     """
 
     def __init__(self, model: Model, handle: ModelHandle) -> None:
@@ -118,12 +122,12 @@ class ModelMapper(Mapper):
         # waiting out `wait_s` half empty.
         self.batch_size = model.batching.max_size
 
-    async def apply(self, items: Items, run: RunContext, pool: Executor) -> Items:
+    async def apply(self, items: Items, others: Others, pool: Executor) -> Items:
         """Call the model on each item's value.
 
         Args:
             items: The items; their values are what the model takes.
-            run: Unused.
+            others: Unused.
             pool: Unused.
 
         Returns:
@@ -153,12 +157,12 @@ class ModelMapper(Mapper):
 
 @dataclass(frozen=True)
 class Fan:
-    """Where a stage splits its item and gathers the pieces.
+    """A loop's split, the maps of each piece and the gather.
 
     Attributes:
         split: The split.
         after_split: Maps of each piece the split cut.
-        gather: The gather that ends the stage.
+        gather: The gather that ends the loop.
         collects: The value it collects, with every size the chain knows.
         producer: The last model among the maps of each piece, which the
             gather is told even when no piece is made.
@@ -178,16 +182,30 @@ class Fan:
 
 @dataclass(frozen=True)
 class Stage:
-    """One stage: maps on the starting item, then a fan out and in, or the end.
+    """One top-level step or loop: what it reads, what it does and what it frees.
+
+    A stage has a `step` or a `fan`, never both: one map of the main
+    argument's items, or a loop.
 
     Attributes:
-        before_split: Maps of the one starting item.
-        fan: The split, its pieces' maps and the gather; None for the last
-            stage when it maps one item throughout.
+        key: Where its value is held in the run's store.
+        main: The key of the value its main argument takes.
+        others: The keys of the values its other arguments take.
+        step: The map, for a stage that is one step.
+        fan: The loop, for a stage that is one.
+        publish: Whether its value is the pipeline's output.
+        done: The keys of the values nothing reads after this stage, which the
+            run releases once it is done: an input or an earlier value for
+            the last time, or its own value if nothing reads it.
     """
 
-    before_split: tuple[Mapper, ...] = ()
-    fan: Fan | None = None
+    key: str
+    main: str
+    others: Reads
+    step: Mapper | None
+    fan: Fan | None
+    publish: bool
+    done: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -196,19 +214,25 @@ class Plan:
 
     Attributes:
         name: What logs call the run.
-        stages: The stages in order; at least one. Each but the last ends in a
-            gather; the last does too when a gather ends the chain.
-        output: The pipeline's output: the final value, one item, is written
-            in its format.
+        inputs: The declared inputs, which the run reads into the store.
+        stages: The stages in order; at least one.
+        output: The pipeline's output: the published value, one item, is
+            written in its format.
     """
 
     name: str
+    inputs: Mapping[str, PipelineInput]
     stages: tuple[Stage, ...]
     output: PipelineOutput
 
+    @property
+    def loops(self) -> int:
+        """The number of loops, each of which has an equal share of progress."""
+        return sum(stage.fan is not None for stage in self.stages)
+
 
 def compile_plan(pipeline: Pipeline, handles: Mapping[str, ModelHandle]) -> Plan:
-    """Cut a pipeline into stages, with a new instance of each component.
+    """Make a stage of each step and loop, with a new instance of each component.
 
     Args:
         pipeline: The pipeline, loaded and checked.
@@ -224,28 +248,92 @@ def compile_plan(pipeline: Pipeline, handles: Mapping[str, ModelHandle]) -> Plan
     missing = sorted(set(pipeline.models) - set(handles))
     if missing:
         raise ValueError(f"no handle for the models {missing}")
-    stages: list[Stage] = []
-    before: list[Mapper] = []
-    after: list[Mapper] = []
-    cut: Split | None = None
-    for step, link in zip(pipeline.chain, pipeline.links, strict=True):
-        mapper: Mapper
-        match step:
-            case ModelStep(model=model):
-                mapper = ModelMapper(model, handles[model.id])
-            case Split():
-                cut = step.fresh()
-                continue
-            case Gather() if cut is not None:
-                fan = Fan(cut, tuple(after), step.fresh(), link.incoming, link.producer)
-                stages.append(Stage(tuple(before), fan))
-                before, after, cut = [], [], None
-                continue
-            case ItemTransform():
-                mapper = TransformMapper(step.fresh())
-            case _:
-                raise TypeError(f"{step.label} cannot sit in a chain here")
-        (before if cut is None else after).append(mapper)
-    if before:
-        stages.append(Stage(tuple(before)))
-    return Plan(pipeline.id, tuple(stages), pipeline.output)
+    last: dict[str, int] = {}
+    for index, item in enumerate(pipeline.steps):
+        for key in _keys(item.head.reads):
+            last[key] = index
+    for index in range(len(pipeline.steps)):
+        last.setdefault(stage_key(index), index)
+    stages = []
+    for index, item in enumerate(pipeline.steps):
+        reads = dict(item.head.reads)
+        main = reads.pop(item.head.source.main)
+        stages.append(
+            Stage(
+                stage_key(index),
+                str(main),
+                reads,
+                *_work(item, handles),
+                item.publish is not None,
+                tuple(key for key, at in last.items() if at == index),
+            )
+        )
+    return Plan(pipeline.id, pipeline.inputs, tuple(stages), pipeline.output)
+
+
+def _keys(reads: Reads) -> Iterator[str]:
+    """The keys a step reads.
+
+    Args:
+        reads: Each argument to the key of its value, or the keys of a list.
+
+    Yields:
+        Every key, once per argument it is bound to.
+    """
+    for key in reads.values():
+        yield from (key,) if isinstance(key, str) else key
+
+
+def _work(
+    item: Step | Loop, handles: Mapping[str, ModelHandle]
+) -> tuple[Mapper | None, Fan | None]:
+    """The map or the loop a step or loop runs.
+
+    Args:
+        item: The step or loop.
+        handles: Each model's handle by ID.
+
+    Returns:
+        The map and the loop; one of them is None.
+    """
+    match item:
+        case Step(source=source):
+            return _mapper(source, handles), None
+        case Loop(
+            split=Step(source=Split() as split),
+            do=do,
+            combine=Step(source=Gather() as gather),
+        ):
+            collects = (do[-1] if do else item.split).gives
+            assert collects is not None
+            producer = None
+            for step in do:
+                producer = step.source.producer_after(producer)
+            fan = Fan(
+                split.fresh(),
+                tuple(_mapper(s.source, handles) for s in do),
+                gather.fresh(),
+                collects,
+                producer,
+            )
+            return None, fan
+    raise TypeError("a loop is a split, maps and a gather")
+
+
+def _mapper(source: PipelineStep, handles: Mapping[str, ModelHandle]) -> Mapper:
+    """The map a step makes of its items.
+
+    Args:
+        source: The component or model the step calls.
+        handles: Each model's handle by ID.
+
+    Returns:
+        The mapper.
+    """
+    match source:
+        case ModelStep(model=model):
+            return ModelMapper(model, handles[model.id])
+        case ItemTransform():
+            return TransformMapper(source.fresh())
+        case _:
+            raise TypeError(f"{source.label} cannot sit in a chain here")

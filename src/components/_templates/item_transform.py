@@ -1,8 +1,8 @@
-"""The `my_component` item transform: <what it does to the slide or its band>.
+"""The `my_component` item transform: <what it makes from the slide>.
 
 Copy to `src/components/transforms/<name>.py` and replace
 `my_component`, `MyComponent` and the placeholders in <angle brackets>.
-Use it when the transform needs its items' placements, band or the run; one
+Use it when the transform needs its items' placements or other arguments; one
 that needs only the values starts from `transform.py`, so a model can use it.
 """
 
@@ -14,11 +14,11 @@ from typing import TYPE_CHECKING, Any, ClassVar
 import numpy as np
 from pydantic import Field
 
-from components import ItemTransform, Options, Value
+from components import MASK, Items, ItemTransform, Options, Validity, Value
 
 
 if TYPE_CHECKING:
-    from components import Items, RunContext
+    from components import Others
 
 
 class MyComponentOptions(Options):
@@ -41,20 +41,22 @@ class MyComponent(ItemTransform):
     name = "my_component"
     Options = MyComponentOptions
     example_options: ClassVar[dict[str, Any]] = {"size": 1024}
-    # An item transform states its counts: here the one slide in, the slide out.
+    # An item transform states its counts: here the one slide in, one mask out.
+    main: ClassVar[str] = "slide"
     takes: ClassVar[Value] = Value(type="slide", dtype="object", count="one")
-    gives: ClassVar[Value] = Value(type="slide", dtype="object", count="one")
+    gives: ClassVar[Value] = MASK
     options: MyComponentOptions
 
-    def transform(self, items: Items, run: RunContext) -> Items:
-        """Narrow the slide's band; keep every item, its key and placement.
+    def transform(self, items: Items, others: Others) -> Items:
+        """Make the mask of <where the slide is valid>.
 
         Args:
             items: The one item whose data is the open slide.
-            run: The run's artifacts, e.g. its slide and inputs.
+            others: What the step bound to the other arguments, by name.
 
         Returns:
-            The item with its band narrowed to <where it stays valid>.
+            The one item, keeping the slide's key and placement, whose band
+            says where the slide is valid.
         """
         # Raise InvalidInvocation(message) for a run input that can't be used: the
         # caller sees its message; any other exception is an internal error without it.
@@ -62,7 +64,7 @@ class MyComponent(ItemTransform):
         # The top-left corner of level 0, one cell per level pixel: a tile
         # passes where its window overlaps valid cells, so keep cells no larger
         # than a tile. Windows outside a raster do not pass.
-        corner = replace(run.level_placement(0), width=size, height=size)
-        return items.with_validity(
-            items.validity.narrow_raster(np.ones((size, size), dtype=bool), corner)
-        )
+        (placement,) = items.placements
+        corner = replace(placement, width=size, height=size)
+        band = Validity().narrow_raster(np.ones((size, size), dtype=bool), corner)
+        return Items.one(None, placement, items.keys[0], band)

@@ -1,4 +1,4 @@
-"""The item transforms that narrow the validity band: `tissue_otsu`, `mask_input`, `roi` and `score_threshold`.
+"""The item transforms that make masks: `tissue_otsu`, `mask_input`, `roi` and `score_threshold`.
 
 Masks have known yes/no blocks over `positional_slide` (3040 x 2280 px at level
 0), whose tissue level is 95 x 71 px, 32 level-0 pixels a pixel. With tiles of
@@ -8,6 +8,7 @@ through are worked out from level-0 coordinates by hand.
 
 from __future__ import annotations
 
+from contextlib import ExitStack
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
@@ -15,7 +16,7 @@ import numpy as np
 import pytest
 from shapely import box
 
-from components import InvalidInvocation, Items, Placement, Validity
+from components import InvalidInvocation, Items, Placement
 from components.slides.tissue import find_tissue
 from components.splits.tiles import Tiles
 from components.transforms.mask_input import MaskInput
@@ -24,8 +25,9 @@ from components.transforms.score_threshold import ScoreThreshold
 from components.transforms.tissue_otsu import TissueOtsu
 from components.value_types import regions
 from components.value_types.regions import Region
+from components.value_types.slide import as_input as as_slide
 from tests.components.helpers import fake_slide, mask_file
-from tests.components.helpers.splitting import run_split
+from tests.components.helpers.splitting import make_mask, run_split
 
 
 if TYPE_CHECKING:
@@ -128,7 +130,7 @@ def test_a_mask_input_refuses_an_unreadable_file(
     garbage = tmp_path / "mask.tiff"
     garbage.write_text("not an image")
 
-    with pytest.raises(InvalidInvocation, match="'tissue_mask' is not a readable"):
+    with pytest.raises(InvalidInvocation, match="'image' is not a readable"):
         corners(
             [MaskInput.from_options({})],
             positional,
@@ -137,22 +139,15 @@ def test_a_mask_input_refuses_an_unreadable_file(
         )
 
 
-def test_tissue_otsu_narrows_the_band_with_the_mask_find_tissue_makes(
+def test_tissue_otsu_gives_the_mask_find_tissue_makes(
     tmp_path: Path, pyramid: Path
 ) -> None:
-    from components import RunContext
+    with ExitStack() as stack:
+        slide = stack.enter_context(as_slide(pyramid, "slide"))
+        mask = make_mask(TissueOtsu.from_options({}), slide, {}, stack)
+        found = find_tissue(slide.values[0])
 
-    with RunContext({"slide": pyramid}) as run:
-        start = Validity()
-        band = (
-            TissueOtsu.from_options({})
-            .transform(run.slide_item().with_validity(start), run)
-            .validity
-        )
-        found = find_tissue(run.slide())
-
-    assert start.layers == ()
-    (layer,) = band.layers
+    (layer,) = mask.validity.layers
     np.testing.assert_array_equal(layer.pixels, found.pixels)
     assert layer.placement.level == found.level == 4
     assert layer.placement.level_size == (95, 71)
@@ -264,33 +259,18 @@ def test_a_tile_must_be_valid_by_more_than_the_minimum_fraction(
 CELLS = replace(LEVEL_0, width=80, height=60, scale=0.5)
 
 
-def threshold(
-    scores: np.ndarray,
-    tmp_path: Path,
-    slide: Path,
-    band: Validity | None = None,
-    **options: Any,
-) -> Items:
-    from components import RunContext
-
-    threshold = ScoreThreshold.from_options(options)
-    item = Items.one(scores, CELLS, validity=band or Validity())
-    with RunContext({"slide": slide}) as run:
-        out = threshold.transform(item, run)
-        assert out.values[0] is run.slide()
-    return out
+def threshold(scores: np.ndarray, **options: Any) -> Items:
+    return ScoreThreshold.from_options(options).transform(Items.one(scores, CELLS), {})
 
 
-def test_a_score_threshold_gives_the_slide_valid_where_cells_are_scored_and_high(
-    tmp_path: Path, positional: Path
-) -> None:
+def test_a_score_threshold_is_valid_where_cells_are_scored_and_high() -> None:
     scores = np.zeros((1, 30, 40), np.float32)
     scores[0, 4:10, 3:12] = 0.9
     scores[0, 20:25, 30:38] = 0.5
     # No tile scored the last four columns.
     scores[0, :, 36:] = np.nan
 
-    out = threshold(scores, tmp_path, positional, threshold=0.5)
+    out = threshold(scores, threshold=0.5)
 
     assert out.keys == ((),)
     expected = np.zeros((30, 40), bool)
@@ -300,22 +280,8 @@ def test_a_score_threshold_gives_the_slide_valid_where_cells_are_scored_and_high
     np.testing.assert_array_equal(layer.pixels, expected)
 
 
-def test_a_score_threshold_keeps_every_earlier_narrowing_of_the_map(
-    tmp_path: Path, positional: Path
-) -> None:
-    earlier = Validity().narrow_raster(np.ones((3, 4), bool), TISSUE_LEVEL)
-    scores = np.full((1, 30, 40), 0.9, np.float32)
-
-    out = threshold(scores, tmp_path, positional, band=earlier)
-
-    assert len(out.validity.layers) == 2
-    assert out.validity.layers[0] is earlier.layers[0]
-
-
-def test_a_map_with_nothing_at_the_threshold_leaves_nothing_valid(
-    tmp_path: Path, positional: Path
-) -> None:
-    out = threshold(np.full((1, 30, 40), 0.1, np.float32), tmp_path, positional)
+def test_a_map_with_nothing_at_the_threshold_leaves_nothing_valid() -> None:
+    out = threshold(np.full((1, 30, 40), 0.1, np.float32))
 
     (layer,) = out.validity.layers
     assert not layer.pixels.any()

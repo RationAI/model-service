@@ -12,7 +12,7 @@ steps, `combine:` a gather.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, ClassVar, Protocol
 
 from components import Argument, Producer
@@ -29,6 +29,22 @@ if TYPE_CHECKING:
 
 type Sources = Mapping[str, str | list[str]]
 """A step's `from:`: each argument's name, or list of names."""
+
+type Reads = Mapping[str, str | tuple[str, ...]]
+"""What a checked step reads: each argument, the main one first, to the key of
+the value it takes in the run's value store, or the keys of a list argument."""
+
+
+def stage_key(index: int) -> str:
+    """The run's value store key of the value the step at a position gives.
+
+    Args:
+        index: The position among the top-level steps and loops.
+
+    Returns:
+        The key.
+    """
+    return f"step {index}"
 
 
 class PipelineStep(Linkable, Protocol):
@@ -153,6 +169,7 @@ class Step:
         keep_as: The name later steps read its value under.
         publish: The name it is published under as a run output.
         gives: The value it gives, filled in by the check.
+        reads: What it reads, filled in by the check.
     """
 
     path: YamlPath
@@ -161,6 +178,17 @@ class Step:
     keep_as: str | None = None
     publish: str | None = None
     gives: Value | None = None
+    reads: Reads = field(default_factory=dict)
+
+    @property
+    def head(self) -> Step:
+        """The step that reads the arguments: itself."""
+        return self
+
+    @property
+    def steps(self) -> tuple[Step, ...]:
+        """The steps that call a component or model: itself."""
+        return (self,)
 
     def spelled_out(self) -> dict[str, Any]:
         """The step with every option written out.
@@ -199,6 +227,16 @@ class Loop:
     keep_as: str | None = None
     publish: str | None = None
     gives: Value | None = None
+
+    @property
+    def head(self) -> Step:
+        """The step that reads the arguments: the split."""
+        return self.split
+
+    @property
+    def steps(self) -> tuple[Step, ...]:
+        """The steps that call a component or model: split, per-item steps, gather."""
+        return (self.split, *self.do, self.combine)
 
     def spelled_out(self) -> dict[str, Any]:
         """The loop with every option written out.

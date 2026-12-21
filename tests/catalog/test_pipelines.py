@@ -375,23 +375,6 @@ def test_a_published_value_must_be_one_item_with_a_data_format(root: Path) -> No
     assert "mask" in error.what
 
 
-def test_the_engine_needs_the_masks_it_cuts_with_listed_in_order(root: Path) -> None:
-    """Until masks are values the engine narrows one item, so `masks:` lists every mask step."""
-    write(
-        root,
-        "pipelines/a1.yaml",
-        HEATMAP.replace(
-            "steps:\n",
-            "steps:\n  - {step: tissue_otsu, from: {slide: slide}, keep_as: tissue}\n",
-        ),
-    )
-
-    (error,) = errors(root)
-
-    assert (error.file, error.path) == (PATH, "steps[1].foreach")
-    assert "masks []" in error.what and "step 0" in error.what
-
-
 def test_a_score_threshold_refuses_scores_that_are_not_one_stitched_map(
     root: Path,
 ) -> None:

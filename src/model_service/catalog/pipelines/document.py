@@ -138,8 +138,6 @@ def build_pipeline(
         summary=fields.summary,
         parameters=declared,
         steps=checked.items,
-        chain=checked.chain,
-        links=checked.links,
         output=checked.outputs[0],
         inputs=declared_inputs,
         declaration=document,

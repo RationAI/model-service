@@ -1,21 +1,23 @@
-"""The `mask_input` item transform: narrows the slide's band to a mask the run was given."""
+"""The `mask_input` item transform: a mask of an image the run was given."""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, ClassVar
 
-from components import TISSUE_MASK, Argument, Value
+from components import Argument, Placement, Validity, Value
 from components.transforms._narrowing import SlideNarrowing
 
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from components import RunContext, Validity
+    from ratiopath.openslide import OpenSlide
+
+    from components import Others
 
 
 class MaskInput(SlideNarrowing):
-    """Narrows the band to a mask given as the run input `tissue_mask`.
+    """Makes a mask of an image the run was given.
 
     Tiles the slide only where a mask made elsewhere (by QC, by an earlier
     job, by hand) says yes. The `image` argument is a pyramidal image over
@@ -32,15 +34,15 @@ class MaskInput(SlideNarrowing):
         )
     }
 
-    def narrowed(self, band: Validity, run: RunContext) -> Validity:
-        """Add the mask file as a layer over the whole slide.
+    def narrowed(self, slide: OpenSlide, others: Others) -> Validity:
+        """Give the mask file as a layer over the whole slide.
 
         Args:
-            band: Where the slide is valid so far.
-            run: The run's artifacts.
+            slide: The open slide.
+            others: `image`, the item holding the file's path.
 
         Returns:
-            The band with the mask's layer added.
+            The band of the file's layer.
 
         Raises:
             InvalidInvocation: The input is not a readable image, or has no
@@ -48,5 +50,5 @@ class MaskInput(SlideNarrowing):
         """
         from components.slides.mask_file import read_mask
 
-        level, pixels = read_mask(run.inputs[TISSUE_MASK], TISSUE_MASK, run.slide())
-        return band.narrow_raster(pixels, run.level_placement(level))
+        level, pixels = read_mask(others["image"].values[0], "image", slide)
+        return Validity().narrow_raster(pixels, Placement.of_level(slide, level))

@@ -13,7 +13,7 @@ A component's kind decides where a catalog file may name it, and its folder must
 | Weights from a new source | loader (`Loader`) | `loaders/` | a model's `loader:` |
 | A new way to run weights | runtime (`Runtime`) | `runtimes/` | a model's `runtime:` |
 | A change to each item's value | transform (`Transform`) | `transforms/` | a model's `pre:` and `post:`, a pipeline's steps |
-| A step that needs tile positions, the validity band or the run | item transform (`ItemTransform`) | `transforms/` | a pipeline's steps only |
+| A step that needs tile positions or other arguments than the main one | item transform (`ItemTransform`) | `transforms/` | a pipeline's steps only |
 | A new way to cut one item into many | split (`Split`) | `splits/` | a pipeline's steps |
 | A new way to collect many items into one | gather (`Gather`) | `gathers/` | a pipeline's steps |
 | A new output file format | value type (not a component) | a module in `value_types/` | a `Value`'s `type` |
@@ -103,17 +103,17 @@ A wrong name or folder fails at import; the rest of a declaration (option descri
 
 A `Transform` implements `__call__(values)` on a bare array, one value per item stacked on the first axis, and returns one value per item in order. A model's `pre:` and `post:` can name it as well as a pipeline's steps.
 
-An `ItemTransform` implements `transform(items, run)` and gets the items with their keys, placements and validity band, plus the run's slide and inputs. It is a pipeline step only. Its `takes` and `gives` must state the same `count`. `read_level` and `score_threshold` are examples.
+An `ItemTransform` implements `transform(items, others)` and gets the items bound to its main argument with their keys and placements, and in `others` what the step bound to its other arguments, by name: an `Items`, `None` for an optional left out, or a list of `Items` for a list argument. It is a pipeline step only. Its `takes` and `gives` must state the same `count`. `read_level` and `score_threshold` are examples.
 
 ## Splits and Gathers
 
-What flows is `Items`: `keys`, `values` (`(items, *shape)`), one `Placement` per item and a `validity` band. A `Placement` is a window of a slide level in that level's pixels. The run is a `RunContext` (`src/components/_kinds/run_context.py`), which opens the slide and holds the local paths of the run's inputs.
+What flows is `Items`: `keys`, `values` (`(items, *shape)`), and one `Placement` per item. A `Placement` is a window of a slide level in that level's pixels. The slide is one item whose data is the open slide; `Placement.of_level(slide, level)` is a whole level. A run reads each input into the store before its first step, as its value type's `read` says, and passes it to the steps that bind it as an argument.
 
-**A split** implements `cut(item, run)` as a context manager that yields a `Cut`:
+**A split** implements `cut(item, others)` as a context manager that yields a `Cut`:
 
 - `grid`: a `Grid` describing how the item was cut. `grid.tile(key)` is the placement of one tile.
 - `keys`: every position in run order, `(y, x)` tile corners.
-- `load(key)`: reads the items at one key. It returns no item for a position the band rules out (`item.validity.passes(grid.tile(key))`).
+- `load(key)`: reads the items at one key. It returns no item for a position it leaves out, as `tiles` does for a tile a mask rules out.
 
 **A gather** keeps state for one run:
 
@@ -135,23 +135,22 @@ A pipeline step binds what a component reads with `from:`, and sets how it works
 
 The real implementations are `src/components/splits/tiles.py`, `src/components/gathers/stitch.py` and `src/components/gathers/stack.py`.
 
-## Validity Band and Narrowing Transforms
+## Masks
 
-Every `Items` carries a `Validity` band: the places where its data means anything, everywhere by default. `band.narrow_raster(pixels, placement)` and `band.narrow_regions(polygons)` return a smaller band; nothing widens one. `band.passes(placement, min_fraction)` answers whether a tile window is valid enough.
+The one item of a mask carries a `Validity` band: the places where the slide means anything, everywhere by default. `band.narrow_raster(pixels, placement)` and `band.narrow_regions(polygons)` return a smaller band; nothing widens one. `band.passes(placement, min_fraction)` answers whether a tile window is valid enough.
 
-A step that limits where later steps work is an item transform from the slide that gives a `mask` value and returns its input with a narrower band. For now the engine passes the slide on, so a `tiles` loop lists every such step under `masks`, in order. Derive from `SlideNarrowing` (`src/components/transforms/_narrowing.py`) and implement one method, as `roi` does:
+A step that limits where later steps work is an item transform from the slide that gives a `mask` value: one item that holds no data and carries the band. A `tiles` loop lists the masks it cuts with under `masks`, and cuts a tile only if every one lets it through. Derive from `SlideNarrowing` (`src/components/transforms/_narrowing.py`) and implement one method, as `roi` does:
 
 ```python
-def narrowed(self, band: Validity, run: RunContext) -> Validity:
-    from components.slides.tile_reader import read_regions
-
-    path = run.inputs.get(REGION_OF_INTEREST)
-    if path is None:
+def narrowed(self, slide: OpenSlide, others: Others) -> Validity:
+    band = Validity()
+    regions = others["regions"]
+    if regions is None:
         return band
-    return band.narrow_regions(r.geometry for r in read_regions(path))
+    return band.narrow_regions(r.geometry for r in regions.values[0])
 ```
 
-Only a transform whose `gives` is the mask may change the band. The conformance suite checks that.
+Masks are values of a temporary shape: a later change makes them values of their own.
 
 ## Loaders and Runtimes
 

@@ -15,13 +15,12 @@ from model_service.catalog.pipelines.parameters import InvalidParameters
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
-    from model_service.catalog.chain import Link
     from model_service.catalog.models import Model
     from model_service.catalog.pipelines.inputs import PipelineInput
     from model_service.catalog.pipelines.output import PipelineOutput
     from model_service.catalog.pipelines.parameters import Parameter
     from model_service.catalog.pipelines.section import PipelineSection
-    from model_service.catalog.pipelines.steps import Loop, PipelineStep, Step
+    from model_service.catalog.pipelines.steps import Loop, Step
 
 
 @dataclass(frozen=True)
@@ -34,11 +33,6 @@ class Pipeline:
         parameters: What callers may change, by name.
         steps: The steps and loops as the file declares them, each with the
             value it gives.
-        chain: The component and model steps the engine runs, in order: a
-            loop as its split, `do:` steps and `combine:` step.
-        links: One link per entry of `chain`, as the load-time walk met it:
-            the value before the step and what it takes and gives there. The
-            runner compiles from them without checking the chain again.
         output: The published value: its name and the value, one item.
         inputs: The declared inputs, by name.
         declaration: The file after the environment's patch.
@@ -52,8 +46,6 @@ class Pipeline:
     summary: str
     parameters: Mapping[str, Parameter]
     steps: tuple[Step | Loop, ...]
-    chain: tuple[PipelineStep, ...]
-    links: tuple[Link, ...] = field(compare=False, repr=False)
     output: PipelineOutput
     inputs: Mapping[str, PipelineInput]
     declaration: dict[str, Any] = field(compare=False, repr=False)
@@ -63,7 +55,12 @@ class Pipeline:
     @property
     def models(self) -> dict[str, Model]:
         """The models the model steps call, by ID, in step order."""
-        return {m.id: m for s in self.chain for m in s.models()}
+        return {
+            m.id: m
+            for item in self.steps
+            for step in item.steps
+            for m in step.source.models()
+        }
 
     def offer[T](self, section: PipelineSection[T]) -> T | None:
         """How a provider offers the pipeline.

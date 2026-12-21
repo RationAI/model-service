@@ -53,6 +53,10 @@ class Argument:
     many: bool = False
 
 
+type Others = Mapping[str, Any]
+"""The values a step bound to its arguments other than the main one, by name: an
+`Items`, `None` for an optional left out, or a list of `Items` for a list argument."""
+
 RESERVED = frozenset(
     {"step", "model", "from", "keep_as", "publish", "foreach", "do", "combine"}
 )

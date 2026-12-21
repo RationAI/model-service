@@ -77,6 +77,7 @@ def loop(
     masks: str = "",
     split: str = "tiles",
     keys: str = "",
+    slide: str = "slide",
 ) -> str:
     """One `foreach` entry of `steps:`, in flow style.
 
@@ -87,11 +88,12 @@ def loop(
         masks: The kept masks `tiles` reads, comma-separated.
         split: The split's component.
         keys: Keys of the loop itself, e.g. `publish: heatmap`.
+        slide: The input the split reads.
 
     Returns:
-        The entry; the split reads the input `slide`.
+        The entry.
     """
-    reads = f"slide: slide, masks: [{masks}]" if masks else "slide: slide"
+    reads = f"slide: {slide}, masks: [{masks}]" if masks else f"slide: {slide}"
     after = f", {keys}" if keys else ""
     return (
         f"{{foreach: {{step: {split}, from: {{{reads}}}, {tiles}}}, "

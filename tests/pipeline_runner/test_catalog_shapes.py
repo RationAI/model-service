@@ -129,6 +129,7 @@ def test_a_read_level_then_a_whole_slide_model_gets_the_level_in_one_piece(
         },
     )
     seen: list[np.ndarray] = []
+    progress: list[float] = []
 
     def red_share(image: np.ndarray) -> np.ndarray:
         seen.append(np.array(image))
@@ -139,8 +140,11 @@ def test_a_read_level_then_a_whole_slide_model_gets_the_level_in_one_piece(
         {"slide": positional},
         tmp_path / "score.npz",
         {"whole": FakeHandle(red_share)},
+        report_progress=progress.append,
     )
 
+    # No loop splits the work, so the run reports once, when it is done.
+    assert progress == [1.0]
     level = level_pixels(positional, 1.0)
     assert len(seen) == 1
     np.testing.assert_array_equal(seen[0], level)

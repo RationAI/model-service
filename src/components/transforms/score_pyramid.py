@@ -8,7 +8,7 @@ from components import Items, ItemTransform, Value
 
 
 if TYPE_CHECKING:
-    from components import RunContext
+    from components import Others
 
 
 class ScorePyramid(ItemTransform):
@@ -30,12 +30,12 @@ class ScorePyramid(ItemTransform):
         type="score_pyramid", dtype="float32", shape=None, count="one"
     )
 
-    def transform(self, items: Items, run: RunContext) -> Items:
+    def transform(self, items: Items, others: Others) -> Items:
         """Give the map as it came.
 
         Args:
-            items: The one stitched map, with its placement and band.
-            run: Unused.
+            items: The one stitched map, with its placement.
+            others: Unused.
 
         Returns:
             The same items.

@@ -1272,7 +1272,7 @@
     },
     "components__transforms__mask_input__transform_mask_input__1": {
       "additionalProperties": false,
-      "description": "Narrows the band to a mask given as the run input `tissue_mask`.",
+      "description": "Makes a mask of an image the run was given.",
       "properties": {
         "step": {
           "const": "mask_input",
@@ -1286,7 +1286,7 @@
     },
     "components__transforms__mask_input__transform_mask_input__2": {
       "additionalProperties": false,
-      "description": "Narrows the band to a mask given as the run input `tissue_mask`.",
+      "description": "Makes a mask of an image the run was given.",
       "properties": {
         "from": {
           "anyOf": [
@@ -1862,7 +1862,7 @@
     },
     "components__transforms__roi__transform_roi__1": {
       "additionalProperties": false,
-      "description": "Narrows the band to the regions of interest the run was given.",
+      "description": "Makes a mask of the regions of interest the run was given.",
       "properties": {
         "step": {
           "const": "roi",
@@ -1876,7 +1876,7 @@
     },
     "components__transforms__roi__transform_roi__2": {
       "additionalProperties": false,
-      "description": "Narrows the band to the regions of interest the run was given.",
+      "description": "Makes a mask of the regions of interest the run was given.",
       "properties": {
         "from": {
           "anyOf": [
@@ -2114,7 +2114,7 @@
     },
     "components__transforms__score_threshold__transform_score_threshold__1": {
       "additionalProperties": false,
-      "description": "Turns a stitched score map into a limit on where the steps after it work.",
+      "description": "Turns a stitched score map into a mask of where the steps after it work.",
       "properties": {
         "threshold": {
           "anyOf": [
@@ -2143,7 +2143,7 @@
     },
     "components__transforms__score_threshold__transform_score_threshold__2": {
       "additionalProperties": false,
-      "description": "Turns a stitched score map into a limit on where the steps after it work.",
+      "description": "Turns a stitched score map into a mask of where the steps after it work.",
       "properties": {
         "from": {
           "anyOf": [
@@ -2396,7 +2396,7 @@
     },
     "components__transforms__tissue_otsu__transform_tissue_otsu__1": {
       "additionalProperties": false,
-      "description": "Finds tissue on the slide's coarse level and narrows the band to it.",
+      "description": "Finds tissue on the slide's coarse level and makes a mask of it.",
       "properties": {
         "step": {
           "const": "tissue_otsu",
@@ -2410,7 +2410,7 @@
     },
     "components__transforms__tissue_otsu__transform_tissue_otsu__2": {
       "additionalProperties": false,
-      "description": "Finds tissue on the slide's coarse level and narrows the band to it.",
+      "description": "Finds tissue on the slide's coarse level and makes a mask of it.",
       "properties": {
         "from": {
           "anyOf": [

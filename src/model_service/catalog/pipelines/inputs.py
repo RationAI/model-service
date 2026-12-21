@@ -24,9 +24,11 @@ from components.value_types import VALUE_TYPES
 
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
+    from contextlib import AbstractContextManager
+    from pathlib import Path
 
-    from components import Value
+    from components import Items, Value
     from model_service.catalog.context import ResolveContext
     from model_service.catalog.errors import YamlPath
 
@@ -64,12 +66,14 @@ class PipelineInput:
         required: Whether a run must give it.
         description: What it is.
         value: The value a step reading it gets: optional if not required.
+        read: Opens the input's file as that value; see `ValueType.read`.
     """
 
     type: str
     required: bool
     description: str
     value: Value
+    read: Callable[[Path, str], AbstractContextManager[Items]]
 
 
 def resolve(
@@ -87,10 +91,8 @@ def resolve(
     found: dict[str, PipelineInput] = {}
     readable = sorted(n for n, t in VALUE_TYPES.items() if t.input is not None)
     for name, declared in fields.items():
-        taken = (
-            VALUE_TYPES[declared.type].input if declared.type in VALUE_TYPES else None
-        )
-        if taken is None:
+        value_type = VALUE_TYPES.get(declared.type)
+        if value_type is None or value_type.input is None or value_type.read is None:
             ctx.error(
                 (*PATH, name, "type"),
                 f"no input type `{declared.type}`",
@@ -102,6 +104,7 @@ def resolve(
             declared.type,
             declared.required,
             declared.description,
-            replace(taken, optional=not declared.required),
+            replace(value_type.input, optional=not declared.required),
+            value_type.read,
         )
     return None if len(found) != len(fields) else found

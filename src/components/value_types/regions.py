@@ -12,6 +12,7 @@ converters write it from the annotations a user drew.
 from __future__ import annotations
 
 import json
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any, Literal, Self
 
@@ -20,7 +21,7 @@ from shapely import make_valid
 from shapely.errors import ShapelyError
 from shapely.geometry import mapping, shape
 
-from components import Value
+from components import UNPLACED, InvalidInvocation, Items, Value
 from components.value_types.declaration import (
     Format,
     UnsupportedFormat,
@@ -29,6 +30,7 @@ from components.value_types.declaration import (
 
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from pathlib import Path
 
     from shapely.geometry.base import BaseGeometry
@@ -168,6 +170,29 @@ def polygonal(geometry: BaseGeometry) -> BaseGeometry:
     return make_valid(geometry, method="structure", keep_collapsed=False)
 
 
+@contextmanager
+def as_input(path: Path, name: str) -> Iterator[Items]:
+    """Read the regions a run was given as the one item.
+
+    Args:
+        path: The file.
+        name: The input's name, for error messages.
+
+    Yields:
+        The one item whose data is the tuple of regions.
+
+    Raises:
+        InvalidInvocation: The file is not a feature collection of polygons.
+    """
+    try:
+        regions = read(path)
+    except (OSError, ValueError) as error:
+        raise InvalidInvocation(
+            f"input {name!r} is not a GeoJSON feature collection of polygons"
+        ) from error
+    yield Items.one(regions, UNPLACED)
+
+
 VALUE_TYPE = ValueType(
     description=(
         "Named areas in level-0 pixels; callers send them as an input, such "
@@ -175,4 +200,5 @@ VALUE_TYPE = ValueType(
     ),
     format=FORMAT,
     input=Value(type="regions", dtype="object", count="one"),
+    read=as_input,
 )

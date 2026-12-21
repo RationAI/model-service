@@ -1,23 +1,25 @@
-"""The base of the item transforms that take the slide and give it back with a narrower band."""
+"""The base of the item transforms that take the slide and give a mask."""
 
 from __future__ import annotations
 
 from abc import abstractmethod
 from typing import TYPE_CHECKING, ClassVar
 
-from components import MASK, ItemTransform, Value
+from components import MASK, Items, ItemTransform, Value
 
 
 if TYPE_CHECKING:
-    from components import Items, RunContext, Validity
+    from ratiopath.openslide import OpenSlide
+
+    from components import Others, Validity
 
 
 class SlideNarrowing(ItemTransform):
-    """An item transform from the slide to a mask whose only work is to narrow the band.
+    """An item transform from the slide to a mask.
 
-    A subclass says where the value stays valid by implementing `narrowed`.
-    Until masks are values of their own, the mask it gives is the slide's band
-    itself: the item flows on as the slide, narrowed.
+    A subclass says where the slide stays valid by implementing `narrowed`.
+    Until masks are values of their own, the mask it gives is that band: an
+    item that holds no data, with the slide's placement.
     """
 
     main: ClassVar[str] = "slide"
@@ -25,25 +27,26 @@ class SlideNarrowing(ItemTransform):
     gives: ClassVar[Value] = MASK
 
     @abstractmethod
-    def narrowed(self, band: Validity, run: RunContext) -> Validity:
-        """The band after this transform.
+    def narrowed(self, slide: OpenSlide, others: Others) -> Validity:
+        """Where the slide is valid.
 
         Args:
-            band: Where the slide is valid so far.
-            run: The run's artifacts.
+            slide: The open slide.
+            others: What the step bound to the other arguments, by name.
 
         Returns:
-            `band` narrowed; never wider.
+            The band.
         """
 
-    def transform(self, items: Items, run: RunContext) -> Items:
-        """Give the slide with the band narrowed.
+    def transform(self, items: Items, others: Others) -> Items:
+        """Give the mask of the slide.
 
         Args:
             items: The one item whose data is the open slide.
-            run: The run's artifacts.
+            others: What the step bound to the other arguments, by name.
 
         Returns:
-            The item with its band narrowed.
+            One item with the slide's key and placement, carrying the band.
         """
-        return items.with_validity(self.narrowed(items.validity, run))
+        (slide,), (placement,) = items.values, items.placements
+        return Items.one(None, placement, items.keys[0], self.narrowed(slide, others))

@@ -13,10 +13,15 @@ item is; positions at level 0 are derived from them and never stored.
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
+from typing import TYPE_CHECKING
 
 import numpy as np
 
 from components._kinds.validity import Validity
+
+
+if TYPE_CHECKING:
+    from ratiopath.openslide import OpenSlide
 
 
 type Key = tuple[int, ...]
@@ -53,6 +58,31 @@ class Placement:
     level_mpp: tuple[float, float]
     scale: float = 1.0
 
+    @classmethod
+    def of_level(cls, slide: OpenSlide, level: int) -> Placement:
+        """The whole of a slide level, as a placement.
+
+        Args:
+            slide: The open slide.
+            level: The slide level.
+
+        Returns:
+            A placement over the level at scale 1, with the level's real size,
+            downsample and resolution.
+        """
+        width, height = slide.level_dimensions[level]
+        mpp_x, mpp_y = slide.slide_resolution(level)
+        return cls(
+            level,
+            0,
+            0,
+            width,
+            height,
+            float(slide.level_downsamples[level]),
+            (width, height),
+            (float(mpp_x), float(mpp_y)),
+        )
+
     def over(self, rows: int, columns: int) -> Placement:
         """The placement of a map of `rows` x `columns` cells at this scale.
 
@@ -70,6 +100,10 @@ class Placement:
         return replace(
             self, width=round(columns / self.scale), height=round(rows / self.scale)
         )
+
+
+UNPLACED = Placement(0, 0, 0, 0, 0, 1.0, (0, 0), (0.0, 0.0))
+"""For a value that sits nowhere on a slide, such as a file the caller gave."""
 
 
 @dataclass(frozen=True)
@@ -141,9 +175,9 @@ class Items:
         values: The data, `(items, *shape)`; an object array for data that
             is not an array, such as a `slide` or the file of a `table`.
         placements: One placement per item.
-        validity: Where the data means anything. A split gives every tile its
-            parent's, a model step keeps it, and a gather's one item keeps the
-            band of the item that was cut.
+        validity: Where the data means anything: only the one item of a mask
+            has a band of its own; every other item has the default, valid
+            everywhere.
     """
 
     keys: tuple[Key, ...]
@@ -207,14 +241,3 @@ class Items:
             ValueError: If `values` is not one value per item.
         """
         return replace(self, values=values)
-
-    def with_validity(self, validity: Validity) -> Items:
-        """The same items with another band, as an item transform that narrows it gives them.
-
-        Args:
-            validity: The band the items now have.
-
-        Returns:
-            Items with `validity`, and these items' keys, data and placements.
-        """
-        return replace(self, validity=validity)

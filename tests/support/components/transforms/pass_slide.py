@@ -8,7 +8,7 @@ from components import ItemTransform, Options, Value
 
 
 if TYPE_CHECKING:
-    from components import Items, RunContext
+    from components import Items, Others
 
 
 class PassSlideOptions(Options):
@@ -26,5 +26,5 @@ class PassSlide(ItemTransform):
     takes: ClassVar[Value] = Value(type="slide", dtype="object", count="one")
     gives: ClassVar[Value] = Value(type="slide", dtype="object", count="one")
 
-    def transform(self, items: Items, run: RunContext) -> Items:
+    def transform(self, items: Items, others: Others) -> Items:
         return items

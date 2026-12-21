@@ -8,13 +8,21 @@ from typing import TYPE_CHECKING, Annotated, Any, ClassVar
 import numpy as np
 from pydantic import Field
 
-from components import Contract, InvalidInvocation, Items, ItemTransform, Options, Value
+from components import (
+    Contract,
+    InvalidInvocation,
+    Items,
+    ItemTransform,
+    Options,
+    Placement,
+    Value,
+)
 
 
 if TYPE_CHECKING:
     from ratiopath.openslide import OpenSlide
 
-    from components import RunContext
+    from components import Others
 
 
 class ReadLevelOptions(Options):
@@ -73,16 +81,16 @@ class ReadLevel(ItemTransform):
         gives = replace(contract.gives, resolution=self.options.mpp)
         return replace(contract, gives=gives)
 
-    def transform(self, items: Items, run: RunContext) -> Items:
+    def transform(self, items: Items, others: Others) -> Items:
         """Read the slide's level and place the image over it.
 
         Args:
             items: The one item whose data is the open slide.
-            run: The run's artifacts, for the level's size and resolution.
+            others: Unused.
 
         Returns:
-            One item with the slide's key and band, the image and its
-            placement on the level read.
+            One item with the slide's key, the image and its placement on the
+            level read.
 
         Raises:
             InvalidInvocation: No level is near `mpp`, or the level is too
@@ -90,9 +98,7 @@ class ReadLevel(ItemTransform):
         """
         (slide,), (key,) = items.values, items.keys
         level, image = self._read(slide)
-        return Items.one(
-            image, run.level_placement(level), key=key, validity=items.validity
-        )
+        return Items.one(image, Placement.of_level(slide, level), key=key)
 
     def _read(self, slide: OpenSlide) -> tuple[int, np.ndarray]:
         """Read the level closest to `mpp`.

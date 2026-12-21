@@ -4,22 +4,24 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, ClassVar
 
-from components import REGION_OF_INTEREST, Argument, Value
+from components import Argument, Validity, Value
 from components.transforms._narrowing import SlideNarrowing
 
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from components import RunContext, Validity
+    from ratiopath.openslide import OpenSlide
+
+    from components import Others
 
 
 class Roi(SlideNarrowing):
-    """Narrows the band to the regions of interest the run was given.
+    """Makes a mask of the regions of interest the run was given.
 
     Bind the optional input of regions to `regions:`; a tile is cut only if it
-    shares some area with a drawn region. A run that gives none is not
-    narrowed. A file of zero regions leaves nothing valid.
+    shares some area with a drawn region. A run that gives none is valid
+    everywhere. A file of zero regions leaves nothing valid.
     """
 
     name = "roi"
@@ -29,22 +31,18 @@ class Roi(SlideNarrowing):
         )
     }
 
-    def narrowed(self, band: Validity, run: RunContext) -> Validity:
+    def narrowed(self, slide: OpenSlide, others: Others) -> Validity:
         """Limit the band to the regions the run gave.
 
         Args:
-            band: Where the slide is valid so far.
-            run: The run's artifacts.
+            slide: Unused.
+            others: `regions`, the item holding the regions or None.
 
         Returns:
-            The band limited to the regions, or `band` if the run gave none.
-
-        Raises:
-            InvalidInvocation: The regions input is not readable regions.
+            The band limited to the regions, or valid everywhere if none.
         """
-        from components.slides.tile_reader import read_regions
-
-        path = run.inputs.get(REGION_OF_INTEREST)
-        if path is None:
+        band = Validity()
+        regions = others["regions"]
+        if regions is None:
             return band
-        return band.narrow_regions(r.geometry for r in read_regions(path))
+        return band.narrow_regions(r.geometry for r in regions.values[0])

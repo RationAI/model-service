@@ -1,18 +1,21 @@
-"""The `tissue_otsu` item transform: narrows the slide's band to the tissue multi-Otsu finds."""
+"""The `tissue_otsu` item transform: a mask of the tissue multi-Otsu finds."""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from components import Placement, Validity
 from components.transforms._narrowing import SlideNarrowing
 
 
 if TYPE_CHECKING:
-    from components import RunContext, Validity
+    from ratiopath.openslide import OpenSlide
+
+    from components import Others
 
 
 class TissueOtsu(SlideNarrowing):
-    """Finds tissue on the slide's coarse level and narrows the band to it.
+    """Finds tissue on the slide's coarse level and makes a mask of it.
 
     Put it before `tiles` to leave empty glass out: a `{step: tissue_otsu, from: {slide: slide},
     keep_as: tissue}` step whose name `tiles` lists under `masks`. Detection is ratiopath's `tissue_mask` (grayscale,
@@ -26,15 +29,15 @@ class TissueOtsu(SlideNarrowing):
 
     name = "tissue_otsu"
 
-    def narrowed(self, band: Validity, run: RunContext) -> Validity:
-        """Add the tissue mask as a layer over the level it was found on.
+    def narrowed(self, slide: OpenSlide, others: Others) -> Validity:
+        """Give the tissue as a layer over the level it was found on.
 
         Args:
-            band: Where the slide is valid so far.
-            run: The run's artifacts.
+            slide: The open slide.
+            others: Unused.
 
         Returns:
-            The band with the tissue layer added.
+            The band of the tissue layer.
 
         Raises:
             InvalidInvocation: The slide has no level coarse enough for
@@ -42,5 +45,7 @@ class TissueOtsu(SlideNarrowing):
         """
         from components.slides.tissue import find_tissue
 
-        tissue = find_tissue(run.slide())
-        return band.narrow_raster(tissue.pixels, run.level_placement(tissue.level))
+        tissue = find_tissue(slide)
+        return Validity().narrow_raster(
+            tissue.pixels, Placement.of_level(slide, tissue.level)
+        )

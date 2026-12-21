@@ -1,18 +1,17 @@
-"""The `score_threshold` item transform: narrows the slide's band to where a stitched score map is high."""
+"""The `score_threshold` item transform: a mask of where a stitched score map is high."""
 
 from __future__ import annotations
 
-from dataclasses import replace
 from typing import TYPE_CHECKING, Annotated, ClassVar
 
 import numpy as np
 from pydantic import Field
 
-from components import MASK, Items, ItemTransform, Options, Value
+from components import MASK, Items, ItemTransform, Options, Validity, Value
 
 
 if TYPE_CHECKING:
-    from components import RunContext
+    from components import Others
 
 
 # Rows of the map compared with the threshold at once, so a map the size of a
@@ -42,13 +41,12 @@ class ScoreThresholdOptions(Options):
 
 
 class ScoreThreshold(ItemTransform):
-    """Turns a stitched score map into a limit on where the steps after it work.
+    """Turns a stitched score map into a mask of where the steps after it work.
 
-    Placed right after a `stitch`, it has the `tiles` after it cut the slide
-    again only where the first model found something. The item flows on as
-    the run's slide; its band is the map's own band, which holds every earlier narrowing, with a layer added that is
-    valid where the map reaches the threshold and some tile scored it. A map
-    with no such cell leaves nothing valid, so the `tiles` after it cut
+    Placed right after a `stitch`, its mask, listed under a later `tiles`,
+    has it cut the slide again only where the first model found something.
+    The mask is valid where the map reaches the threshold and some tile scored
+    it. A map with no such cell leaves nothing valid, so that `tiles` cuts
     nothing.
     """
 
@@ -61,17 +59,15 @@ class ScoreThreshold(ItemTransform):
     gives: ClassVar[Value] = MASK
     options: ScoreThresholdOptions
 
-    def transform(self, items: Items, run: RunContext) -> Items:
-        """Give the slide, limited to the cells of the map at the threshold.
+    def transform(self, items: Items, others: Others) -> Items:
+        """Give the mask of the cells of the map at the threshold.
 
         Args:
-            items: The one map, NaN where no tile scored it, with its
-                placement and band.
-            run: The run's artifacts, for the slide.
+            items: The one map, NaN where no tile scored it, with its placement.
+            others: Unused.
 
         Returns:
-            The run's slide, under the map's key, whose band is the map's with
-            the new layer added.
+            One item with the map's key and placement, carrying the band.
 
         Raises:
             ValueError: If there is not exactly one map.
@@ -84,5 +80,5 @@ class ScoreThreshold(ItemTransform):
             rows = slice(first, first + ROWS_AT_ONCE)
             # NaN, a cell no tile scored, is below every threshold.
             positive[rows] = scores[rows] >= self.options.threshold
-        band = items.validity.narrow_raster(positive, stitched.over(*positive.shape))
-        return replace(run.slide_item(), keys=items.keys, validity=band)
+        band = Validity().narrow_raster(positive, stitched.over(*positive.shape))
+        return Items.one(None, stitched, items.keys[0], band)

@@ -65,7 +65,7 @@ SHARED = TWO_TILINGS.replace("{parameter: second}", "{parameter: first}").replac
 
 
 def stride(resolved: Pipeline, step: int) -> Any:
-    return resolved.chain[step].options.stride_fraction  # type: ignore[attr-defined]
+    return resolved.steps[step].head.source.options.stride_fraction  # type: ignore[attr-defined]
 
 
 @pytest.fixture
@@ -220,7 +220,7 @@ def test_an_odd_tile_size_with_the_default_stride_is_refused_at_load(
 
 def test_an_enumeration_option_binds_and_its_default_is_checked(root: Path) -> None:
     loaded = pipeline(root, MODE)
-    assert loaded.chain[0].options.mode == "a"  # type: ignore[attr-defined]
+    assert loaded.steps[0].head.source.options.mode == "a"  # type: ignore[attr-defined]
     assert str(
         errors(root, MODE.replace("{default: a}", "{default: maybe}"))[0]
     ).startswith(f"{FILE}:parameters.choice.default: `maybe` is invalid")
@@ -345,7 +345,7 @@ def test_two_tiling_steps_bound_to_separate_parameters_are_set_separately(
 
     tuned = resolved.with_parameters({"second": 0.25})
 
-    assert (stride(tuned, 0), stride(tuned, 4)) == (0.5, 0.25)
+    assert (stride(tuned, 0), stride(tuned, 2)) == (0.5, 0.25)
     assert tuned.parameter_values() == {"first": 0.5, "second": 0.25}
 
 
@@ -356,4 +356,4 @@ def test_two_tiling_steps_bound_to_one_parameter_are_set_together(
 
     tuned = resolved.with_parameters({"first": 0.25})
 
-    assert (stride(tuned, 0), stride(tuned, 4)) == (0.25, 0.25)
+    assert (stride(tuned, 0), stride(tuned, 2)) == (0.25, 0.25)

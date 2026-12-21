@@ -11,10 +11,10 @@ from components import (
     InvalidInvocation,
     Items,
     Placement,
-    RunContext,
     Value,
 )
 from components.transforms.read_level import ReadLevel
+from components.value_types.slide import as_input as as_slide
 from tests.components.helpers import positional_pixels, positional_slide
 
 
@@ -47,8 +47,8 @@ def test_the_image_is_the_closest_level_pixel_for_pixel(
     downsample: float,
     size: tuple[int, int],
 ) -> None:
-    with RunContext({"slide": positional}) as run:
-        item = a_read_level(mpp).transform(run.slide_item(), run)
+    with as_slide(positional, "slide") as slide:
+        item = a_read_level(mpp).transform(slide, {})
 
     width, height = size
     assert item.values.shape == (1, 3, height, width)
@@ -95,20 +95,17 @@ def test_a_level_too_large_to_hold_in_memory_is_refused(tmp_path: Path) -> None:
     placement = Placement(0, 0, 0, 80_000, 60_000, 1.0, (80_000, 60_000), (0.25, 0.25))
     huge = Items.one(HugeSlide(), placement)
 
-    with (
-        RunContext({}) as run,
-        pytest.raises(InvalidInvocation, match=r"80000x60000.*coarser `mpp`"),
-    ):
-        a_read_level(0.25).transform(huge, run)
+    with pytest.raises(InvalidInvocation, match=r"80000x60000.*coarser `mpp`"):
+        a_read_level(0.25).transform(huge, {})
 
 
 def test_a_slide_with_no_level_near_the_resolution_is_refused(tmp_path: Path) -> None:
     slide = positional_slide(tmp_path / "far.tiff", downsamples=(1, 4, 16))
 
     with (
-        RunContext({"slide": slide}) as run,
+        as_slide(slide, "slide") as item,
         pytest.raises(
             InvalidInvocation, match=r"0\.25 µm/px.*0\.5 µm/px|0\.5 µm/px.*0\.25"
         ),
     ):
-        a_read_level(0.5).transform(run.slide_item(), run)
+        a_read_level(0.5).transform(item, {})

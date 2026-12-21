@@ -133,7 +133,7 @@ A transform maps items: one item in, one item out.
 One that needs only the values derives from `Transform`, works on bare
 arrays and follows whatever item count comes before it; a model's `pre:`
 and `post:` can name it as well as a pipeline's `steps:`. One that needs
-the items' placements, their band or the run derives from `ItemTransform`
+the items' placements or other arguments derives from `ItemTransform`
 directly: it is an item transform, its `takes` and `gives` state the same
 item count, and only a pipeline's `steps:` can name it. `ItemTransform` is
 the base because every transform on arrays can also work on items.
@@ -195,7 +195,7 @@ the transform runs.
 
 ### `mask_input` (item transform)
 
-Narrows the band to a mask given as the run input `tissue_mask`.
+Makes a mask of an image the run was given.
 
 Tiles the slide only where a mask made elsewhere (by QC, by an earlier
 job, by hand) says yes. The `image` argument is a pyramidal image over
@@ -292,11 +292,11 @@ the chain's mpp check seeing it.
 
 ### `roi` (item transform)
 
-Narrows the band to the regions of interest the run was given.
+Makes a mask of the regions of interest the run was given.
 
 Bind the optional input of regions to `regions:`; a tile is cut only if it
-shares some area with a drawn region. A run that gives none is not
-narrowed. A file of zero regions leaves nothing valid.
+shares some area with a drawn region. A run that gives none is valid
+everywhere. A file of zero regions leaves nothing valid.
 
 - **Usable in:** pipeline `steps:`
 - **Example:** `{step: roi, from: {slide: <name>}}`
@@ -336,13 +336,12 @@ from the map when the pipeline's output is written.
 
 ### `score_threshold` (item transform)
 
-Turns a stitched score map into a limit on where the steps after it work.
+Turns a stitched score map into a mask of where the steps after it work.
 
-Placed right after a `stitch`, it has the `tiles` after it cut the slide
-again only where the first model found something. The item flows on as
-the run's slide; its band is the map's own band, which holds every earlier narrowing, with a layer added that is
-valid where the map reaches the threshold and some tile scored it. A map
-with no such cell leaves nothing valid, so the `tiles` after it cut
+Placed right after a `stitch`, its mask, listed under a later `tiles`,
+has it cut the slide again only where the first model found something.
+The mask is valid where the map reaches the threshold and some tile scored
+it. A map with no such cell leaves nothing valid, so that `tiles` cuts
 nothing.
 
 - **Usable in:** pipeline `steps:`
@@ -384,7 +383,7 @@ axis, so `(channels,)` and a `(channels, height, width)` score map both work.
 
 ### `tissue_otsu` (item transform)
 
-Finds tissue on the slide's coarse level and narrows the band to it.
+Finds tissue on the slide's coarse level and makes a mask of it.
 
 Put it before `tiles` to leave empty glass out: a `{step: tissue_otsu, from: {slide: slide},
 keep_as: tissue}` step whose name `tiles` lists under `masks`. Detection is ratiopath's `tissue_mask` (grayscale,
@@ -414,11 +413,9 @@ Grid tiles of a slide level, where the masks let them through.
 
 Every grid position is a key, so skipped tiles still count toward
 progress. A pipeline that wants no background, or only drawn regions,
-lists the masks (`tissue_otsu`, `roi`) in `masks:`, every mask step above
-it in order. A
-tile is read when every raster of the band says more than
-`min_valid_fraction` of it is valid, and the regions, if any, share some
-area with it. The grid covers at least one tile, even over a level
+lists the masks (`tissue_otsu`, `roi`) in `masks:`. A tile is read when
+every raster of every mask says more than `min_valid_fraction` of it is
+valid, and the regions, if any, share some area with it. The grid covers at least one tile, even over a level
 smaller than a tile.
 
 - **Usable in:** pipeline `steps:`

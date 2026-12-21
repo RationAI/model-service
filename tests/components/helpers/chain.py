@@ -8,30 +8,32 @@ it gives.
 
 from __future__ import annotations
 
+from contextlib import ExitStack, contextmanager
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import numpy as np
 
 from components import (
-    TISSUE_MASK,
+    UNPLACED,
     Gather,
     Grid,
     Items,
     Placement,
     Producer,
-    RunContext,
     Split,
     Value,
 )
+from components.value_types.slide import as_input as as_slide
 from tests.components.helpers.running import UNKNOWN_SIZE, fake_values
 from tests.components.helpers.slides import fake_slide, mask_file
 
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from pathlib import Path
 
-    from components import Chained, Cut
+    from components import Chained, Cut, Others
 
 
 FAKE_LEVEL = Placement(0, 0, 0, 256, 256, 1.0, (256, 256), (0.5, 0.5))
@@ -57,23 +59,34 @@ def declared_arguments(component: Chained) -> list[str]:
     return failures
 
 
-def fake_inputs(component: Chained, work_dir: Path) -> dict[str, Path]:
-    """The slide and a file for every required argument that is not the main one.
+@contextmanager
+def fake_run(component: Chained, work_dir: Path) -> Iterator[tuple[Items, Others]]:
+    """The slide, open, and a value for every argument that is not the main one.
 
     Args:
         component: A chained component built from its example options.
         work_dir: An empty directory for the files.
 
-    Returns:
-        Input paths by name: `slide`, and a mask file for an `image` argument.
+    Yields:
+        The slide item, and the other arguments: an empty list for a list, None
+        for an optional, and an item holding a mask file's path for an `image`.
     """
-    inputs = {"slide": fake_slide(work_dir / "slide.tiff")}
-    for name, argument in component.arguments(component.takes).items():
-        if name != component.main and argument.value.type == "image":
-            inputs[TISSUE_MASK] = mask_file(
-                work_dir / f"{TISSUE_MASK}.tiff", np.ones((64, 64), bool)
-            )
-    return inputs
+    others: dict[str, object] = {}
+    with ExitStack() as stack:
+        slide = stack.enter_context(
+            as_slide(fake_slide(work_dir / "slide.tiff"), "slide")
+        )
+        for name, argument in component.arguments(component.takes).items():
+            if name == component.main:
+                continue
+            if argument.many:
+                others[name] = []
+            elif argument.value.optional:
+                others[name] = None
+            elif argument.value.type == "image":
+                path = mask_file(work_dir / f"{name}.tiff", np.ones((64, 64), bool))
+                others[name] = Items.one(path, UNPLACED)
+        yield slide, others
 
 
 def known(value: Value) -> Value:
@@ -124,18 +137,17 @@ def split(component: Split, work_dir: Path) -> list[str]:
     Returns:
         What failed.
     """
-    inputs = fake_inputs(component, work_dir)
     taken = known(component.takes.resolve(component.options))
     contract = component.link(taken)
     if not contract.takes.fits(taken):
         return [f"link({taken}) takes {contract.takes}, which does not fit it"]
-    with RunContext(inputs) as run:
+    with fake_run(component, work_dir) as (slide, others):
         item = (
-            run.slide_item()
+            slide
             if taken.type == "slide"
             else Items.one(fake_values(taken, 1)[0], FAKE_LEVEL)
         )
-        with component.cut(item, run) as cut:
+        with component.cut(item, others) as cut:
             return _cut(cut, contract.gives)
 
 

@@ -14,7 +14,7 @@ from components import Cut, Grid, Items, Options, Placement, Split, Value
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from components import Key, RunContext
+    from components import Key, Others
 
 
 class SlowTilesOptions(Options):
@@ -36,7 +36,7 @@ class SlowTiles(Split):
     options: SlowTilesOptions
 
     @contextmanager
-    def cut(self, item: Items, run: RunContext) -> Iterator[Cut]:
+    def cut(self, item: Items, others: Others) -> Iterator[Cut]:
         """Give eight keys whose loads sleep; refuse to close under a load."""
         delay = self.options.load_s
         lock = threading.Lock()

@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from contextlib import AbstractContextManager
     from pathlib import Path
 
     from components import Items, Value
@@ -91,6 +92,9 @@ class ValueType:
         input: The value a run input of this type is, or None if a run cannot
             take one: only types with a reader can be declared under a
             pipeline's `inputs:`.
+        read: Opens a run input of this type, given its local path and its
+            name for error messages, as the one item steps read; leaving the
+            block closes it. Set with `input`.
         name: The name `Value.type` carries, e.g. `scores`: the name of the
             declaring module, filled in by the scan, so no two types share one.
         module: The module that declares it, filled in by the scan; its
@@ -101,5 +105,15 @@ class ValueType:
     format: Format | None = None
     writer: Callable[[Path, Items], None] | None = None
     input: Value | None = None
+    read: Callable[[Path, str], AbstractContextManager[Items]] | None = None
     name: str = field(default="", compare=False)
     module: str = field(default="", compare=False)
+
+    def __post_init__(self) -> None:
+        """Refuse an input without a reader or a reader without an input.
+
+        Raises:
+            ValueError: If only one of `input` and `read` is set.
+        """
+        if (self.input is None) != (self.read is None):
+            raise ValueError("`input` and `read` are set together")

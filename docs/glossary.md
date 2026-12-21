@@ -25,12 +25,13 @@
 - **gather**: Collects many items into one: `stitch`, `stack`.
 - **grid**: Tile size and stride of a split. A gather uses it to put the results back.
 - **item**: One element of a value, such as a tile, with key, data and placement.
-- **item transform**: A transform that needs placements, the validity band or the run's inputs, so only a pipeline can name it.
-- **mask**: What `tissue_otsu`, `roi`, `mask_input` and `score_threshold` give; `tiles` lists them under `masks`.
+- **item transform**: A transform that needs placements or other arguments than the main one, so only a pipeline can name it.
+- **mask**: What `tissue_otsu`, `roi`, `mask_input` and `score_threshold` give: a band of the places where the slide is valid. `tiles` lists them under `masks` and skips the tiles any of them rules out.
 - **placement**: An item's position, size and level scale on the slide.
 - **split**: Turns one item into many: `tiles`.
 - **transform**: Maps each item to one item. One that works on bare arrays also fits `pre` and `post`.
-- **validity band**: Where on the slide data is meaningful. Mask steps (`tissue_otsu`, `roi`, `mask_input`, `score_threshold`) narrow it, and `tiles` skips the rest.
+- **validity band**: The places a mask marks valid: yes/no rasters and regions. It travels inside the mask's one item.
+- **value store**: What a run holds while it runs: its inputs and each step's value, each released after the last step that reads it.
 - **value**: What flows from step to step: value type, dtype, shape, resolution, and whether it is one item or many.
 - **value type**: `slide`, `image`, `mask`, `scores`, `score_pyramid`, `embedding`, `table`, `value` or `regions`.
 

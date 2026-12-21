@@ -2,9 +2,9 @@
 
 The slide cases cut `fake_slide` and `positional_slide` and check what must hold
 of any cut. Which tiles pass is
-the validity band's call: the narrowing steps (`tissue_otsu`, `roi`) put the
-band on the slide before `tiles`, and the cases here check tile sets against
-the band worked out by hand from masks and polygons at known places.
+the masks' call: the steps that make them (`tissue_otsu`, `roi`) give them to
+`tiles`, and the cases here check tile sets against the masks worked out by
+hand from rasters and polygons at known places.
 """
 
 from __future__ import annotations
@@ -254,22 +254,7 @@ def test_a_tile_of_a_coarser_level_is_placed_in_that_levels_pixels(
 TISSUE_LEVEL = Placement(0, 0, 0, 256, 256, 1.0, (256, 256), (0.5, 0.5))
 
 
-BAND = Validity().narrow_regions([box(0, 0, 10, 10)])
-
-
-def test_every_tile_carries_the_band_of_the_item_it_was_cut_from(
-    tmp_path: Path, tissue_slide: Path
-) -> None:
-    options = {"tile_size": 16, "mpp": 0.5}
-    slide = Items.one(None, TISSUE_LEVEL, validity=BAND)
-
-    cut = run_split(Tiles.from_options(options), {"slide": tissue_slide}, slide)
-
-    assert len(cut.items) > 0
-    assert cut.items.validity is BAND
-
-
-def test_a_band_narrowed_before_the_split_decides_which_tiles_are_cut(
+def test_a_mask_given_to_the_split_decides_which_tiles_are_cut(
     tmp_path: Path, positional: Path
 ) -> None:
     # Level 0 is 3040 x 2280; the band is valid for x below 1000 only.
@@ -277,10 +262,10 @@ def test_a_band_narrowed_before_the_split_decides_which_tiles_are_cut(
     valid[:, :100] = True
     level = Placement(0, 0, 0, 3040, 2280, 1.0, (3040, 2280), PLAIN_MPP)
     band = Validity().narrow_raster(valid, level)
-    slide = Items.one(None, level, validity=band)
+    mask = Items.one(None, level, validity=band)
     options = {"tile_size": 256, "mpp": 0.25, "stride_fraction": 1.0}
 
-    cut = run_split(Tiles.from_options(options), {"slide": positional}, slide)
+    cut = run_split(Tiles.from_options(options), {"slide": positional}, masks=[mask])
 
     assert {key[-1] for key in cut.items.keys} == {0, 256, 512, 768}
     assert len(cut.keys) == 12 * 9

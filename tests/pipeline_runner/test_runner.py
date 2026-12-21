@@ -15,8 +15,10 @@ from typing import TYPE_CHECKING
 import numpy as np
 import pytest
 from ratiopath.openslide import OpenSlide
+from shapely import box
 
 from components import InvalidInvocation
+from components.value_types import regions
 from components.value_types import scores as score_grid
 from components.value_types import table as embedding_table
 from model_service.contracts.failures import RunFailure
@@ -175,6 +177,69 @@ def test_progress_counts_every_key_of_a_stage_whose_tiles_are_all_dropped(
     assert reports[-1] == 1.0
 
 
+def test_inputs_are_read_under_the_names_the_file_gives_them(
+    tmp_path: Path, slide: Path, out: Path
+) -> None:
+    regions_file = out / "where.geojson"
+    regions.write(regions_file, (regions.Region("one", box(0, 0, 70, 70)),))
+    resolved = resolve(
+        tmp_path / "catalog",
+        "{step: roi, from: {slide: wsi, regions: where}, keep_as: area}, "
+        + loop(
+            "tile_size: 64, mpp: 0.5",
+            "{model: m1}",
+            "stitch",
+            masks="area",
+            slide="wsi",
+            keys="publish: heatmap",
+        ),
+        {"m1": model_file()},
+        inputs="wsi: {type: slide}, where: {type: regions, required: false}",
+    )
+
+    def tiles_read(inputs: dict[str, Path]) -> int:
+        model = FakeHandle()
+        run(resolved, inputs, out / "heatmap.npz", {"m1": model})
+        return model.calls
+
+    # Tiles start every 32 px: the 70 px region reaches 3 columns and 3 rows.
+    assert tiles_read({"wsi": slide, "where": regions_file}) == 9
+    assert tiles_read({"wsi": slide}) == KEYS
+
+
+def test_the_published_value_is_written_when_its_stage_ends_and_later_stages_still_run(
+    tmp_path: Path, slide: Path, out: Path
+) -> None:
+    resolved = resolve(
+        tmp_path / "catalog",
+        loop(
+            "tile_size: 64, mpp: 0.5",
+            "{model: first}",
+            "stitch",
+            keys="publish: first_map, keep_as: scores",
+        )
+        + ", {step: score_threshold, from: {scores: scores}, threshold: 0.0, keep_as: found}, "
+        + loop(
+            "tile_size: 64, mpp: 0.5",
+            "{model: second}",
+            "stitch",
+            masks="found",
+        ),
+        {"first": model_file(), "second": model_file()},
+    )
+    second = FakeHandle()
+
+    written = run(
+        resolved,
+        {"slide": slide},
+        out / "first_map.npz",
+        {"first": FakeHandle(), "second": second},
+    )
+
+    assert second.calls == KEYS
+    assert score_grid.read(written).scored.all()
+
+
 def test_a_run_keeps_a_full_model_batch_in_flight(
     tmp_path: Path, slide: Path, out: Path
 ) -> None:
@@ -252,7 +317,7 @@ def test_stacked_embeddings_come_out_in_key_order_whatever_order_they_finish(
     assert header.level_downsample == 1.9
 
 
-def test_a_gathers_result_is_released_once_the_next_stage_is_done(
+def test_a_gathers_result_is_released_once_its_last_reader_is_done(
     tmp_path: Path, pyramid: Path
 ) -> None:
     log = tmp_path / "log"
@@ -287,14 +352,14 @@ def test_a_gathers_result_is_released_once_the_next_stage_is_done(
         "a open",
         "model a",
         "a close",
+        "a release",
         "b open",
         "model b",
         "b close",
-        "a release",
+        "b release",
         "c open",
         "model c",
         "c close",
-        "b release",
         "c release",
     ]
 

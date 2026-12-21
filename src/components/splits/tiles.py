@@ -2,8 +2,8 @@
 
 The geometry is the team's code: `ratiopath.tiling.grid_tiles` places the
 tiles, and `components.slides.tile_reader.TileReader` picks the level
-closest to `mpp` and reads them. Which tiles are cut is the slide's validity
-band's call, and `tiles` leaves out what it rules out.
+closest to `mpp` and reads them. Which tiles are cut is the masks' call, and
+`tiles` leaves out what they rule out.
 
 Each tile is channels-first, as models take it. Its key is `(y, x)`.
 """
@@ -25,6 +25,7 @@ from components import (
     Grid,
     Items,
     Options,
+    Placement,
     Split,
     Value,
 )
@@ -33,7 +34,7 @@ from components import (
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
 
-    from components import Key, RunContext
+    from components import Key, Others
 
 
 StrideFraction = Annotated[
@@ -74,7 +75,7 @@ class TilesOptions(Options):
         tile_size: Tile edge in pixels.
         mpp: Microns per pixel to read at.
         stride_fraction: How far apart tiles are, as a share of `tile_size`.
-        min_valid_fraction: How much of a tile the validity band must pass.
+        min_valid_fraction: How much of a tile each mask must pass.
     """
 
     tile_size: int = Field(gt=0, description="Tile edge in pixels.", strict=True)
@@ -152,11 +153,9 @@ class Tiles(Split):
 
     Every grid position is a key, so skipped tiles still count toward
     progress. A pipeline that wants no background, or only drawn regions,
-    lists the masks (`tissue_otsu`, `roi`) in `masks:`, every mask step above
-    it in order. A
-    tile is read when every raster of the band says more than
-    `min_valid_fraction` of it is valid, and the regions, if any, share some
-    area with it. The grid covers at least one tile, even over a level
+    lists the masks (`tissue_otsu`, `roi`) in `masks:`. A tile is read when
+    every raster of every mask says more than `min_valid_fraction` of it is
+    valid, and the regions, if any, share some area with it. The grid covers at least one tile, even over a level
     smaller than a tile.
     """
 
@@ -186,12 +185,12 @@ class Tiles(Split):
         )
 
     @contextmanager
-    def cut(self, item: Items, run: RunContext) -> Iterator[Cut]:
+    def cut(self, item: Items, others: Others) -> Iterator[Cut]:
         """Lay out the grid over the slide level and read tiles from it.
 
         Args:
             item: The slide item.
-            run: The run's artifacts.
+            others: `masks`, the list of mask items.
 
         Yields:
             The open cut.
@@ -203,8 +202,9 @@ class Tiles(Split):
 
         tile_size, stride = self.options.tile_size, self.options.stride
         mpp = self.options.mpp
-        reader = TileReader(run.slide(), mpp)
-        level = run.level_placement(reader.level)
+        (slide,) = item.values
+        reader = TileReader(slide, mpp)
+        level = Placement.of_level(slide, reader.level)
         grid = Grid(
             source=level,
             tile_extent=(tile_size, tile_size),
@@ -212,9 +212,10 @@ class Tiles(Split):
             mpp=float(mpp),
         )
         min_fraction = self.options.min_valid_fraction
+        bands = [mask.validity for mask in others["masks"]]
 
         def load(key: Key) -> Items:
-            """Read the tile at a key, unless the band rules it out.
+            """Read the tile at a key, unless a mask rules it out.
 
             Args:
                 key: A tile key `(y, x)`.
@@ -223,12 +224,10 @@ class Tiles(Split):
                 The tile with its placement, or no item.
             """
             placement = grid.tile(key)
-            if not item.validity.passes(placement, min_fraction):
+            if not all(band.passes(placement, min_fraction) for band in bands):
                 empty = np.empty((0, 3, tile_size, tile_size), np.uint8)
-                return Items((), empty, (), item.validity)
+                return Items((), empty, ())
             y, x = key
-            return Items.one(
-                reader.read(x, y, tile_size), placement, key, item.validity
-            )
+            return Items.one(reader.read(x, y, tile_size), placement, key)
 
         yield Cut(grid, grid_keys((level.width, level.height), tile_size, stride), load)

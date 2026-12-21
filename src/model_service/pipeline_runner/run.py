@@ -1,6 +1,6 @@
 """The pipeline runner core: one resolved pipeline, run on one set of inputs.
 
-The pipeline compiles into stages with new instances of its components (a run
+Each top-level step and loop of the pipeline compiles into a stage with new instances of its components (a run
 owns the components it uses) and the stage engine runs the plan. Wrapping
 failures and checking inputs happen here, digest checks in the replica before
 the run.
@@ -49,9 +49,9 @@ async def run_pipeline(
         output: The path to write the pipeline's output to.
         models: Model ID to its handle, for every model step.
         concurrency: Read threads and keys in flight.
-        report_progress: Takes the share of the run done, 0 to 1: the stages
-            completed plus the current stage's share of its keys, over the
-            number of stages; called once per key, so it must be cheap.
+        report_progress: Takes the share of the run done, 0 to 1: the loops
+            completed plus the current loop's share of its keys, over the
+            number of loops; called once per key, so it must be cheap.
 
     Returns:
         The written path.
