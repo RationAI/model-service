@@ -668,7 +668,7 @@ probabilities, not logits.
 
 ### `primitive` (publisher)
 
-Posts one scalar as the primitive type the pipeline names.
+Posts one scalar as the primitive type the pipeline names, on the app's slide.
 
 The value must fit the type: a bool is not an integer, a float takes
 whole numbers, and an empty string is refused. It is checked before

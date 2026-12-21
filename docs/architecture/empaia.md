@@ -126,7 +126,7 @@ A path that does not exist in the runner's pod is a retryable failure.
 When the run has succeeded, the control plane publishes each output file listed under `providers.empaia.outputs`, in that order, through the publisher recorded at admission. Every listed output must be in the run's result. A published value left out of the list stays a file of the run and is never sent. The control plane prepares every output (reads and checks its file) before the first write, so a bad file fails the job before EMPAIA has changed:
 
 - `continuous_pixelmap` publishes a one-channel score grid as a pixelmap on the slide. The pixelmap's range is [0, 1] and the publisher refuses a grid with scores outside it, so the grid must hold probabilities, not logits.
-- `primitive` publishes a `value` file as one `bool`, `integer`, `float` or `string`.
+- `primitive` publishes a `value` file as one `bool`, `integer`, `float` or `string` on the slide.
 
 Other value types have no publisher, so a pipeline whose listed output is an embedding table, regions or a multi-channel score grid cannot be offered in EMPAIA. Publishing a new EAD type means writing a publisher ([Writing Components](../guides/writing-components.md#empaia-converters-and-publishers)).
 ## Failure Behaviour

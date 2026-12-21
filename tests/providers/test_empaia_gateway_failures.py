@@ -16,7 +16,7 @@ from model_service.providers.empaia.app_service.http import (
 )
 
 
-SCORE = primitive_body("score", "job-1", PrimitiveType.FLOAT, 0.75)
+SCORE = primitive_body("score", "job-1", "slide-1", PrimitiveType.FLOAT, 0.75)
 
 
 async def no_guard() -> None:

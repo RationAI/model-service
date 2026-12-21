@@ -213,6 +213,8 @@ class PrimitiveTests(unittest.IsolatedAsyncioTestCase):
             "value": 1,
             "creator_id": "job-1",
             "creator_type": "job",
+            "reference_id": SLIDE_ID,
+            "reference_type": "wsi",
         }
 
     async def test_a_value_of_another_type_is_rejected_before_any_write(self) -> None:
