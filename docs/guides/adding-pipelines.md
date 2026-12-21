@@ -111,7 +111,7 @@ Regions a user drew are not a mask but their own value, `regions`. Bind the run 
 
 `edge_tiles` of `tiles` is `keep` (the default) to cut tiles that overhang the slide level's right and bottom edges, padded with white, or `drop` to leave them out. A mask file whose width-to-height ratio differs from the slide's by more than 2% is refused. A run refuses a slide with no level within 1.5x of the `mpp` it reads at, instead of reading another resolution. A level up to 1.5x off is read as it is, without resizing, so tiles can be that far from the model's resolution. A slide whose levels step by 4, such as a 40x Aperio SVS, has no level in range for the catalog models and is refused.
 
-A mask is published through `mask_scores`, which makes a score map of it, 1 where the mask says yes and 0 elsewhere: `{step: mask_scores, from: {mask: tissue}, publish: tissue_mask}`. A `providers.empaia` output of type `continuous_pixelmap` shows that map over the whole level.
+A mask is published through `mask_scores`, which makes a score map of it, 1 where the mask says yes and 0 elsewhere: `{step: mask_scores, from: {mask: tissue}, publish: tissue_mask}`. A `providers.empaia` output of type `continuous_pixelmap` shows that map over the whole level. A mask from `mask_image` can be published only if its cells are square, that is, if the file keeps the slide's aspect ratio exactly.
 
 ### Numbers About a Slide
 

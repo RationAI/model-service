@@ -127,8 +127,9 @@ class Chained(Component):
     Attributes:
         takes: The value its main argument takes.
         gives: The value it gives.
-        main: The name of the main argument, which `takes` describes and which
-            a step's `from:` must bind.
+        main: The name of the main argument, which `takes` describes: a step
+            without `from:` takes it from the step above, and `from:` binds it
+            to exactly one name.
         others: Its other arguments, by name, in order.
         counts: The item counts a kind's `takes` and `gives` must declare,
             e.g. one and many for a split; None for the transform kind,

@@ -126,7 +126,7 @@ A component whose declaration depends on what it follows overrides `link(incomin
 
 A pipeline step binds what a component reads with `from:`, and sets how it works with options.
 
-- **`main`** names the main argument, the one `from:` must bind. It defaults to `value`; `tiles` sets `main = "slide"` and `stitch` sets `main = "scores"`.
+- **`main`** names the main argument: the one a step without `from:` takes from the step above, and the one `from:` binds to exactly one name. It defaults to `value`; `tiles` sets `main = "slide"` and `stitch` sets `main = "scores"`.
 - **`others`** maps each further argument's name to an `Argument(value, many=False)`. `value` is the `Value` it takes; `many=True` takes a list of names that may be empty, as `masks` of `tiles` does. `tiles` reads `regions` as `Value(type="regions", …, optional=True)`.
 - **Options** are the `Options` fields and nothing else. An option or argument named `step`, `model`, `from`, `keep_as`, `publish`, `foreach`, `do` or `combine` is refused when the class is defined.
 - **`X?`**: `Value(optional=True)` is a value a run may leave out. A value `X` fits an argument that takes `X` or `X?`; a value `X?` fits only an argument that takes `X?`.

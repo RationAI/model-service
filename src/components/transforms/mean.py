@@ -26,10 +26,10 @@ if TYPE_CHECKING:
 class Mean(ItemTransform):
     """Gives the average score of a stitched map.
 
-    `{step: mean, from: {scores: probability, masks: [positive]}, publish: average_prediction}`.
-    With `masks`, only cells every mask holds count; each mask is asked by the
-    cells' centres, whatever its own grid. Cells no tile scored are ignored.
-    Nothing to average gives 0.0.
+    `{step: mean, from: {scores: probability, masks: [positive]}, publish:
+    average_prediction}`. With `masks`, only cells every mask holds count; each
+    mask is asked by the cells' centres, whatever its own grid. Cells no tile
+    scored are ignored. Nothing to average gives 0.0.
     """
 
     name = "mean"

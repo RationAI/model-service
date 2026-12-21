@@ -4,10 +4,11 @@ The check walks the steps in order with a table of names: the declared inputs,
 then each `keep_as:` as its step is met. A top-level step or `foreach:` binds
 each argument to a name with `from:`; without `from:` its main argument takes
 the value of the step above, and the first step needs `from:`. With `from:` the
-main argument is bound to exactly one name. The value bound must fit the argument (`X` fits `X` and `X?`, `X?` fits only
-`X?`). The top level holds one-to-one steps and each loop gives one value as a
-whole, which is checked as a chain: what the split cuts, the `do:` steps, the
-`combine:` step. Each published value must be one item with a data format.
+main argument is bound to exactly one name. The value bound must fit the
+argument (`X` fits `X` and `X?`, `X?` fits only `X?`). The top level holds
+one-to-one steps and each loop gives one value as a whole, which is checked as a
+chain: what the split cuts, the `do:` steps, the `combine:` step. Each published
+value must be one item with a data format.
 
 Each checked entry becomes a `Bound` that records what it reads: the key of its
 main argument's value and of every other argument's, in the run's store. A key

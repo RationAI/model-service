@@ -268,10 +268,10 @@ Cells no tile scored are ignored; a map with none gives 0.0.
 
 Gives the average score of a stitched map.
 
-`{step: mean, from: {scores: probability, masks: [positive]}, publish: average_prediction}`.
-With `masks`, only cells every mask holds count; each mask is asked by the
-cells' centres, whatever its own grid. Cells no tile scored are ignored.
-Nothing to average gives 0.0.
+`{step: mean, from: {scores: probability, masks: [positive]}, publish:
+average_prediction}`. With `masks`, only cells every mask holds count; each
+mask is asked by the cells' centres, whatever its own grid. Cells no tile
+scored are ignored. Nothing to average gives 0.0.
 
 - **Usable in:** pipeline `steps:`
 - **Example:** `{step: mean, from: {scores: <name>}}`
@@ -318,12 +318,12 @@ Prov-GigaPath's class token.
 
 Reads the slide level closest to `mpp` as one RGB image.
 
-`{step: read_level, from: {slide: slide}}` then a model step gives a model the whole level
-instead of tiles. The model must declare that level's exact size, so this
-suits fixed-size slides until model inputs can have a free spatial size.
-The image is held in memory, so the level must fit: a
-level above `MAX_PIXELS` is refused. The item is
-placed over that level at scale 1.
+`{step: read_level, from: {slide: slide}}` then a model step gives a model
+the whole level instead of tiles. The model must declare that level's exact
+size, so this suits fixed-size slides until model inputs can have a free
+spatial size. The image is held in memory, so the level must fit: a level
+above `MAX_PIXELS` is refused. The item is placed over that level at scale
+1.
 
 - **Usable in:** pipeline `steps:`
 - **Example:** `{step: read_level, from: {slide: <name>}, mpp: 0.5}`
@@ -461,15 +461,16 @@ is a picture on the map's own grid. A map with no such cell holds nothing.
 
 Finds tissue on the slide's coarse level and makes a mask of it.
 
-Put it before `tiles` to leave empty glass out: a `{step: tissue_otsu, from: {slide: slide},
-keep_as: tissue}` step whose name `tiles` lists under `masks`. Detection is ratiopath's `tissue_mask` (grayscale,
-multi-Otsu, closing and opening) on the level closest to 8 µm/px, with
-transparent regions counted as white. Multi-Otsu treats only the
-brightest class as glass, so on a slide with little tissue and a large
-white fill real glass can come out as tissue: filtering then skips less,
-it never drops tissue. A slide with no level coarse enough, or too
-uniform to threshold, is refused; use a pipeline without this transform.
-The mask is a picture of the whole level, so it can be published.
+Put it before `tiles` to leave empty glass out: a `{step: tissue_otsu, from:
+{slide: slide}, keep_as: tissue}` step whose name `tiles` lists under
+`masks`. Detection is ratiopath's `tissue_mask` (grayscale, multi-Otsu,
+closing and opening) on the level closest to 8 µm/px, with transparent
+regions counted as white. Multi-Otsu treats only the brightest class as
+glass, so on a slide with little tissue and a large white fill real glass
+can come out as tissue: filtering then skips less, it never drops tissue. A
+slide with no level coarse enough, or too uniform to threshold, is refused;
+use a pipeline without this transform. The mask is a picture of the whole
+level, so it can be published.
 
 - **Usable in:** pipeline `steps:`
 - **Example:** `{step: tissue_otsu, from: {slide: <name>}}`
@@ -515,25 +516,24 @@ The grid covers at least one tile, even over a level smaller than a tile.
 Collects the items a split cut into one item.
 
 The runner calls `open` once, naming the model that makes the items, then
-`add` for each batch in key order, then `close`, even when the split kept no tile. The
-result is a single item whose data may be a temporary file; the
+`add` for each batch in key order, then `close`, even when the split kept no
+tile. The result is a single item whose data may be a temporary file; the
 runner calls `release` once the next stage has read it, or instead of
-`close` when the run fails. A pipeline ends with a gather when its
-result is many items made into one: the runner writes that item in its
+`close` when the run fails. A published gather's item is written in its
 value type's format.
 
 ### `stack` (gather)
 
 Stacks each tile's embedding as a row of one table.
 
-`combine: {step: stack}` after a `tiles` loop over an encoder; published, it makes the
-pipeline's `embedding_table` file. Tiles arrive in key order, so the rows
-follow the grid row by row, and tiles the split skipped have no row. A
-table with no tile is empty. The item it gives holds a `TableFile`, the
-path to the finished file, not the rows.
+`combine: {step: stack}` after a `tiles` loop over an encoder; published, it
+makes the pipeline's `embedding_table` file. Tiles arrive in key order, so
+the rows follow the grid row by row, and tiles the split skipped have no
+row. A table with no tile is empty. The item it gives holds a `TableFile`,
+the path to the finished file, not the rows.
 
 - **Usable in:** pipeline `steps:`
-- **Example:** `{step: stack, from: {embeddings: <name>}}`
+- **Example:** `{step: stack}`
 - **Arguments:** `embeddings` (main): `embedding float32[?,?]`
 - **Gives:** `table object (one item)`
 - **Code:** `src/components/gathers/stack.py`
@@ -542,9 +542,10 @@ path to the finished file, not the rows.
 
 Places each tile's score map on one map, averaging where tiles overlap.
 
-`combine: {step: stitch}` after a `tiles` loop over a model. The map covers the grid of tiles, so it
-reaches past the level's edge when the last tile does; a cell no tile
-covered is NaN, so a cell scored 0 differs from one never scored.
+`combine: {step: stitch}` after a `tiles` loop over a model. The map covers
+the grid of tiles, so it reaches past the level's edge when the last tile
+does; a cell no tile covered is NaN, so a cell scored 0 differs from one
+never scored.
 
 The result is placed over the level the tiles were cut from, with the
 scale of its cells in `Placement.scale`. Tiles arrive in key order, so
@@ -552,7 +553,7 @@ overlapping scores sum in the same order on every run and the map is the
 same to the bit.
 
 - **Usable in:** pipeline `steps:`
-- **Example:** `{step: stitch, from: {scores: <name>}}`
+- **Example:** `{step: stitch}`
 - **Arguments:** `scores` (main): `scores float32[c,?,?]`
 - **Gives:** `scores float32[c,?,?] (one item)`
 - **Code:** `src/components/gathers/stitch.py`

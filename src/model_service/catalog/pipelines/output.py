@@ -35,7 +35,7 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class PipelineOutput:
-    """The pipeline's output, checked against the final value.
+    """A published value, checked that it can be written as a file.
 
     Attributes:
         name: The published name, which callers and providers refer to.

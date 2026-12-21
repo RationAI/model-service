@@ -5,8 +5,9 @@ is a pipeline's loop (what the split cuts, the `do:` steps, the `combine:`).
 Each link declares the value it takes and gives; the check follows the value
 from the start, fills in the sizes it learns, and reports the first link that
 takes something else, naming both ends: type, dtype, shape, item count and
-resolution. A link may also refuse a value it takes, with a reason of its own (`check`), given the last
-model since the last split, the producer, which the walk tracks.
+resolution. A link may also refuse a value it takes, with a reason of its own
+(`check`), given the last model since the last split, the producer, which the
+walk tracks.
 
 `follow` is the one walk. It keeps each `Link` it meets, with the value before
 it, the producer and its contract there, so a pipeline records them and the

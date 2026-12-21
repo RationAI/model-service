@@ -1,4 +1,4 @@
-"""A resolved pipeline: its steps, output, models, inputs and parameters."""
+"""A resolved pipeline: its steps, published values, models, inputs and parameters."""
 
 from __future__ import annotations
 

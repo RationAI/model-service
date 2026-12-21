@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 from components import (
     KINDS,
     Chained,
+    Gather,
     InputConverter,
     ItemTransform,
     Loader,
@@ -174,6 +175,9 @@ def _example(component: type[Component]) -> dict[str, Any]:
         return {"outputs": {"<output>": options}}
     if issubclass(component, (Loader, Runtime, Transform)):
         return {"use": component.name, **options}
+    if issubclass(component, Gather):
+        # A gather stands under `combine:`, where `from:` is refused.
+        return {"step": component.name, **options}
     if issubclass(component, Chained):
         required = [name for name, a in component.others.items() if a.required]
         return {

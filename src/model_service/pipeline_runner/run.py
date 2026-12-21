@@ -58,7 +58,8 @@ async def run_pipeline(
         The path of each published value by its name.
 
     Raises:
-        InvalidInvocation: For unreadable inputs, or an output directory that is a file, has entries or cannot be made.
+        InvalidInvocation: For unreadable inputs, or an output directory that
+            is a file, has entries or cannot be made.
         RunFailure: `model_failed`, `invalid_model_output`, or
             `run_internal_error` for anything else that went wrong: retryable
             for a file that could not be read or written, as storage errors

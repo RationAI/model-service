@@ -20,15 +20,16 @@ if TYPE_CHECKING:
 class TissueOtsu(ItemTransform):
     """Finds tissue on the slide's coarse level and makes a mask of it.
 
-    Put it before `tiles` to leave empty glass out: a `{step: tissue_otsu, from: {slide: slide},
-    keep_as: tissue}` step whose name `tiles` lists under `masks`. Detection is ratiopath's `tissue_mask` (grayscale,
-    multi-Otsu, closing and opening) on the level closest to 8 µm/px, with
-    transparent regions counted as white. Multi-Otsu treats only the
-    brightest class as glass, so on a slide with little tissue and a large
-    white fill real glass can come out as tissue: filtering then skips less,
-    it never drops tissue. A slide with no level coarse enough, or too
-    uniform to threshold, is refused; use a pipeline without this transform.
-    The mask is a picture of the whole level, so it can be published.
+    Put it before `tiles` to leave empty glass out: a `{step: tissue_otsu, from:
+    {slide: slide}, keep_as: tissue}` step whose name `tiles` lists under
+    `masks`. Detection is ratiopath's `tissue_mask` (grayscale, multi-Otsu,
+    closing and opening) on the level closest to 8 µm/px, with transparent
+    regions counted as white. Multi-Otsu treats only the brightest class as
+    glass, so on a slide with little tissue and a large white fill real glass
+    can come out as tissue: filtering then skips less, it never drops tissue. A
+    slide with no level coarse enough, or too uniform to threshold, is refused;
+    use a pipeline without this transform. The mask is a picture of the whole
+    level, so it can be published.
     """
 
     name = "tissue_otsu"

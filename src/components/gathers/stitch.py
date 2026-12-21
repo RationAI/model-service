@@ -26,9 +26,10 @@ if TYPE_CHECKING:
 class Stitch(Gather):
     """Places each tile's score map on one map, averaging where tiles overlap.
 
-    `combine: {step: stitch}` after a `tiles` loop over a model. The map covers the grid of tiles, so it
-    reaches past the level's edge when the last tile does; a cell no tile
-    covered is NaN, so a cell scored 0 differs from one never scored.
+    `combine: {step: stitch}` after a `tiles` loop over a model. The map covers
+    the grid of tiles, so it reaches past the level's edge when the last tile
+    does; a cell no tile covered is NaN, so a cell scored 0 differs from one
+    never scored.
 
     The result is placed over the level the tiles were cut from, with the
     scale of its cells in `Placement.scale`. Tiles arrive in key order, so

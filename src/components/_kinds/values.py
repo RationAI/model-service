@@ -1,8 +1,8 @@
-"""The value a pipeline passes from step to step.
+"""The values a pipeline passes between steps.
 
-One value flows through a pipeline: it starts as the slide, each step takes
-it and gives the next, and the last is the pipeline's output. A component declares what it
-takes and gives as a `Value`: a value type (`image`, `scores`, `embedding`,
+Each step takes values, from the inputs or from earlier steps, and gives one;
+a pipeline publishes some of them. A component declares what it takes and
+gives as a `Value`: a value type (`image`, `scores`, `embedding`,
 ...), a dtype, a shape without the batch axis, a count (`one` item or `many`)
 and optionally a resolution. A dimension is a fixed size, `None` for any
 size, or a name: the name of one of the component's options, filled in from
@@ -192,4 +192,4 @@ REGIONS = Value(type="regions", dtype="object", count="one")
 
 
 SCORE_MAP = Value(type="scores", dtype="float32", shape=(1, None, None), count="one")
-"""One channel of scores over a grid: what the steps that threshold or sum scores take."""
+"""One channel of scores over a grid: what steps that threshold or sum scores take."""
