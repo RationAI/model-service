@@ -18,28 +18,42 @@ loader asks nothing about which kind it holds. Inside a loop, `do:` and
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Annotated, Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field
 
-from components import NAME, slots
+from components import slots
+from model_service.catalog.pipelines.inputs import Name
 from model_service.catalog.pipelines.steps import Loop, ModelStep, Step
 
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from model_service.catalog.context import ResolveContext
     from model_service.catalog.errors import YamlPath
-    from model_service.catalog.pipelines.steps import Sources
 
 
 FORMS = (
     "A step `{step: <component>, from: {…}, <option>: <value>, …}`, a model "
     "`{model: <model id>, from: {…}}` or a loop `{foreach: {…}, do: […], combine: {…}}`"
 )
-ValueName = Annotated[str, StringConstraints(pattern=f"^{NAME.pattern}$")]
 
 
-class StepKeys(BaseModel):
+type Bindings = dict[str, Name | list[Name]]
+
+
+class Reference(BaseModel):
+    """An entry of `steps:`, parsed by the form its key names.
+
+    Attributes:
+        owner: Who has the keys, for errors naming the keys that fit.
+    """
+
+    owner: ClassVar[str]
+
+
+class StepKeys(Reference):
     """The keys every step has beside what it calls.
 
     Attributes:
@@ -48,45 +62,24 @@ class StepKeys(BaseModel):
         publish: The name the value is published under.
     """
 
-    model_config = ConfigDict(populate_by_name=True)
-
-    from_: dict[str, ValueName | list[ValueName]] | None = Field(
+    from_: Bindings | None = Field(
         None,
         alias="from",
         description="Binds each argument to a name of an input or kept value, or a "
-        "list of names for a list argument. Without it the main argument takes "
-        "the value of the step above.",
+        "list of names for a list argument. The main argument takes exactly one.",
     )
-    keep_as: ValueName | None = Field(
+    keep_as: Name | None = Field(
         None, description="Names the value so later steps can read it."
     )
-    publish: ValueName | None = Field(
+    publish: Name | None = Field(
         None, description="Writes the value as a run output under this name."
     )
-
-    def sources(self) -> Sources | None:
-        """The `from:` map as written.
-
-        Returns:
-            Each argument's name or names, or None without `from:`.
-        """
-        return self.from_
-
-    def given(self) -> bool:
-        """Whether any of the binding keys is set.
-
-        Returns:
-            True if `from:`, `keep_as:` or `publish:` is there.
-        """
-        return any((self.from_ is not None, self.keep_as, self.publish))
 
 
 class ComponentRef(StepKeys):
     """A component step: `step` names the component, the other keys are its options."""
 
-    model_config = ConfigDict(
-        extra="allow", title="component step", populate_by_name=True
-    )
+    model_config = ConfigDict(extra="allow", title="component step")
     owner: ClassVar[str] = "a component step"
 
     step: str = Field(description="A transform, split or gather of `components/`.")
@@ -105,13 +98,13 @@ class ComponentRef(StepKeys):
         found = ctx.component(slots.STEPS, value, path, key="step")
         if found is None:
             return None
-        return Step(path, found, self.sources(), self.keep_as, self.publish)
+        return Step(path, found, self.from_, self.keep_as, self.publish)
 
 
 class ModelRef(StepKeys):
     """A model step: calls a model on every item."""
 
-    model_config = ConfigDict(extra="forbid", title="model step", populate_by_name=True)
+    model_config = ConfigDict(extra="forbid", title="model step")
     owner: ClassVar[str] = "a model step"
 
     model: str = Field(description="A model ID, the name of a file in `models/`.")
@@ -129,10 +122,10 @@ class ModelRef(StepKeys):
         found = ctx.model(self.model, (*path, "model"))
         if found is None:
             return None
-        return Step(path, ModelStep(found), self.sources(), self.keep_as, self.publish)
+        return Step(path, ModelStep(found), self.from_, self.keep_as, self.publish)
 
 
-class LoopRef(BaseModel):
+class LoopRef(Reference):
     """A loop: `foreach` a split, `do` per-item steps, `combine` a gather."""
 
     model_config = ConfigDict(extra="forbid", title="loop")
@@ -147,10 +140,10 @@ class LoopRef(BaseModel):
     combine: dict[str, Any] = Field(
         description="The gather step that makes one value of the items."
     )
-    keep_as: ValueName | None = Field(
+    keep_as: Name | None = Field(
         None, description="Names the loop's value so later steps can read it."
     )
-    publish: ValueName | None = Field(
+    publish: Name | None = Field(
         None, description="Writes the loop's value as a run output under this name."
     )
 
@@ -164,9 +157,11 @@ class LoopRef(BaseModel):
         Returns:
             The loop, or None after an error.
         """
-        split = _inner(ctx, self.foreach, (*path, "foreach"), allow_from=True)
-        do = [_inner(ctx, s, (*path, "do", i)) for i, s in enumerate(self.do)]
-        combine = _inner(ctx, self.combine, (*path, "combine"))
+        split = _inner(ctx, self.foreach, (*path, "foreach"), ("keep_as", "publish"))
+        do = [
+            _inner(ctx, s, (*path, "do", i), LOOP_KEYS) for i, s in enumerate(self.do)
+        ]
+        combine = _inner(ctx, self.combine, (*path, "combine"), LOOP_KEYS)
         if split is None or combine is None or None in do:
             return None
         return Loop(
@@ -179,9 +174,13 @@ class LoopRef(BaseModel):
         )
 
 
-REFERENCES: dict[str, type[ComponentRef | ModelRef | LoopRef]] = {
+LOOP_KEYS = ("from", "keep_as", "publish")
+STEP_FORMS: dict[str, type[ComponentRef | ModelRef]] = {
     "step": ComponentRef,
     "model": ModelRef,
+}
+REFERENCES: dict[str, type[ComponentRef | ModelRef | LoopRef]] = {
+    **STEP_FORMS,
     "foreach": LoopRef,
 }
 
@@ -214,17 +213,12 @@ def _entry(ctx: ResolveContext, item: object, path: YamlPath) -> Step | Loop | N
     Returns:
         The step or loop, or None after an error.
     """
-    keys = [key for key in REFERENCES if isinstance(item, dict) and key in item]
-    if len(keys) != 1:
-        _malformed(ctx, item, path)
-        return None
-    form = REFERENCES[keys[0]]
-    reference = ctx.fields(form, item, path, form.owner)
+    reference = _parse(ctx, item, path, REFERENCES)
     return None if reference is None else reference.resolve(ctx, path)
 
 
 def _inner(
-    ctx: ResolveContext, item: object, path: YamlPath, *, allow_from: bool = False
+    ctx: ResolveContext, item: object, path: YamlPath, refused: tuple[str, ...]
 ) -> Step | None:
     """Resolve a step inside a loop, which is bound by position.
 
@@ -232,8 +226,7 @@ def _inner(
         ctx: Collects errors and resolves references.
         item: The entry as the file wrote it.
         path: Where it is in the file.
-        allow_from: Whether `from:` is allowed: the split takes the loop's
-            value from it.
+        refused: The keys the step may not have; `from:` is the split's own.
 
     Returns:
         The step, or None after an error.
@@ -247,32 +240,46 @@ def _inner(
             "or replace it with a step",
         )
         return None
-    forms = {k: f for k, f in REFERENCES.items() if f is not LoopRef}
-    keys = [key for key in forms if isinstance(item, dict) and key in item]
-    if len(keys) != 1:
-        _malformed(ctx, item, path)
-        return None
-    form = forms[keys[0]]
-    reference = ctx.fields(form, item, path, form.owner)
+    reference = _parse(ctx, item, path, STEP_FORMS)
     if reference is None:
         return None
-    assert isinstance(reference, StepKeys)
-    refused = {
-        "from": reference.from_ is not None and not allow_from,
-        "keep_as": reference.keep_as is not None,
-        "publish": reference.publish is not None,
+    given = {
+        "from": reference.from_,
+        "keep_as": reference.keep_as,
+        "publish": reference.publish,
     }
-    for key in (k for k, bad in refused.items() if bad):
+    found = [key for key in refused if given[key] is not None]
+    for key in found:
         ctx.error(
             (*path, key),
             f"`{key}:` is not allowed inside a loop",
             "Loop steps are bound by position; `from:` goes on the `foreach:` "
             "step, `keep_as:` and `publish:` on the loop",
-            f"remove `{key}:`" if key != "from" else "remove `from:`",
+            f"remove `{key}:`",
         )
-    if any(refused.values()):
+    return None if found else reference.resolve(ctx, path)
+
+
+def _parse[R: Reference](
+    ctx: ResolveContext, item: object, path: YamlPath, forms: Mapping[str, type[R]]
+) -> R | None:
+    """Parse an entry as the form its key names.
+
+    Args:
+        ctx: Collects errors.
+        item: The entry as the file wrote it.
+        path: Where it is in the file.
+        forms: The forms the entry may take, by the key that names each.
+
+    Returns:
+        The parsed reference, or None after an error.
+    """
+    keys = [key for key in forms if isinstance(item, dict) and key in item]
+    if len(keys) != 1:
+        _malformed(ctx, item, path)
         return None
-    return reference.resolve(ctx, path)
+    form = forms[keys[0]]
+    return ctx.fields(form, item, path, form.owner)
 
 
 def _malformed(ctx: ResolveContext, item: object, path: YamlPath) -> None:

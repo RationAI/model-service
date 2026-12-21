@@ -183,7 +183,7 @@ class PipelineReplica:
                 )
         finally:
             await self._close(access)
-        formats = {o.name: o.format for o in pipeline.outputs}
+        formats = {name: o.format for name, o in pipeline.outputs.items()}
         return RunResult(
             outputs={
                 name: SharedArtifact(str(path), formats[name].media_type)
@@ -266,12 +266,14 @@ def _check_inputs(pipeline: Pipeline, names: Collection[str]) -> None:
     Raises:
         InvalidInvocation: Naming the missing and unknown inputs.
     """
-    declared = pipeline.inputs
-    missing = sorted(n for n, i in declared.items() if i.required and n not in names)
-    unknown = sorted(set(names) - set(declared))
+    inputs = pipeline.inputs
+    missing = sorted(
+        n for n, declared in inputs.items() if declared.required and n not in names
+    )
+    unknown = sorted(set(names) - set(inputs))
     if missing or unknown:
         raise InvalidInvocation(
-            f"inputs of {pipeline.id}: {', '.join(sorted(declared))}; "
+            f"inputs of {pipeline.id}: {', '.join(sorted(inputs))}; "
             f"missing required {missing or 'none'}, unknown {unknown or 'none'}"
         )
 

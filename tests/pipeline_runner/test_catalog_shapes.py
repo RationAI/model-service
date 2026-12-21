@@ -90,7 +90,7 @@ def test_a_model_after_an_encoder_scores_each_tile_like_a_scorer_on_pixels(
     def x_of_tile(tile: np.ndarray) -> np.ndarray:
         return x_of(corner_summary(tile))
 
-    assert encoded.pipeline.outputs[0].value.resolution is None
+    assert encoded.pipeline.outputs["heatmap"].value.resolution is None
     inputs = {"slide": positional}
     chained = score_grid.read(
         run(
@@ -121,8 +121,8 @@ def test_a_read_level_then_a_whole_slide_model_gets_the_level_in_one_piece(
 ) -> None:
     resolved = resolve(
         tmp_path / "catalog",
-        "{step: read_level, from: {slide: slide}, mpp: 1.0}, "
-        "{model: whole, publish: score}",
+        "{step: read_level, from: {slide: slide}, mpp: 1.0, keep_as: level}, "
+        "{model: whole, from: {value: level}, publish: score}",
         {
             "whole": model_file(
                 input="type: image, shape: [3, 570, 760], mpp: 1.0",
@@ -161,8 +161,8 @@ def test_a_level_of_another_size_than_the_model_takes_is_the_callers_error(
 ) -> None:
     resolved = resolve(
         tmp_path / "catalog",
-        "{step: read_level, from: {slide: slide}, mpp: 1.0}, "
-        "{model: whole, publish: score}",
+        "{step: read_level, from: {slide: slide}, mpp: 1.0, keep_as: level}, "
+        "{model: whole, from: {value: level}, publish: score}",
         {"whole": model_file(input="type: image, shape: [3, 512, 512], mpp: 1.0")},
     )
     handle = FakeHandle(lambda image: np.zeros((1, 1, 1), np.float32))

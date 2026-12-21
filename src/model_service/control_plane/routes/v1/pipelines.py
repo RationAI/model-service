@@ -144,15 +144,15 @@ def pipeline_view(pipeline: Pipeline) -> PipelineView:
         Its inputs, outputs with formats, parameters, models and providers.
     """
     outputs = {
-        o.name: PipelineOutputView(o.file_name, o.format.name, o.format.media_type)
-        for o in pipeline.outputs
+        name: PipelineOutputView(o.file_name, o.format.name, o.format.media_type)
+        for name, o in pipeline.outputs.items()
     }
     return PipelineView(
         id=pipeline.id,
         summary=pipeline.summary,
         inputs={
-            name: PipelineInputView(i.type, i.required)
-            for name, i in pipeline.inputs.items()
+            name: PipelineInputView(declared.type, declared.required)
+            for name, declared in pipeline.inputs.items()
         },
         outputs=outputs,
         parameters={

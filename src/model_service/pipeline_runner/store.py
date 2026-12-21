@@ -7,17 +7,15 @@ from contextlib import ExitStack
 from typing import TYPE_CHECKING, Self
 
 from components import Others
-from model_service.catalog.pipelines.steps import split_reads
 
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
     from pathlib import Path
     from types import TracebackType
 
     from components import Items
     from model_service.catalog.pipelines.inputs import PipelineInput
-    from model_service.catalog.pipelines.steps import Reads
 
 
 logger = logging.getLogger(__name__)
@@ -64,11 +62,7 @@ class Store:
             self._values[name] = None
             return
         opened = ExitStack()
-        try:
-            items = opened.enter_context(declared.read(path, name))
-        except BaseException:
-            opened.close()
-            raise
+        items = opened.enter_context(declared.read(path, name))
         self.put(name, items, opened.close)
 
     def put(
@@ -96,25 +90,38 @@ class Store:
         """
         return self._values[key]
 
-    def bind(self, reads: Reads) -> Others:
+    def bind(
+        self, reads: Mapping[str, str], read_lists: Mapping[str, tuple[str, ...]]
+    ) -> Others:
         """The values of the arguments a step reads.
 
         Args:
-            reads: Each argument to the key of its value, or the keys of a list.
+            reads: Each single argument to the key of its value.
+            read_lists: Each list argument to the keys of its values.
 
         Returns:
             Each argument's value, or list of values, to look up by kind.
         """
-        singles, lists = split_reads(reads)
         return Others(
-            {name: self.read(key) for name, key in singles.items()},
+            {name: self.read(key) for name, key in reads.items()},
             {
-                name: tuple(
-                    items for k in keys if (items := self._values[k]) is not None
-                )
-                for name, keys in lists.items()
+                name: tuple(self._held(key) for key in keys)
+                for name, keys in read_lists.items()
             },
         )
+
+    def _held(self, key: str) -> Items:
+        """A value a list argument reads, which cannot be a missing input.
+
+        Args:
+            key: Where it is.
+
+        Returns:
+            The value.
+        """
+        items = self._values[key]
+        assert items is not None
+        return items
 
     def drop(self, *keys: str) -> None:
         """Release values; one that fails to release is logged, not raised.
@@ -125,9 +132,18 @@ class Store:
         for key in keys:
             self._values.pop(key, None)
             release = self._releases.pop(key, None)
-            if release is None:
-                continue
-            try:
-                release()
-            except Exception:
-                logger.exception("value %s failed to release", key)
+            if release is not None:
+                release_logged(key, release)
+
+
+def release_logged(name: str, release: Callable[[], None]) -> None:
+    """Release something, logging what fails instead of raising it.
+
+    Args:
+        name: What it is, for the log.
+        release: Frees it.
+    """
+    try:
+        release()
+    except Exception:
+        logger.exception("%s failed to release", name)

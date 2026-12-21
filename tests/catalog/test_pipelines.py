@@ -3,19 +3,22 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
 import pytest
 
-from components import Value
+from components import MASK, Argument, ItemTransform, Value
 from model_service import catalog
 from model_service.catalog import CatalogInvalid
-from model_service.catalog.pipelines import Loop, Step
+from model_service.registry import Registry
 from tests.support.catalogs import load_catalog
 from tests.support.pipeline_catalog import REGISTRY, model_file, write
 
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+    from components import Items, Others
     from model_service.catalog import CatalogError
     from model_service.catalog.pipelines import Pipeline
 
@@ -36,6 +39,20 @@ steps:
 HEATMAP = f"{INPUTS}\nsteps:{LOOP}"
 KEPT = "keep_as: heatmap\n    publish: heatmap"
 PATH = "catalog/pipelines/a1.yaml"
+
+
+class NeedsMask(ItemTransform):
+    """Test transform with an argument besides its main one, which a loop cannot bind."""
+
+    name = "needs_mask"
+    takes: ClassVar[Value] = Value(
+        type="scores", dtype="float32", shape=(1, None, None)
+    )
+    gives: ClassVar[Value] = Value(type="scores", dtype="float32", shape=(1, 1, 1))
+    others: ClassVar[Mapping[str, Argument]] = {"mask": Argument(MASK)}
+
+    def transform(self, items: Items, others: Others) -> Items:
+        return items
 
 
 @pytest.fixture
@@ -91,7 +108,7 @@ def test_the_inputs_are_what_the_file_declares(root: Path) -> None:
         "region_of_interest": ("regions", False),
         "tissue_mask": ("image_file", True),
     }
-    assert inputs["region_of_interest"].description == "Where."
+    assert inputs["region_of_interest"].declared.description == "Where."
 
 
 def test_an_optional_input_fits_only_an_argument_that_takes_none(root: Path) -> None:
@@ -105,32 +122,6 @@ def test_an_optional_input_fits_only_an_argument_that_takes_none(root: Path) -> 
 
     assert (error.file, error.path) == (PATH, "steps[0].foreach")
     assert "slide?" in error.what and "tiles" in error.what
-
-
-def test_the_step_above_is_the_main_argument_unless_from_says_otherwise(
-    root: Path,
-) -> None:
-    write(
-        root,
-        "pipelines/a1.yaml",
-        f"""
-            {INPUTS}
-            steps:
-              - {{step: read_level, from: {{slide: slide}}, mpp: 1.0}}
-              - {{model: m1, publish: score}}
-        """,
-    )
-    write(
-        root,
-        "models/m1.yaml",
-        model_file(input="type: image, shape: [3, 64, 64], mpp: 1.0"),
-    )
-
-    (step, model) = pipeline(root).steps
-    assert isinstance(step, Step) and isinstance(model, Step)
-
-    assert step.gives is not None and step.gives.type == "image"
-    assert model.sources is None and model.publish == "score"
 
 
 @pytest.mark.parametrize(
@@ -310,8 +301,29 @@ steps:
         pytest.param(
             f"{INPUTS}\nsteps: [{{step: tissue_otsu, publish: x}}]",
             ["steps[0]"],
-            "first step",
-            id="the first step without from",
+            "`from:`",
+            id="a top-level step without from",
+        ),
+        pytest.param(
+            f"{INPUTS}\nsteps: [{{step: tissue_otsu, from: {{slide: []}}}}]",
+            ["steps[0].from.slide"],
+            "one name",
+            id="a list for the main argument",
+        ),
+        pytest.param(
+            HEATMAP.replace("tile_size: 64", "tile_size: {parameter: heatmap}").replace(
+                "steps:", "parameters: {heatmap: {default: 64}}\nsteps:"
+            ),
+            ["steps[0].publish"],
+            "parameter",
+            id="a published name that is a parameter",
+        ),
+        pytest.param(
+            HEATMAP.replace("publish: heatmap", KEPT)
+            + "  - {step: score_pyramid, from: {scores: heatmap}, publish: heatmap}\n",
+            ["steps[1].publish"],
+            "published",
+            id="a name published twice",
         ),
         pytest.param(
             HEATMAP.replace("combine: {step: stitch}", "combine: {step: stack}"),
@@ -344,28 +356,6 @@ def test_a_mistake_is_reported_where_it_is(
     assert all(named in e.what for e in found)
 
 
-def test_a_published_name_may_repeat_the_kept_name_of_its_step(root: Path) -> None:
-    write(root, "pipelines/a1.yaml", HEATMAP.replace("publish: heatmap", KEPT))
-
-    assert [o.name for o in pipeline(root).outputs] == ["heatmap"]
-
-
-def test_a_published_name_may_not_be_a_parameter_or_repeat(root: Path) -> None:
-    write(
-        root,
-        "pipelines/a1.yaml",
-        HEATMAP.replace(
-            "tile_size: 64",
-            "tile_size: {parameter: heatmap}",
-        ).replace("steps:", "parameters: {heatmap: {default: 64}}\nsteps:"),
-    )
-
-    (error,) = errors(root)
-
-    assert (error.file, error.path) == (PATH, "steps[0].publish")
-    assert "parameter" in error.what
-
-
 def test_a_pipeline_may_publish_several_values_or_none(root: Path) -> None:
     write(
         root,
@@ -377,8 +367,11 @@ def test_a_pipeline_may_publish_several_values_or_none(root: Path) -> None:
 
     loaded = load_catalog(root, registry=REGISTRY).pipelines
 
-    assert [o.file_name for o in loaded["a1"].outputs] == ["heatmap.npz", "pyramid.tif"]
-    assert loaded["a2"].outputs == ()
+    assert [o.file_name for o in loaded["a1"].outputs.values()] == [
+        "heatmap.npz",
+        "pyramid.tif",
+    ]
+    assert loaded["a2"].outputs == {}
 
 
 def test_a_published_value_must_be_one_item_with_a_data_format(root: Path) -> None:
@@ -433,7 +426,8 @@ def test_a_score_pyramid_refuses_a_map_of_more_than_one_channel(root: Path) -> N
               - foreach: {{step: tiles, from: {{slide: slide}}, tile_size: 64, mpp: 0.5}}
                 do: [{{model: m2}}]
                 combine: {{step: stitch}}
-              - {{step: score_pyramid, publish: heatmap}}
+                keep_as: map
+              - {{step: score_pyramid, from: {{scores: map}}, publish: heatmap}}
         """,
     )
 
@@ -451,7 +445,7 @@ def test_steps_that_are_no_list_are_refused(root: Path) -> None:
 def test_the_published_value_is_the_final_value_in_its_format(root: Path) -> None:
     write(root, "pipelines/a1.yaml", HEATMAP)
 
-    (output,) = pipeline(root).outputs
+    (output,) = pipeline(root).outputs.values()
 
     assert output.name == "heatmap"
     assert output.value == Value(
@@ -464,17 +458,6 @@ def test_the_published_value_is_the_final_value_in_its_format(root: Path) -> Non
     assert output.format.name == "score_grid"
 
 
-def test_every_step_records_the_value_it_gives(root: Path) -> None:
-    write(root, "pipelines/a1.yaml", HEATMAP)
-
-    (loop,) = pipeline(root).steps
-    assert isinstance(loop, Loop)
-
-    assert loop.split.gives is not None and loop.split.gives.count == "many"
-    assert [s.gives.type for s in loop.do if s.gives] == ["scores"]
-    assert loop.gives is not None and loop.gives.count == "one"
-
-
 def test_stitch_refuses_scores_of_unknown_size(root: Path) -> None:
     write(
         root,
@@ -485,3 +468,19 @@ def test_stitch_refuses_scores_of_unknown_size(root: Path) -> None:
     (error,) = errors(root)
     assert (error.file, error.path) == (PATH, "steps[0].combine")
     assert "stitch" in error.what
+
+
+def test_a_loop_step_refuses_an_argument_a_loop_cannot_bind(root: Path) -> None:
+    write(
+        root,
+        "pipelines/a1.yaml",
+        HEATMAP.replace("do: [{model: m1}]", "do: [{model: m1}, {step: needs_mask}]"),
+    )
+    registry = Registry({(c.kind, c.name): c for c in [*REGISTRY, NeedsMask]})
+
+    with pytest.raises(CatalogInvalid) as raised:
+        load_catalog(root, registry=registry)
+
+    (error,) = raised.value.errors
+    assert (error.file, error.path) == (PATH, "steps[0].do[1]")
+    assert "`mask`" in error.what

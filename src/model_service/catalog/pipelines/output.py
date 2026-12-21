@@ -8,8 +8,8 @@ steps:
     publish: heatmap
 ```
 
-A published value is one item whose value type has a data format, e.g. the map
-a `stitch` makes or the table a `stack` makes. It is written in that format.
+A published value is one whose value type has a data format, e.g. the map a
+`stitch` makes or the table a `stack` makes. It is written in that format.
 The name is a fixed key of the file: it names the file, `<name>.<extension>`,
 and is what callers and providers refer to, so it cannot be set from a parameter.
 """
@@ -71,17 +71,18 @@ def check(
     """
     value = end.value
     value_type = VALUE_TYPES.get(value.type) if value.type else None
-    if value.count != "one":
-        why = "many items, and a file holds one"
-    elif value_type is None or value_type.format is None or value_type.writer is None:
-        why = f"and the value type `{value.type}` has no data format"
-    else:
+    if (
+        value_type is not None
+        and value_type.format is not None
+        and value_type.writer is not None
+    ):
         return PipelineOutput(name, value, value_type.format, value_type.writer)
     ctx.error(
         (*path, "publish"),
-        f"`publish: {name}` cannot be written: {end.giver} gives {value}, {why}",
-        "A value of one item whose value type has a data format, "
-        "e.g. the map of a `stitch` or the table of a `stack`",
-        "publish the value of a gather such as `stitch` or `stack`",
+        f"`publish: {name}` cannot be written: {end.giver} gives {value}, "
+        f"and the value type `{value.type}` has no data format",
+        "A value whose type has a data format: a map (`stitch`, `mask_scores`), "
+        "a table (`stack`) or a number",
+        "publish one of those",
     )
     return None

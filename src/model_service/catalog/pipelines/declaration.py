@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from model_service.catalog.pipelines.output import PipelineOutput
     from model_service.catalog.pipelines.parameters import Parameter
     from model_service.catalog.pipelines.section import PipelineSection
-    from model_service.catalog.pipelines.steps import Loop, Step
+    from model_service.catalog.pipelines.steps import Bound
 
 
 @dataclass(frozen=True)
@@ -31,10 +31,9 @@ class Pipeline:
         id: The pipeline ID, the file name.
         summary: One line saying what it does.
         parameters: What callers may change, by name.
-        steps: The steps and loops as the file declares them, each with the
-            value it gives.
-        outputs: The published values, in file order: each its name and the
-            value, one item.
+        steps: The steps and loops as the file declares them, each checked
+            and with what it reads.
+        outputs: The published values by name, in file order: each one item.
         inputs: The declared inputs, by name.
         declaration: The file after the environment's patch.
         reload: Loads the file again with the parameter values it is given,
@@ -46,8 +45,8 @@ class Pipeline:
     id: str
     summary: str
     parameters: Mapping[str, Parameter]
-    steps: tuple[Step | Loop, ...]
-    outputs: tuple[PipelineOutput, ...]
+    steps: tuple[Bound, ...]
+    outputs: Mapping[str, PipelineOutput]
     inputs: Mapping[str, PipelineInput]
     declaration: dict[str, Any] = field(compare=False, repr=False)
     reload: Callable[[Mapping[str, Any]], Pipeline] = field(compare=False, repr=False)
@@ -58,8 +57,8 @@ class Pipeline:
         """The models the model steps call, by ID, in step order."""
         return {
             m.id: m
-            for item in self.steps
-            for step in item.steps
+            for bound in self.steps
+            for step in bound.entry.steps
             for m in step.source.models()
         }
 

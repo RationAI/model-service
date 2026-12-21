@@ -8,7 +8,6 @@ import pytest
 
 from model_service.catalog import CatalogError, CatalogInvalid
 from model_service.providers.empaia.ead.apps import generate_ead
-from model_service.providers.empaia.section import EMPAIA
 from tests.support.catalogs import load_catalog
 from tests.support.pipeline_catalog import REGISTRY, model_file, write
 
@@ -173,7 +172,6 @@ def test_the_app_publishes_every_listed_value_in_the_order_listed(root: Path) ->
     pipeline = load_catalog(root, registry=REGISTRY).pipelines["a1"]
     ead = generate_ead(pipeline)
 
-    assert list(pipeline.offer(EMPAIA).outputs) == ["peak", "heatmap"]  # type: ignore[union-attr]
     assert ead["modes"]["standalone"]["outputs"] == ["peak", "heatmap"]
     assert {"peak", "heatmap"} <= set(ead["io"])
 
@@ -187,7 +185,7 @@ def test_a_published_value_may_stay_out_of_the_app(root: Path) -> None:
 
     pipeline = load_catalog(root, registry=REGISTRY).pipelines["a1"]
 
-    assert [o.name for o in pipeline.outputs] == ["heatmap", "peak"]
+    assert list(pipeline.outputs) == ["heatmap", "peak"]
     assert list(generate_ead(pipeline)["modes"]["standalone"]["outputs"]) == ["heatmap"]
 
 

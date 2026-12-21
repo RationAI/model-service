@@ -76,9 +76,7 @@ def loop(
     *,
     masks: str = "",
     regions: str = "",
-    split: str = "tiles",
     keys: str = "",
-    slide: str = "slide",
 ) -> str:
     """One `foreach` entry of `steps:`, in flow style.
 
@@ -88,21 +86,19 @@ def loop(
         combine: The gather's component and options, e.g. `stitch`.
         masks: The kept masks `tiles` reads, comma-separated.
         regions: The input of drawn regions `tiles` reads.
-        split: The split's component.
         keys: Keys of the loop itself, e.g. `publish: heatmap`.
-        slide: The input the split reads.
 
     Returns:
         The entry.
     """
-    reads = f"slide: {slide}"
+    reads = "slide: slide"
     if masks:
         reads += f", masks: [{masks}]"
     if regions:
         reads += f", regions: {regions}"
     after = f", {keys}" if keys else ""
     return (
-        f"{{foreach: {{step: {split}, from: {{{reads}}}, {tiles}}}, "
+        f"{{foreach: {{step: tiles, from: {{{reads}}}, {tiles}}}, "
         f"do: [{do}], combine: {{step: {combine}}}{after}}}"
     )
 

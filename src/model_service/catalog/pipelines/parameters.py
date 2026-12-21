@@ -22,11 +22,10 @@ from __future__ import annotations
 
 import difflib
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Annotated, Any
+from typing import TYPE_CHECKING, Any
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from components import NAME
 from model_service.catalog.errors import render_path
 from model_service.catalog.validation import problems
 
@@ -40,7 +39,6 @@ if TYPE_CHECKING:
 
 
 PATH: YamlPath = ("parameters",)
-ParameterName = Annotated[str, StringConstraints(pattern=f"^{NAME.pattern}$")]
 
 
 class ParameterRef(BaseModel):

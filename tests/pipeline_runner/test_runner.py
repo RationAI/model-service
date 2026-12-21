@@ -70,7 +70,10 @@ def heatmap(tmp_path: Path, steps: str = HEATMAP) -> ResolvedPipeline:
 
 
 def cascade(tags: str, log: Path) -> str:
-    """Stages that each tile where the one before found something, ending in `map`."""
+    """Stages that each tile where the one before found something.
+
+    The first stage publishes its map, so a run that stops later has staged output.
+    """
     steps = []
     for i, tag in enumerate(tags):
         last = i == len(tags) - 1
@@ -80,7 +83,10 @@ def cascade(tags: str, log: Path) -> str:
                 f"{{model: {tag}}}",
                 f"logged_stitch, log: '{log}', tag: {tag}",
                 masks=",".join(f"found_{t}" for t in tags[:i]),
-                keys="publish: map" if last else f"keep_as: scores_{tag}",
+                keys=", ".join(
+                    ([f"keep_as: scores_{tag}"] if not last else [])
+                    + (["publish: map"] if i == 0 else [])
+                ),
             )
         )
         if not last:
@@ -193,14 +199,9 @@ def test_inputs_are_read_under_the_names_the_file_gives_them(
     regions.write(regions_file, (regions.Region("one", box(0, 0, 70, 70)),))
     resolved = resolve(
         tmp_path / "catalog",
-        loop(
-            "tile_size: 64, mpp: 0.5",
-            "{model: m1}",
-            "stitch",
-            regions="where",
-            slide="wsi",
-            keys="publish: heatmap",
-        ),
+        "{foreach: {step: tiles, from: {slide: wsi, regions: where}, "
+        "tile_size: 64, mpp: 0.5}, do: [{model: m1}], combine: {step: stitch}, "
+        "publish: heatmap}",
         {"m1": model_file()},
         inputs="wsi: {type: slide}, where: {type: regions, required: false}",
     )
@@ -411,6 +412,8 @@ def test_a_run_that_stops_in_its_second_stage_releases_every_gather_it_opened(
     lines = log.read_text().splitlines()
     assert {"a release", "b release"} <= set(lines)
     assert not (tmp_path / "map").exists()
+    # The first stage published its map; no staging directory is left behind.
+    assert {p.name for p in tmp_path.iterdir()} == {"catalog", "log"}
 
 
 def test_a_model_free_pipeline_runs_without_handles(
@@ -555,13 +558,8 @@ def test_cancelling_a_run_twice_still_waits_for_running_reads_before_closing_the
 ) -> None:
     resolved = resolve(
         tmp_path / "catalog",
-        loop(
-            "load_s: 0.5",
-            "{step: mean_intensity}",
-            "stitch",
-            split="slow_tiles",
-            keys="publish: heatmap",
-        ),
+        "{foreach: {step: slow_tiles, from: {slide: slide}, load_s: 0.5}, "
+        "do: [{step: mean_intensity}], combine: {step: stitch}, publish: heatmap}",
     )
 
     async def cancel_while_reading() -> None:
@@ -671,31 +669,6 @@ def test_a_pipeline_runs_again_with_components_of_its_own(
     np.testing.assert_array_equal(a.scored, b.scored)
 
 
-def test_a_statistic_of_a_stitched_map_is_published_as_a_value(
-    tmp_path: Path, slide: Path, out: Path
-) -> None:
-    resolved = resolve(
-        tmp_path / "catalog",
-        loop(
-            "tile_size: 64, mpp: 0.5",
-            "{model: m1}",
-            "stitch",
-            keys="keep_as: scores",
-        )
-        + ", {step: threshold, from: {scores: scores}, at_least: 0.5, keep_as: bright}"
-        + ", {step: mean, from: {scores: scores, masks: [bright]}, publish: average}",
-        {"m1": model_file()},
-    )
-    handle = FakeHandle()
-
-    written = run(resolved, {"slide": slide}, out / "average", {"m1": handle})
-
-    # The disc is pinker than the glass; every cell above 0.5 averages above it.
-    average = value_file.read(written["average"])
-    assert isinstance(average, float)
-    assert 0.5 <= average <= 1.0
-
-
 # Gray tiles of 64 px on a 4 x 4 grid; the model scores a tile as its gray over
 # 255, so each tile scores 0.2, 0.4, 0.6, 0.8 or 1.0.
 GRAYS = np.array(
@@ -726,7 +699,13 @@ STATISTICS = (
 )
 
 
-def statistics(tmp_path: Path, tissue: np.ndarray) -> dict[str, float]:
+def test_the_statistics_of_a_partly_scored_map_follow_the_old_apps_formulas(
+    tmp_path: Path,
+) -> None:
+    # Tissue is the top half of the slide, so only the top two grid rows are scored.
+    tissue = np.zeros((256, 256), bool)
+    tissue[:128] = True
+
     slide = fake_slide(
         tmp_path / "slide.tiff",
         np.repeat(np.repeat(GRAYS, 64, axis=0), 64, axis=1)[..., None].repeat(3, 2),
@@ -743,22 +722,7 @@ def statistics(tmp_path: Path, tissue: np.ndarray) -> dict[str, float]:
         tmp_path / "out",
         {"m1": FakeHandle()},
     )
-    numbers: dict[str, float] = {}
-    for name, path in written.items():
-        number = value_file.read(path)
-        assert isinstance(number, float)
-        numbers[name] = number
-    return numbers
-
-
-def test_the_statistics_of_a_partly_scored_map_follow_the_old_apps_formulas(
-    tmp_path: Path,
-) -> None:
-    # Tissue is the top half of the slide, so only the top two grid rows are scored.
-    tissue = np.zeros((256, 256), bool)
-    tissue[:128] = True
-
-    got = statistics(tmp_path, tissue)
+    got = {name: value_file.read(path) for name, path in written.items()}
 
     # Scored: 51 102 153 204 / 255 51 153 102. Of the 16 cells four score at
     # least 0.5: 153, 204, 255, 153, which is 0.6, 0.8, 1.0, 0.6.

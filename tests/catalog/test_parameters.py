@@ -11,12 +11,13 @@ from components import InvalidInvocation
 from model_service.catalog import CatalogInvalid
 from model_service.catalog.pipelines import InvalidParameters, resolve_run
 from tests.support.catalogs import load_catalog
-from tests.support.pipeline_catalog import REGISTRY, model_file, write
+from tests.support.pipeline_catalog import REGISTRY, model_file, step_option, write
 
 
 if TYPE_CHECKING:
     from model_service.catalog import CatalogError
     from model_service.catalog.pipelines import Pipeline
+    from model_service.contracts.json_values import JsonValue
 
 
 FILE = "catalog/pipelines/a1.yaml"
@@ -64,8 +65,13 @@ SHARED = TWO_TILINGS.replace("{parameter: second}", "{parameter: first}").replac
 )
 
 
+def option(resolved: Pipeline, step: int, name: str) -> Any:
+    steps: list[JsonValue] = [bound.entry.spelled_out() for bound in resolved.steps]
+    return step_option({"steps": steps}, step, name)
+
+
 def stride(resolved: Pipeline, step: int) -> Any:
-    return resolved.steps[step].head.source.options.stride_fraction  # type: ignore[attr-defined]
+    return option(resolved, step, "stride_fraction")
 
 
 @pytest.fixture
@@ -220,7 +226,7 @@ def test_an_odd_tile_size_with_the_default_stride_is_refused_at_load(
 
 def test_an_enumeration_option_binds_and_its_default_is_checked(root: Path) -> None:
     loaded = pipeline(root, MODE)
-    assert loaded.steps[0].head.source.options.mode == "a"  # type: ignore[attr-defined]
+    assert option(loaded, 0, "mode") == "a"
     assert str(
         errors(root, MODE.replace("{default: a}", "{default: maybe}"))[0]
     ).startswith(f"{FILE}:parameters.choice.default: `maybe` is invalid")

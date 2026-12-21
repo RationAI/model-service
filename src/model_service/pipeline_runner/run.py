@@ -1,9 +1,9 @@
 """The pipeline runner core: one resolved pipeline, run on one set of inputs.
 
-Each top-level step and loop of the pipeline compiles into a stage with new instances of its components (a run
-owns the components it uses) and the stage engine runs the plan. Wrapping
-failures and checking inputs happen here, digest checks in the replica before
-the run.
+Each top-level step and loop of the pipeline compiles into a stage with new
+instances of its components (a run owns the components it uses) and the stage
+engine runs the plan. Wrapping failures and checking inputs happen here, digest
+checks in the replica before the run.
 """
 
 from __future__ import annotations

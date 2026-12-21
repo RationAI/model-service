@@ -12,7 +12,7 @@ steps, `combine:` a gather.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar, Protocol
 
 from components import Argument, Producer
@@ -25,30 +25,11 @@ if TYPE_CHECKING:
     from components import Contract, Value
     from model_service.catalog.errors import YamlPath
     from model_service.catalog.models import Model
+    from model_service.catalog.pipelines.output import PipelineOutput
 
 
 type Sources = Mapping[str, str | list[str]]
 """A step's `from:`: each argument's name, or list of names."""
-
-type Reads = Mapping[str, str | tuple[str, ...]]
-"""What a checked step reads besides its main argument: each argument to the key
-of the value it takes in the run's value store, or the keys of a list argument."""
-
-
-def split_reads(
-    reads: Reads,
-) -> tuple[dict[str, str], dict[str, tuple[str, ...]]]:
-    """Tell the arguments that take one value from those that take a list.
-
-    Args:
-        reads: A step's reads.
-
-    Returns:
-        The key of each single argument, and the keys of each list argument.
-    """
-    single = {name: key for name, key in reads.items() if isinstance(key, str)}
-    lists = {name: key for name, key in reads.items() if not isinstance(key, str)}
-    return single, lists
 
 
 def stage_key(index: int) -> str:
@@ -184,10 +165,6 @@ class Step:
         sources: The `from:` map; None where the file wrote none.
         keep_as: The name later steps read its value under.
         publish: The name it is published under as a run output.
-        gives: The value it gives, filled in by the check.
-        main_key: The key of the value its main argument takes, filled in by
-            the check.
-        reads: The keys of the other arguments' values, filled in by the check.
     """
 
     path: YamlPath
@@ -195,14 +172,6 @@ class Step:
     sources: Sources | None = None
     keep_as: str | None = None
     publish: str | None = None
-    gives: Value | None = None
-    main_key: str = ""
-    reads: Reads = field(default_factory=dict)
-
-    @property
-    def head(self) -> Step:
-        """The step that reads the arguments: itself."""
-        return self
 
     @property
     def steps(self) -> tuple[Step, ...]:
@@ -236,7 +205,6 @@ class Loop:
         combine: The `combine:` step.
         keep_as: The name later steps read its value under.
         publish: The name it is published under as a run output.
-        gives: The value it gives, filled in by the check.
     """
 
     path: YamlPath
@@ -245,12 +213,6 @@ class Loop:
     combine: Step
     keep_as: str | None = None
     publish: str | None = None
-    gives: Value | None = None
-
-    @property
-    def head(self) -> Step:
-        """The step that reads the arguments: the split."""
-        return self.split
 
     @property
     def steps(self) -> tuple[Step, ...]:
@@ -270,3 +232,30 @@ class Loop:
             **({"keep_as": self.keep_as} if self.keep_as else {}),
             **({"publish": self.publish} if self.publish else {}),
         }
+
+
+@dataclass(frozen=True)
+class Bound:
+    """A top-level step or loop after the check: what it reads and what it makes.
+
+    Keys are those of the run's store: an input's name, or `stage_key` of the
+    step that gives the value.
+
+    Attributes:
+        entry: The step or loop as the file wrote it.
+        main: The key of the value its main argument takes.
+        reads: The key of the value each other single argument takes.
+        read_lists: The keys of the values each list argument takes.
+        output: The published value, if it publishes.
+        collects: For a loop, the value its gather collects, with every size
+            the chain knows.
+        producer: For a loop, the last model among its `do:` steps.
+    """
+
+    entry: Step | Loop
+    main: str
+    reads: Mapping[str, str]
+    read_lists: Mapping[str, tuple[str, ...]]
+    output: PipelineOutput | None = None
+    collects: Value | None = None
+    producer: Producer | None = None

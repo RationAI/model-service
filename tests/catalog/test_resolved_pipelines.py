@@ -85,7 +85,6 @@ def test_a_run_resolves_every_option_and_names_its_models(
         "parameters",
         "inputs",
         "steps",
-        "published",
         "models",
         "digest",
     }

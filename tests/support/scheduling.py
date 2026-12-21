@@ -45,7 +45,6 @@ def stored_target(pipeline_id: str, models: tuple[str, ...] = ()) -> ExecutionTa
     document: JsonObject = {
         "id": pipeline_id,
         "steps": [{"model": model} for model in models],
-        "published": ["heatmap"],
     }
     return ExecutionTarget(pipeline_id, models, f"digest-{pipeline_id}", document)
 

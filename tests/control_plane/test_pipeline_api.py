@@ -99,7 +99,7 @@ async def test_pipelines_list_inputs_outputs_parameters_and_models() -> None:
         response = await client.get("/v1/pipelines")
 
     pipeline = CATALOG.pipelines["prostate-heatmap"]
-    (output,) = pipeline.outputs
+    (output,) = pipeline.outputs.values()
     assert response.status_code == 200
     assert {a["id"] for a in response.json()} == set(CATALOG.pipelines)
     (listed,) = [a for a in response.json() if a["id"] == "prostate-heatmap"]

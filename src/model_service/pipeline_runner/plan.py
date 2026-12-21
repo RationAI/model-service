@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, replace
+from itertools import chain
 from typing import TYPE_CHECKING, ClassVar
 
 from components import (
@@ -33,20 +34,20 @@ from components import (
     Value,
 )
 from model_service.catalog.pipelines import ModelStep
-from model_service.catalog.pipelines.steps import Loop, Step, split_reads, stage_key
+from model_service.catalog.pipelines.steps import Bound, Loop, Step, stage_key
 from model_service.pipeline_runner.models import model_call
 from model_service.pipeline_runner.threads import in_thread
 
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping
+    from collections.abc import Mapping
     from concurrent.futures import Executor
 
     from model_service.catalog.models import Model
     from model_service.catalog.pipelines import Pipeline
     from model_service.catalog.pipelines.inputs import PipelineInput
     from model_service.catalog.pipelines.output import PipelineOutput
-    from model_service.catalog.pipelines.steps import PipelineStep, Reads
+    from model_service.catalog.pipelines.steps import PipelineStep
     from model_service.pipeline_runner.models import ModelHandle
 
 
@@ -191,7 +192,8 @@ class Stage:
     Attributes:
         key: Where its value is held in the run's store.
         main: The key of the value its main argument takes.
-        others: The keys of the values its other arguments take.
+        reads: The key of the value each other single argument takes.
+        read_lists: The keys of the values each list argument takes.
         work: One map of the main argument's items, or a loop.
         output: The published value its value is, if it is one.
         done: The keys of the values nothing reads after this stage, which the
@@ -201,7 +203,8 @@ class Stage:
 
     key: str
     main: str
-    others: Reads
+    reads: Mapping[str, str]
+    read_lists: Mapping[str, tuple[str, ...]]
     work: Mapper | Fan
     output: PipelineOutput | None
     done: tuple[str, ...]
@@ -245,52 +248,42 @@ def compile_plan(pipeline: Pipeline, handles: Mapping[str, ModelHandle]) -> Plan
     if missing:
         raise ValueError(f"no handle for the models {missing}")
     last: dict[str, int] = {}
-    for index, item in enumerate(pipeline.steps):
-        for key in (item.head.main_key, *_keys(item.head.reads)):
+    for index, bound in enumerate(pipeline.steps):
+        keys = (
+            bound.main,
+            *bound.reads.values(),
+            *chain.from_iterable(bound.read_lists.values()),
+        )
+        for key in keys:
             last[key] = index
     for index in range(len(pipeline.steps)):
         last.setdefault(stage_key(index), index)
-    outputs = {o.name: o for o in pipeline.outputs}
     stages = [
         Stage(
             stage_key(index),
-            item.head.main_key,
-            item.head.reads,
-            _work(item, handles),
-            outputs[item.publish] if item.publish is not None else None,
+            bound.main,
+            bound.reads,
+            bound.read_lists,
+            _work(bound, handles),
+            bound.output,
             tuple(key for key, at in last.items() if at == index),
         )
-        for index, item in enumerate(pipeline.steps)
+        for index, bound in enumerate(pipeline.steps)
     ]
     return Plan(pipeline.id, pipeline.inputs, tuple(stages))
 
 
-def _keys(reads: Reads) -> Iterator[str]:
-    """The keys a step reads.
+def _work(bound: Bound, handles: Mapping[str, ModelHandle]) -> Mapper | Fan:
+    """The map or the loop a checked step or loop runs.
 
     Args:
-        reads: Each argument to the key of its value, or the keys of a list.
-
-    Yields:
-        Every key, once per argument it is bound to.
-    """
-    single, lists = split_reads(reads)
-    yield from single.values()
-    for keys in lists.values():
-        yield from keys
-
-
-def _work(item: Step | Loop, handles: Mapping[str, ModelHandle]) -> Mapper | Fan:
-    """The map or the loop a step or loop runs.
-
-    Args:
-        item: The step or loop.
+        bound: The step or loop with what the check found.
         handles: Each model's handle by ID.
 
     Returns:
         The map for a step, the loop for a loop.
     """
-    match item:
+    match bound.entry:
         case Step(source=source):
             return _mapper(source, handles)
         case Loop(
@@ -298,17 +291,13 @@ def _work(item: Step | Loop, handles: Mapping[str, ModelHandle]) -> Mapper | Fan
             do=do,
             combine=Step(source=Gather() as gather),
         ):
-            collects = (do[-1] if do else item.split).gives
-            assert collects is not None
-            producer = None
-            for step in do:
-                producer = step.source.producer_after(producer)
+            assert bound.collects is not None
             return Fan(
                 split.fresh(),
                 tuple(_mapper(s.source, handles) for s in do),
                 gather.fresh(),
-                collects,
-                producer,
+                bound.collects,
+                bound.producer,
             )
     raise TypeError("a loop is a split, maps and a gather")
 

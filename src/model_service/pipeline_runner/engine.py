@@ -11,9 +11,8 @@ The run holds its values in a store: each input, read once at the start, and
 each stage's value, under the key the plan gives it. A stage reads its
 arguments from the store and passes them to its components. Each value is
 released once the last stage that reads it is done, so the system temp
-folder holds only the gather results still needed, and on any failure or
-cancellation. A gather's result may be a temporary file, so at most two exist
-at once: the one being read and the one being made.
+folder holds only the gather results still needed, and everything left is
+released on failure or cancellation.
 
 Each published value is written in its format, as `<name>.<extension>`, into a
 staging directory as its stage ends. The directory is committed to its
@@ -38,7 +37,7 @@ from typing import TYPE_CHECKING, Any
 from components import Others
 from model_service.pipeline_runner.plan import Fan
 from model_service.pipeline_runner.staging import Staging, check_destination
-from model_service.pipeline_runner.store import Store
+from model_service.pipeline_runner.store import Store, release_logged
 from model_service.pipeline_runner.threads import in_thread
 from model_service.pipeline_runner.timing import Timings
 
@@ -164,7 +163,7 @@ async def run_plan(
                         run,
                         stage,
                         store.read(stage.main),
-                        store.bind(stage.others),
+                        store.bind(stage.reads, stage.read_lists),
                         share,
                     )
                     store.put(stage.key, items, release)
@@ -247,20 +246,8 @@ async def _run_stage(
         return items, fan.gather.release
     except BaseException:
         if opened:
-            _release_gather(fan)
+            release_logged(f"gather {fan.gather.name}", fan.gather.release)
         raise
-
-
-def _release_gather(fan: Fan) -> None:
-    """Release a gather's result, logging what fails.
-
-    Args:
-        fan: The loop whose gather failed after it opened.
-    """
-    try:
-        fan.gather.release()
-    except Exception:
-        logger.exception("gather %s failed to release its result", fan.gather.name)
 
 
 async def _map(run: _Run, mapper: Mapper, items: Items, others: Others) -> Items:

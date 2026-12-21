@@ -314,7 +314,7 @@ def _outputs(
     Returns:
         The publisher by output name, or None after an error.
     """
-    published = {o.name: o for o in pipeline.outputs}
+    published = pipeline.outputs
     publishers: dict[str, Publisher] = {}
     ok = True
     for name, declared in fields.outputs.items():

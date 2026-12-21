@@ -35,8 +35,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from model_service.catalog.errors import CatalogInvalid
 from model_service.catalog.pipelines import checks, inputs, parameters, references
 from model_service.catalog.pipelines.declaration import Pipeline
-from model_service.catalog.pipelines.inputs import InputFields, InputName
-from model_service.catalog.pipelines.parameters import ParameterFields, ParameterName
+from model_service.catalog.pipelines.inputs import InputFields, Name
+from model_service.catalog.pipelines.parameters import ParameterFields
 from model_service.catalog.pipelines.section import resolve_offers
 
 
@@ -66,11 +66,11 @@ class Fields(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     summary: str = Field("", description="One line saying what the pipeline does.")
-    inputs: dict[InputName, InputFields] = Field(
+    inputs: dict[Name, InputFields] = Field(
         description="What a run is given: `{<name>: {type: <value type>, "
         "required: <bool>}}`. A step reads an input by name in `from:`.",
     )
-    parameters: dict[ParameterName, ParameterFields] = Field(
+    parameters: dict[Name, ParameterFields] = Field(
         default_factory=dict,
         description="What callers may change: `{<name>: {default: <value>}}`. "
         "An option binds to one with `{parameter: <name>}`.",
@@ -129,7 +129,7 @@ def build_pipeline(
         id=ctx.document_id,
         summary=fields.summary,
         parameters=declared,
-        steps=checked.items,
+        steps=checked.steps,
         outputs=checked.outputs,
         inputs=declared_inputs,
         declaration=document,

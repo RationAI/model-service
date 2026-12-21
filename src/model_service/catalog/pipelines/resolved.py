@@ -21,7 +21,6 @@ declaration and digest, and a digest over all of it:
       "publish": "heatmap"
     }
   ],
-  "published": ["heatmap"],
   "models": {"prostate-classifier-1": {"digest": "...", "declaration": {...}}},
   "digest": "..."
 }
@@ -84,7 +83,6 @@ class ResolvedDocument(BaseModel):
         parameters: The value of every parameter.
         inputs: The declared inputs.
         steps: Every step and loop with all of its options.
-        published: The names of the published values, in file order.
         models: The models the steps call, by ID.
         digest: SHA-256 over the canonical JSON of the other fields.
     """
@@ -96,7 +94,6 @@ class ResolvedDocument(BaseModel):
     parameters: dict[str, Any]
     inputs: dict[str, dict[str, Any]]
     steps: list[dict[str, Any]]
-    published: list[str]
     models: dict[str, ServedModel]
     digest: str
 
@@ -170,16 +167,8 @@ def resolve_run(
         id=pipeline.id,
         summary=pipeline.summary,
         parameters=pipeline.parameter_values(),
-        inputs={
-            name: {
-                "type": i.type,
-                "required": i.required,
-                "description": i.description,
-            }
-            for name, i in pipeline.inputs.items()
-        },
-        steps=[s.spelled_out() for s in pipeline.steps],
-        published=[o.name for o in pipeline.outputs],
+        inputs={name: i.declared.model_dump() for name, i in pipeline.inputs.items()},
+        steps=[s.entry.spelled_out() for s in pipeline.steps],
         models={
             model_id: ServedModel(digest=model.digest, declaration=model.declaration)
             for model_id, model in pipeline.models.items()
