@@ -224,16 +224,19 @@ class Tiles(Split):
         from components.slides.tile_reader import TileReader
 
         tile_size, stride = self.options.tile_size, self.options.stride
-        mpp = self.options.mpp
         (slide,) = item.values
-        reader = TileReader(slide, mpp)
+        reader = TileReader(slide, self.options.mpp)
         level = Placement.of_level(slide, reader.level)
+        keys = grid_keys(
+            (level.width, level.height), tile_size, stride, self.options.edge_tiles
+        )
+        # The grid's last key is its bottom right tile.
         grid = Grid(
             source=level,
             tile_extent=(tile_size, tile_size),
             stride=(stride, stride),
-            mpp=float(mpp),
-            drop_edges=self.options.edge_tiles == "drop",
+            mpp=self.options.mpp,
+            covered=(keys[-1][1] + tile_size, keys[-1][0] + tile_size),
         )
         # Every test takes the tile's window; a mask's also takes its minimum share.
         passes: list[Callable[[Placement], bool]] = [
@@ -259,13 +262,4 @@ class Tiles(Split):
             y, x = key
             return Items.one(reader.read(x, y, tile_size), placement, key)
 
-        yield Cut(
-            grid,
-            grid_keys(
-                (level.width, level.height),
-                tile_size,
-                stride,
-                self.options.edge_tiles,
-            ),
-            load,
-        )
+        yield Cut(grid, keys, load)

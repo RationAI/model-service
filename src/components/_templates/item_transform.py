@@ -67,4 +67,4 @@ class MyComponent(ItemTransform):
         (placement,) = items.placements
         corner = replace(placement, width=size, height=size)
         mask = Mask(np.ones((size, size), dtype=bool), corner)
-        return Items.one(mask, placement, items.keys[0])
+        return Items.one(mask)

@@ -43,6 +43,7 @@ from components import (
     InputConverter,
     ItemTransform,
     Loader,
+    Mask,
     Publisher,
     Runtime,
     RuntimeContext,
@@ -207,7 +208,8 @@ def _one_item_transform(
 
     A transform that takes or gives the slide is given the slide (or a fake
     item of what it takes) and the other arguments it requires. One that takes
-    one item, such as a stitched map, is given one fake item.
+    one item, such as a stitched map, is given one fake item, keyed `()` as
+    the top-level items are.
 
     Args:
         transform: The transform, built from its example options.
@@ -222,7 +224,10 @@ def _one_item_transform(
         item = (
             slide
             if takes.type == "slide"
-            else chain.fake_items(replace(chain.known(takes), count="one"), 1)
+            else replace(
+                chain.fake_items(replace(chain.known(takes), count="one"), 1),
+                keys=((),),
+            )
         )
         out = transform.transform(item, others)
     failures = []
@@ -232,6 +237,8 @@ def _one_item_transform(
         )
     # A mask's data is a Mask object, which has no dtype or shape to match.
     if transform.gives.type == "mask":
+        if not all(isinstance(mask, Mask) for mask in out.values):
+            failures.append("gave a mask that is not a Mask")
         return failures
     taken = Value(
         type=takes.type,

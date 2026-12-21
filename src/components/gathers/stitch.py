@@ -47,17 +47,25 @@ class Stitch(Gather):
     _mask: MaskBuilder[np.float32, MeanAggregatorResults[np.float32]] | None = None
 
     def check(self, incoming: Value, producer: Producer | None) -> Problem | None:
-        """Refuse scores of unknown shape: the map is sized from it.
+        """Refuse scores of unknown or non-square shape: the map is sized from it.
 
         Args:
             incoming: The scores taken, with every size the catalog knows.
             producer: The model that makes them; unused.
 
         Returns:
-            The problem, or None for a known `(c, h, w)`.
+            The problem, or None for a known `(c, h, w)` with `h == w`.
         """
-        if _known_shape(incoming) is not None:
-            return None
+        match _known_shape(incoming):
+            case (_, height, width) if height != width:
+                return Problem(
+                    "not_square",
+                    f"stitch places one cell size, but the scores are {height} x "
+                    f"{width} cells per tile",
+                    "Scores with as many rows as columns per tile",
+                )
+            case (_, _, _):
+                return None
         return Problem(
             "unknown_shape",
             f"stitch sizes its map from the scores' shape, but {incoming} "
@@ -117,8 +125,8 @@ class Stitch(Gather):
         values = self._mask.finalize()["mask"]
         # The map covers the padded span, so a cell is span / cells level
         # pixels along each axis.
-        scale_y, scale_x = self._mask.span / np.asarray(values.shape[1:])
-        cell = float(min(scale_x, scale_y))
+        # Square scores make the two axes the same.
+        cell = float(self._mask.span[1] / values.shape[2])
         return Items.one(values, replace(self._grid.source, scale=1 / cell))
 
     def release(self) -> None:

@@ -209,7 +209,7 @@ def test_the_grid_covers_a_tile_even_when_the_slide_is_smaller(
     cut = run_split(Tiles.from_options(options), {"slide": tissue_slide})
 
     assert cut.keys == [(0, 0)]
-    assert cut.grid.extent == (256, 256)
+    assert cut.grid.covered == (400, 400)
     assert cut.grid.tile_extent == (400, 400)
 
 

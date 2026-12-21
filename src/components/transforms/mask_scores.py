@@ -51,4 +51,4 @@ class MaskScores(ItemTransform):
                 f"{grid.width / columns:g} x {grid.height / rows:g} pixels"
             )
         scores = mask.pixels.astype("float32")[None]
-        return Items.one(scores, replace(grid, scale=scale), items.keys[0])
+        return Items.one(scores, replace(grid, scale=scale))

@@ -287,3 +287,17 @@ def test_a_map_of_dropped_edge_tiles_has_exactly_their_cells(tmp_path: Path) -> 
 
     assert result.values.shape == (1, 3, 5)
     assert result.scored.all()
+
+
+@pytest.mark.parametrize(
+    ("shape", "refused"),
+    [((1, 8, 8), False), ((1, 8, 16), True), ((1, 8, None), True)],
+)
+def test_a_stitch_takes_only_square_scores(
+    shape: tuple[int | None, ...], refused: bool
+) -> None:
+    value = Value(type="scores", dtype="float32", shape=shape)
+
+    problem = Stitch.from_options({}).check(value, None)
+
+    assert (problem is not None) is refused

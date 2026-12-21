@@ -35,7 +35,6 @@ from components._kinds.empaia import (
 )
 from components._kinds.gather import Gather
 from components._kinds.items import (
-    UNPLACED,
     Grid,
     Items,
     Key,
@@ -90,7 +89,6 @@ __all__ = [
     "RESERVED",
     "SCORE_MAP",
     "SLIDE",
-    "UNPLACED",
     "Argument",
     "BatchFunction",
     "Chained",

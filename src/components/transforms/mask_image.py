@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING, ClassVar
 from components import (
     MASK,
     SLIDE,
-    UNPLACED,
     Argument,
     Items,
     ItemTransform,
@@ -60,4 +59,4 @@ class MaskImage(ItemTransform):
         (slide,) = items.values
         level, pixels = read_mask(others.one("image").values[0], "image", slide)
         mask = Mask(pixels, Placement.of_level(slide, level))
-        return Items.one(mask, UNPLACED, items.keys[0])
+        return Items.one(mask)

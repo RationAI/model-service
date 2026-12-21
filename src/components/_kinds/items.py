@@ -116,39 +116,15 @@ class Grid:
         tile_extent: Tile width and height, `(x, y)`.
         stride: Distance between neighbouring tiles, `(x, y)`.
         mpp: The microns per pixel the split was asked for, which picked the level.
-        drop_edges: Whether tiles overhanging the level were left out, so the
-            tiles cover less than the level.
+        covered: The width and height the tiles reach, `(x, y)`: the keys'
+            far edge, which can pass the level's or fall short of it.
     """
 
     source: Placement
     tile_extent: tuple[int, int]
     stride: tuple[int, int]
     mpp: float
-    drop_edges: bool = False
-
-    @property
-    def extent(self) -> tuple[int, int]:
-        """The level's width and height, `(x, y)`."""
-        return (self.source.width, self.source.height)
-
-    @property
-    def covered(self) -> tuple[int, int]:
-        """The width and height, `(x, y)`, the tiles reach.
-
-        The level's own extent, or with dropped edge tiles the span of the
-        whole tiles that fit, at least one tile.
-        """
-        if not self.drop_edges:
-            return self.extent
-        (width, height), (tile_x, tile_y), (step_x, step_y) = (
-            self.extent,
-            self.tile_extent,
-            self.stride,
-        )
-        return (
-            (max(width - tile_x, 0) // step_x) * step_x + tile_x,
-            (max(height - tile_y, 0) // step_y) * step_y + tile_y,
-        )
+    covered: tuple[int, int]
 
     def tile(self, key: Key) -> Placement:
         """Where the tile with this key sits.
@@ -218,13 +194,15 @@ class Items:
         return len(self.keys)
 
     @classmethod
-    def one(cls, value: object, placement: Placement, key: Key = ()) -> Items:
+    def one(
+        cls, value: object, placement: Placement = UNPLACED, key: Key = ()
+    ) -> Items:
         """A single item.
 
         Args:
             value: Its data. An array is viewed, not copied, so a memory map
                 stays one; anything else is held in an object array.
-            placement: Where it sits.
+            placement: Where it sits; by default nowhere.
             key: Its key.
 
         Returns:

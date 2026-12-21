@@ -9,7 +9,6 @@ from pydantic import Field
 from components import (
     MASK,
     SLIDE,
-    UNPLACED,
     Items,
     ItemTransform,
     Mask,
@@ -77,4 +76,4 @@ class SaturationTissue(ItemTransform):
         (slide,) = items.values
         tissue = find_saturation_tissue(slide, self.options.level)
         mask = Mask(tissue.pixels, Placement.of_level(slide, tissue.level))
-        return Items.one(mask, UNPLACED, items.keys[0])
+        return Items.one(mask)
