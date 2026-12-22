@@ -30,12 +30,7 @@ providers:
           visible: true
           shader:
             type: group
+            order: [gp3, gp4]
             shaders:
-              gp3:
-                type: heatmap
-                name: GP3
-                params: {opacity: 0.5, use_channel0: g, color: "#009E73"}
-              gp4:
-                type: heatmap
-                name: GP4+
-                params: {opacity: 0.5, use_channel0: b, color: "#EA580C"}
+              gp3: {type: heatmap, name: GP3, params: {opacity: 0.5, use_channel0: g, color: "#009E73"}}
+              gp4: {type: heatmap, name: GP4+, params: {opacity: 0.5, use_channel0: b, color: "#EA580C"}}
