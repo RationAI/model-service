@@ -22,27 +22,28 @@ flowchart LR
 
 Do not start from an empty file. Copy the closest pipeline file in `catalog/pipelines/` and adapt it.
 
-- **Score map**: `prostate-heatmap.yaml` and `episeg-heatmap.yaml`.
+- **Score map**: `episeg-heatmap.yaml`.
 - **Score map inside a given mask**: `prostate-heatmap-mask.yaml`.
-- **Several published values** (tissue mask, score map, statistics, offered as an EMPAIA app): `prostate-cancer.yaml`.
+- **Several published values** (tissue mask, score map, statistics, offered as an EMPAIA app with a drawn region): `prostate-cancer.yaml`.
 - **Table of embeddings**: `virchow2-embeddings.yaml` and `prov-gigapath-embeddings.yaml`.
 
 ## Pipeline File
 
 Create a new file in `catalog/pipelines/` (for example `catalog/pipelines/my-heatmap.yaml`). The file name is the pipeline ID: lowercase letters, digits and single hyphens. You write no Python for the file.
 
-`catalog/pipelines/prostate-heatmap.yaml` without its comments and its `providers` block:
+`catalog/pipelines/prostate-cancer.yaml` without its comments and its `providers` block:
 
 ```yaml
-summary: Scores each tile of a prostate slide into a heatmap.
+summary: Prostate cancer probability map, tissue mask and slide statistics.
 inputs:
   slide: {type: slide}
   region_of_interest: {type: regions, required: false}
 parameters:
   stride_fraction: {default: 0.5}
-  min_valid_fraction: {default: 0.0}
+  min_valid_fraction: {default: 0.5}
 steps:
-  - {step: tissue_otsu, from: {slide: slide}, keep_as: tissue}
+  - {step: saturation_tissue, from: {slide: slide}, keep_as: tissue}
+  - {step: mask_scores, from: {mask: tissue}, publish: background_mask}
   - foreach:
       step: tiles
       from: {slide: slide, masks: [tissue], regions: region_of_interest}
@@ -50,10 +51,18 @@ steps:
       mpp: 0.468
       stride_fraction: {parameter: stride_fraction}
       min_valid_fraction: {parameter: min_valid_fraction}
+      edge_tiles: drop
     do:
       - {model: prostate-classifier-1}
     combine: {step: stitch}
-    publish: heatmap
+    keep_as: probability
+    publish: probability_mask
+  - {step: threshold, from: {scores: probability}, at_least: 0.5, keep_as: positive}
+  - {step: max, from: {scores: probability}, publish: maximum_prediction}
+  - {step: mean, from: {scores: probability, masks: [positive]}, publish: average_prediction}
+  - {step: fraction, from: {mask: positive}, keep_as: positive_share}
+  - {step: fraction, from: {mask: tissue}, keep_as: tissue_share}
+  - {step: divide, from: {numerator: positive_share, denominator: tissue_share}, publish: positivity_coverage}
 ```
 
 | Key | Required | What it says |
@@ -164,14 +173,14 @@ When it passes, regenerate the schemas and `docs/reference/` and commit them wit
 
 ## Offer It in EMPAIA
 
-A `providers.empaia` block turns the pipeline into an EMPAIA app, which the control plane registers when it starts and after it reloads a changed catalog. The block from `catalog/pipelines/prostate-heatmap.yaml`:
+A `providers.empaia` block turns the pipeline into an EMPAIA app, which the control plane registers when it starts and after it reloads a changed catalog. The block from `catalog/pipelines/prostate-cancer.yaml`:
 
 ```yaml
 providers:
   empaia:
-    name: Prostate cancer heatmap
-    name_short: ProstHM
-    description: Classifies prostate tissue and shows the scores as a heatmap over the slide.
+    name: Prostate cancer
+    name_short: ProstCa
+    description: Classifies prostate tissue, and shows the tissue, the cancer probability and slide statistics.
     modes:
       standalone:
       preprocessing:
@@ -180,10 +189,14 @@ providers:
     inputs:
       region_of_interest: {type: collection, items: polygon}
     outputs:
-      heatmap: {type: continuous_pixelmap}
+      background_mask: {type: continuous_pixelmap}
+      probability_mask: {type: continuous_pixelmap}
+      maximum_prediction: {type: float}
+      average_prediction: {type: float}
+      positivity_coverage: {type: float}
     viewer:
       outputs:
-        heatmap:
+        probability_mask:
           render: shader
           label: Prostate Heatmap
           visible: true

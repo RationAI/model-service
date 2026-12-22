@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=../.schemas/pipelines.schema.json
-# prostate-heatmap, with the tissue the caller's `tissue_mask` marks instead
-# of the tissue multi-Otsu finds. EMPAIA can't send a mask, so no app offers it.
+# The prostate model's score map, with the tissue the caller's `tissue_mask`
+# marks. EMPAIA can't send a mask, so no app offers it.
 summary: Scores each tile of a prostate slide inside a given tissue mask into a heatmap.
 inputs:
   slide: {type: slide}

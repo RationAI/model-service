@@ -10,14 +10,14 @@ No container runs per job: Model Service talks to the App Service with the job's
 
 ## From `providers.empaia` to an App
 
-A pipeline is offered in EMPAIA when its file has a `providers.empaia` block. [Adding New Pipelines](../guides/adding-pipelines.md#offer-it-in-empaia) describes the keys. This is the block of `catalog/pipelines/prostate-heatmap.yaml`, without its `viewer` settings:
+A pipeline is offered in EMPAIA when its file has a `providers.empaia` block. [Adding New Pipelines](../guides/adding-pipelines.md#offer-it-in-empaia) describes the keys. This is the block of `catalog/pipelines/prostate-cancer.yaml`, without its `viewer` settings:
 
 ```yaml
 providers:
   empaia:
-    name: Prostate cancer heatmap
-    name_short: ProstHM
-    description: Classifies prostate tissue and shows the scores as a heatmap over the slide.
+    name: Prostate cancer
+    name_short: ProstCa
+    description: Classifies prostate tissue, and shows the tissue, the cancer probability and slide statistics.
     modes:
       standalone:
       preprocessing:
@@ -26,7 +26,11 @@ providers:
     inputs:
       region_of_interest: {type: collection, items: polygon}
     outputs:
-      heatmap: {type: continuous_pixelmap}
+      background_mask: {type: continuous_pixelmap}
+      probability_mask: {type: continuous_pixelmap}
+      maximum_prediction: {type: float}
+      average_prediction: {type: float}
+      positivity_coverage: {type: float}
 ```
 
 One pipeline becomes one app. Its description, the EAD, is generated from the block and the pipeline and validated against the EAD v3 schema. Registering the same pipeline again replaces its app, and renaming a pipeline makes a new app.

@@ -68,7 +68,7 @@ class ContractTests(unittest.TestCase):
     def test_run_request_nests_invocation_pipeline_and_context(self) -> None:
         body = {
             "invocation": INVOCATION_BODY,
-            "pipeline": {"id": "prostate-heatmap", "steps": []},
+            "pipeline": {"id": "prostate-cancer", "steps": []},
             "execution_context": {
                 "processing_attempt_id": "attempt-1",
                 "execution_id": "execution-1",

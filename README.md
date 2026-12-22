@@ -54,14 +54,14 @@ kubectl port-forward -n <namespace> svc/<release-name>-control-plane 8080:8080
 export API=http://localhost:8080
 ```
 
-### Test the Reference Pipeline (`prostate-heatmap`)
+### Test the Reference Pipeline (`prostate-cancer`)
 
 Schedule it on a slide that lies on shared storage:
 
 ```bash
 curl "$API/v1/pipelines"
 
-curl -X POST "$API/v1/pipelines/prostate-heatmap/schedule" \
+curl -X POST "$API/v1/pipelines/prostate-cancer/schedule" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: $(uuidgen)" \
   -d '{

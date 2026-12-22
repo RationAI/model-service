@@ -69,7 +69,7 @@ class HttpPipelineDispatchTests(unittest.IsolatedAsyncioTestCase):
                         ),
                         deadline_at=datetime.now(UTC) + deadline,
                     ),
-                    pipeline={"id": "prostate-heatmap", "digest": "abc"},
+                    pipeline={"id": "prostate-cancer", "digest": "abc"},
                     execution_context=context or ExecutionContext(),
                 )
             )
@@ -100,7 +100,7 @@ class HttpPipelineDispatchTests(unittest.IsolatedAsyncioTestCase):
         [request] = requests
         self.assertEqual(request.url, "http://ray:8000/pipelines/")
         body = json.loads(request.content)
-        self.assertEqual(body["pipeline"], {"id": "prostate-heatmap", "digest": "abc"})
+        self.assertEqual(body["pipeline"], {"id": "prostate-cancer", "digest": "abc"})
         self.assertEqual(body["invocation"]["inputs"]["slide"]["path"], "slide.svs")
         self.assertEqual(
             body["execution_context"],

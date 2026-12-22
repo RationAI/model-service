@@ -45,17 +45,22 @@ One entry of the reply, shortened:
 
 ```json
 {
-  "id": "prostate-heatmap",
-  "summary": "Scores each tile of a prostate slide into a heatmap.",
+  "id": "prostate-cancer",
+  "summary": "Prostate cancer probability map, tissue mask and slide statistics.",
   "inputs": {
     "slide": {"type": "slide", "required": true},
     "region_of_interest": {"type": "regions", "required": false}
   },
   "outputs": {
-    "heatmap": {
-      "file_name": "heatmap.npz",
+    "probability_mask": {
+      "file_name": "probability_mask.npz",
       "format": "score_grid",
       "media_type": "application/vnd.rationai.score-grid+npz; version=1"
+    },
+    "maximum_prediction": {
+      "file_name": "maximum_prediction.json",
+      "format": "value",
+      "media_type": "application/vnd.rationai.value+json; version=1"
     }
   },
   "parameters": {
@@ -80,7 +85,7 @@ One entry of the reply, shortened:
 A whole slide takes minutes. Scheduling stores the run as an execution and returns at once; the scheduler runs it and retries it after a retryable failure.
 
 ```bash
-curl -X POST "$API/v1/pipelines/prostate-heatmap/schedule" \
+curl -X POST "$API/v1/pipelines/prostate-cancer/schedule" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: $(uuidgen)" \
   -d '{
@@ -95,7 +100,7 @@ curl -X POST "$API/v1/pipelines/prostate-heatmap/schedule" \
 | `inputs` | yes | One entry per input the pipeline reads: `{"kind": "shared_path", "path": <relative path>}`. Every required input, and no other name. |
 | `input_access` | yes | Always `{"kind": "shared_storage", "state": {"root": <directory>}}`. |
 | `parameters` | no | Parameters that differ from the defaults, see [Step 5](#step-5-change-a-parameter). |
-| `output_dir` | no | The directory, relative to the root, that gets the run's files: one per published value, named `<published name>.<suffix>` (`heatmap.npz` for a `score_grid`, `.tif` for a `score_pyramid`, `.h5` for an `embedding_table`, `.json` for a value). It must not exist or be empty, or the request is refused with `422`. Left out, it is `<pipeline id>-<execution id>` at the root, for example `prostate-heatmap-3f2a...`; a synchronous run has no execution id, so a random one stands in. A pipeline that publishes nothing creates no directory. |
+| `output_dir` | no | The directory, relative to the root, that gets the run's files: one per published value, named `<published name>.<suffix>` (`heatmap.npz` for a `score_grid`, `.tif` for a `score_pyramid`, `.h5` for an `embedding_table`, `.json` for a value). It must not exist or be empty, or the request is refused with `422`. Left out, it is `<pipeline id>-<execution id>` at the root, for example `prostate-cancer-3f2a...`; a synchronous run has no execution id, so a random one stands in. A pipeline that publishes nothing creates no directory. |
 | `requested_timeout_seconds` | no | A positive integer. The deadline is admission time plus this, six hours by default. A longer value is cut to 24 hours. |
 
 Any other key is refused. Rules for the paths:
@@ -112,11 +117,11 @@ Any other key is refused. Rules for the paths:
 {
   "execution": {
     "id": "d91a79b3-4c14-49e7-8131-d31304e96543",
-    "pipeline_id": "prostate-heatmap",
+    "pipeline_id": "prostate-cancer",
     "models": ["prostate-classifier-1"],
     "pipeline_digest": "96e557d023f45c14f217bbf3f36a5f9496e95ca52f889b791522e686eae13fb4",
     "status": "queued",
-    "parameters": {"stride_fraction": 0.5, "min_valid_fraction": 0.0},
+    "parameters": {"stride_fraction": 0.5, "min_valid_fraction": 0.5},
     "result": null,
     "error": null,
     "provider_pending": false
@@ -186,7 +191,7 @@ for name in ["a", "b", "c"]:
         "output_dir": f"out/{name}",
     }
     reply = requests.post(
-        f"{API}/v1/pipelines/prostate-heatmap/schedule",
+        f"{API}/v1/pipelines/prostate-cancer/schedule",
         json=body,
         headers={"Idempotency-Key": str(uuid.uuid4())},
     )
@@ -214,12 +219,12 @@ The execution routes answer `503` `scheduling_unavailable` when the database doe
 
 ## Step 4: Read the Output
 
-The files appear in `output_dir` once the run has succeeded. The paths in `result` are on the same shared storage, so read them from wherever you mount that storage. `prostate-heatmap` writes a `score_grid`, a NumPy `.npz` archive:
+The files appear in `output_dir` once the run has succeeded. The paths in `result` are on the same shared storage, so read them from wherever you mount that storage. `prostate-cancer` writes its maps as `score_grid`s, NumPy `.npz` archives, and its statistics as `value` JSON files:
 
 ```python
 import numpy as np
 
-grid = np.load("/mnt/data/out/a/heatmap.npz")
+grid = np.load("/mnt/data/out/a/probability_mask.npz")
 scores = grid["values"]  # float32, (channels, rows, columns), 0..1
 scored = ~np.isnan(scores[0])  # bool, (rows, columns): False where no tile was analysed
 print(scores.shape, float(scores[0][scored].mean()))
@@ -234,7 +239,7 @@ print(scores.shape, float(scores[0][scored].mean()))
 Put the parameters you want to change in `parameters`. With `stride_fraction` at 1 the tiles sit side by side instead of overlapping by half: about a quarter of the time, and a coarser heatmap.
 
 ```bash
-curl -X POST "$API/v1/pipelines/prostate-heatmap/schedule" \
+curl -X POST "$API/v1/pipelines/prostate-cancer/schedule" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: $(uuidgen)" \
   -d '{
@@ -254,7 +259,7 @@ A value the schema refuses, or a name the pipeline does not declare, is a `422`.
 `POST /v1/pipelines/{pipeline_id}/run` takes the same body with `deadline_at` (ISO 8601 with a time zone, in the future) instead of `requested_timeout_seconds`. It holds the connection open and answers `200` with the `result`. It stores nothing, retries nothing, and abandons the run if you disconnect.
 
 ```bash
-curl -X POST "$API/v1/pipelines/prostate-heatmap/run" \
+curl -X POST "$API/v1/pipelines/prostate-cancer/run" \
   -H "Content-Type: application/json" \
   -d '{
         "inputs": {"slide": {"kind": "shared_path", "path": "slides/a.mrxs"}},

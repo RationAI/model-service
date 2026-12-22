@@ -8,7 +8,7 @@ declaration and digest, and a digest over all of it:
 
 ```json
 {
-  "id": "prostate-heatmap",
+  "id": "my-heatmap",
   "summary": "...",
   "parameters": {"stride_fraction": 0.5, "min_valid_fraction": 0.0, ...},
   "inputs": {"slide": {"type": "slide", "required": true, "description": ""}},
