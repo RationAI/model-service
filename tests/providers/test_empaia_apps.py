@@ -69,10 +69,17 @@ def triggered_app(pipeline_id: str = "a1") -> PipelineApp:
         return tmp_app(Path(tmp), PREPROCESSING, pipeline_id)
 
 
-def tmp_catalog(tmp_path: Path, providers: str, pipeline_id: str = "a1") -> Catalog:
-    """A catalog of one small pipeline with this `providers.empaia` body."""
+def tmp_catalog(
+    tmp_path: Path,
+    providers: str,
+    pipeline_id: str = "a1",
+    *,
+    model: str | None = None,
+    output: str = "{type: continuous_pixelmap}",
+) -> Catalog:
+    """A catalog of one small pipeline with this `providers.empaia` body and output."""
     root = tmp_path / "catalog"
-    write(root, "models/m1.yaml", model_file())
+    write(root, "models/m1.yaml", model or model_file())
     write(
         root,
         f"pipelines/{pipeline_id}.yaml",
@@ -102,8 +109,8 @@ def tmp_catalog(tmp_path: Path, providers: str, pipeline_id: str = "a1") -> Cata
             name_short: TestHM
             description: Finds things.
             outputs:
-              heatmap: {type: continuous_pixelmap}
         """.rstrip(" ")
+        + f"              heatmap: {output}\n"
         + "\n".join(f"            {line}" for line in providers.splitlines()),
     )
     return load_catalog(root, registry=REGISTRY)
@@ -140,6 +147,35 @@ def test_an_app_takes_its_namespace_image_regions_and_tags_from_its_pipeline(
     assert [t["name"] for t in tags["stains"]] == ["H_AND_E"]
     # The marketplace's own tag lists, by EMPAIA's names.
     assert set(tags) == {"tissues", "stains", "indications", "analysis", "clearances"}
+
+
+def channels_app(tmp_path: Path, pipeline_id: str = "a1") -> PipelineApp:
+    """The app of a pipeline whose two-channel scores are named Tumor and Stroma."""
+    catalog = tmp_catalog(
+        tmp_path,
+        "modes: {standalone: }",
+        pipeline_id,
+        model=model_file(output="type: scores, shape: [2, 1, 1]"),
+        output="{type: continuous_pixelmap, channels: [Tumor, Stroma]}",
+    )
+    return pipeline_app(catalog.pipelines[pipeline_id])
+
+
+def test_named_channels_become_ead_classes_the_pixelmap_maps_to(
+    tmp_path: Path,
+) -> None:
+    ead = channels_app(tmp_path).ead
+
+    assert ead["classes"] == {"Tumor": {"name": "Tumor"}, "Stroma": {"name": "Stroma"}}
+    assert ead["io"]["heatmap"]["channel_classes"] == [
+        f"{ead['namespace']}.classes.Tumor",
+        f"{ead['namespace']}.classes.Stroma",
+    ]
+
+
+def test_a_class_value_over_empaias_limit_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(jsonschema.ValidationError, match="100"):
+        channels_app(tmp_path, pipeline_id="a" * 70)
 
 
 def test_a_preprocessing_only_app_leaves_out_the_region_of_interest(

@@ -123,7 +123,7 @@ class SdkGatewayContractTests(unittest.IsolatedAsyncioTestCase):
             gateway.set_before_mutation(no_guard)
             self.addAsyncCleanup(gateway.close)
             with self.assertRaises(EmpaiaGatewayError) as raised:
-                await gateway.publish_pixelmap("heatmap", "slide", tiles)
+                await gateway.publish_pixelmap("heatmap", "slide", tiles, ())
             self.assertTrue(raised.exception.retryable)
             self.assertFalse(raised.exception.outcome_unknown)
 
@@ -134,5 +134,5 @@ class SdkGatewayContractTests(unittest.IsolatedAsyncioTestCase):
 
             gateway.set_before_mutation(refuse)
             with self.assertRaises(RuntimeError) as refused:
-                await gateway.publish_pixelmap("heatmap", "slide", tiles)
+                await gateway.publish_pixelmap("heatmap", "slide", tiles, ())
             self.assertIs(refused.exception, refusal)

@@ -36,7 +36,7 @@ from tests.support.empaia_fixtures import SLIDE_ID, StrictGateway, slide_info
 
 
 FIXTURES = Path(__file__).parent / "fixtures"
-HEATMAP = EmpaiaOutput("heatmap", "slide")
+HEATMAP = EmpaiaOutput("heatmap", "slide", "org.empaia.rationai.test.v3.0")
 CONTEXT = {"api_url": "https://empaia.invalid", "job_id": "j", "credential": "c"}
 
 
@@ -46,6 +46,7 @@ class PyramidGateway(StrictGateway):
     def __init__(self, slide: SlideInfo | None = None) -> None:
         self.slide = slide or slide_info()
         self.published: list[tuple[str, str, tuple[Any, ...]]] = []
+        self.channel_classes: list[tuple[str, ...]] = []
         self.posted: list[tuple[str, Any]] = []
         self.slides_read: list[str] = []
 
@@ -54,9 +55,14 @@ class PyramidGateway(StrictGateway):
         return self.slide
 
     async def publish_pixelmap(
-        self, name: str, slide_id: str, tile_sets: tuple[Any, ...]
+        self,
+        name: str,
+        slide_id: str,
+        tile_sets: tuple[Any, ...],
+        channel_classes: tuple[str, ...],
     ) -> None:
         self.published.append((name, slide_id, tile_sets))
+        self.channel_classes.append(channel_classes)
 
     async def post_output(self, name: str, body: Any) -> None:
         self.posted.append((name, body))
@@ -78,13 +84,14 @@ async def publish_grid(
     gateway: PyramidGateway,
     media_type: str = score_grid.FORMAT.media_type,
     tile_size: int = 256,
+    channels: tuple[str, ...] = (),
 ) -> None:
+    options: dict[str, Any] = {"type": "continuous_pixelmap", "tile_size": tile_size}
+    if channels:
+        options["channels"] = list(channels)
     pixelmap = rebuild(
         slots.EMPAIA_OUTPUTS,
-        ComponentUse(
-            use="continuous_pixelmap",
-            options={"type": "continuous_pixelmap", "tile_size": tile_size},
-        ),
+        ComponentUse(use="continuous_pixelmap", options=options),
         default_registry(),
     )
     commit = await pixelmap.prepare(gateway, HEATMAP, path, media_type)
@@ -118,7 +125,8 @@ class ContinuousPixelmapTests(unittest.IsolatedAsyncioTestCase):
             positions = [[t.x, t.y] for t in tile_set.tiles]
             assert positions == before[f"set{i}_positions"].tolist()
             np.testing.assert_array_equal(
-                np.stack([np.asarray(t.data) for t in tile_set.tiles]),
+                # One channel: each tile is (1, size, size).
+                np.stack([np.asarray(t.data)[0] for t in tile_set.tiles]),
                 before[f"set{i}_data"],
             )
 
@@ -138,12 +146,33 @@ class ContinuousPixelmapTests(unittest.IsolatedAsyncioTestCase):
         assert (name, slide_id, gateway.slides_read) == ("heatmap", SLIDE_ID, ["slide"])
         assert [tile_set.level for tile_set in tile_sets] == [4, 5]
         [tile] = tile_sets[0].tiles
-        data = np.asarray(tile.data)
+        [data] = np.asarray(tile.data)
         assert data[4:8, 8:12].tolist() == [[0.75] * 4] * 4
         assert data[12:16, 20:24].tolist() == [[0.25] * 4] * 4
         # Cells the model never scored are 0 in the tile, not scores.
         assert float(data[0:4, 0:4].max()) == 0.0
         assert float(data.max()) == 0.75
+
+    async def test_each_named_channel_is_published_with_its_class(self) -> None:
+        values = np.full((3, 4, 6), np.nan, dtype=np.float32)
+        values[:, 1, 2] = [0.1, 0.5, 0.9]
+        gateway = PyramidGateway()
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "heatmap.npz"
+            score_grid.write(path, grid(values))
+            await publish_grid(path, gateway, channels=("Tumor", "Stroma", "Other"))
+
+        [(_, _, tile_sets)] = gateway.published
+        assert [tile_set.channel_count for tile_set in tile_sets] == [3, 3]
+        data = np.asarray(tile_sets[0].tiles[0].data)
+        assert data.shape == (3, 256, 256)
+        np.testing.assert_allclose(data[:, 4, 8], [0.1, 0.5, 0.9])
+        assert gateway.channel_classes == [
+            tuple(
+                f"org.empaia.rationai.test.v3.0.classes.{key}"
+                for key in ("Tumor", "Stroma", "Other")
+            )
+        ]
 
     async def test_grids_it_cannot_publish_are_invalid_before_any_write(self) -> None:
         nothing_scored = grid(np.full((1, 4, 6), np.nan, np.float32))
@@ -200,7 +229,10 @@ class PrimitiveTests(unittest.IsolatedAsyncioTestCase):
                 slots.EMPAIA_OUTPUTS, primitive_use("float"), default_registry()
             )
             commit = await primitive.prepare(
-                gateway, EmpaiaOutput("score", "slide"), path, value.FORMAT.media_type
+                gateway,
+                EmpaiaOutput("score", "slide", "org.empaia.rationai.test.v3.0"),
+                path,
+                value.FORMAT.media_type,
             )
             assert gateway.posted == []
             await commit()
@@ -239,7 +271,7 @@ class PrimitiveTests(unittest.IsolatedAsyncioTestCase):
                         default_registry(),
                     ).prepare(
                         gateway,
-                        EmpaiaOutput("score", "slide"),
+                        EmpaiaOutput("score", "slide", "org.empaia.rationai.test.v3.0"),
                         path,
                         value.FORMAT.media_type,
                     )
@@ -265,7 +297,14 @@ def primitive_use(output_type: str) -> ComponentUse:
 
 def admitted(**outputs: dict[str, Any]) -> dict[str, Any]:
     """A protected context with the publications admission recorded."""
-    return {**CONTEXT, "publications": {"slide": "slide", "outputs": outputs}}
+    return {
+        **CONTEXT,
+        "publications": {
+            "slide": "slide",
+            "namespace": "org.empaia.rationai.test.v3.0",
+            "outputs": outputs,
+        },
+    }
 
 
 async def no_guard() -> None:

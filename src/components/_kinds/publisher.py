@@ -46,10 +46,24 @@ class EmpaiaOutput:
         name: The EAD io key, the pipeline output's name.
         slide: The io key of the app's `wsi` input, which the output
             references; every app has one.
+        namespace: The app's EAD namespace, which prefixes the class values
+            the output names.
     """
 
     name: str
     slide: str
+    namespace: str
+
+    def class_value(self, key: str) -> str:
+        """The class value of one of the app's EAD classes.
+
+        Args:
+            key: The class's key in the EAD's `classes`.
+
+        Returns:
+            The fully qualified class value.
+        """
+        return f"{self.namespace}.classes.{key}"
 
 
 class Publisher(Component):
@@ -93,6 +107,14 @@ class Publisher(Component):
             What doesn't fit, or None.
         """
         return None
+
+    def classes(self) -> dict[str, dict[str, str]]:
+        """The EAD `classes` the output's values name, by key.
+
+        Returns:
+            Each class's EAD entry, e.g. `{"tumor": {"name": "Tumor"}}`.
+        """
+        return {}
 
     @abstractmethod
     async def prepare(

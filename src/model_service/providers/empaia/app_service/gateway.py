@@ -89,6 +89,8 @@ class Publications(BaseModel):
 
     Attributes:
         slide: The app's slide input, which outputs reference.
+        namespace: The app's EAD namespace, which prefixes the class values
+            outputs name.
         outputs: Each published output's publisher, as a `ComponentUse`, by output
             name, in publication order.
     """
@@ -96,6 +98,7 @@ class Publications(BaseModel):
     model_config = ConfigDict(strict=True, frozen=True, extra="forbid")
 
     slide: Annotated[str, Field(min_length=1)]
+    namespace: Annotated[str, Field(min_length=1)]
     outputs: dict[str, ComponentUse]
 
 

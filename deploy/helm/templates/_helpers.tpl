@@ -99,8 +99,13 @@ The environment of every Ray container: thread limits and log settings.
 Ray's gRPC pools otherwise size themselves to the node's CPUs, not the pod's:
 on 192-CPU nodes a Ray head then needs about 1,500 threads, over the cluster's
 1024 PIDs per pod.
+RAY_worker_num_grpc_internal_threads reaches only the workers the raylet starts;
+RAY_num_grpc_internal_threads covers what `ray start` runs itself (GCS, raylet,
+dashboard modules, agents).
 */}}
 {{- define "model-service.rayThreadEnv" -}}
+- name: RAY_num_grpc_internal_threads
+  value: "1"
 - name: RAY_worker_num_grpc_internal_threads
   value: "1"
 - name: RAY_num_server_call_thread

@@ -49,7 +49,11 @@ PROTECTED: dict[str, JsonValue] = {
     "api_url": "https://empaia.invalid",
     "job_id": "job",
     "credential": "secret",
-    "publications": {"slide": "slide", "outputs": {}},
+    "publications": {
+        "slide": "slide",
+        "namespace": "org.empaia.rationai.test.v3.0",
+        "outputs": {},
+    },
 }
 
 

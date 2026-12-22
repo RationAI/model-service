@@ -119,7 +119,11 @@ class FakeGateway(StrictGateway):
         self.writes.append(("post_output", name))
 
     async def publish_pixelmap(
-        self, name: str, slide_id: str, tile_sets: tuple[PixelmapTileSet, ...]
+        self,
+        name: str,
+        slide_id: str,
+        tile_sets: tuple[PixelmapTileSet, ...],
+        channel_classes: tuple[str, ...],
     ) -> None:
         """Record a published pixelmap.
 
@@ -127,6 +131,7 @@ class FakeGateway(StrictGateway):
             name: The output key.
             slide_id: The slide it lies on.
             tile_sets: Its levels.
+            channel_classes: The class of each channel.
         """
         self.writes.append(("publish_pixelmap", name))
 

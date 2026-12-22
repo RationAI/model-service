@@ -80,8 +80,8 @@ class ScoreGrid:
 
     @property
     def scored(self) -> NDArray[np.bool_]:
-        """Bool (rows, columns): whether any tile covered the cell."""
-        return ~np.all(np.isnan(self.values), axis=0)
+        """Bool (rows, columns): whether every channel of the cell holds a score."""
+        return ~np.any(np.isnan(self.values), axis=0)
 
 
 def write(path: Path, grid: ScoreGrid) -> None:

@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=../.schemas/models.schema.json
+# Carcinoma Binary Classification Head on top of Virchow2 features
+# tile is positive <=> prediction >= 0.80
+
+loader: {use: mlflow, uri: "mlflow-artifacts:/38/a7c1c83ff3a64db6ba4e5a4e4c29a030/artifacts/onnx/prostate_carcinoma_virchow2.onnx"}
+runtime: {use: onnx}
+post: [{use: class_scores}]
+input: {type: embedding, shape: [2, 1280]}
+output: {type: scores, shape: [1, 1, 1], range: [0, 1]}
+batching: {max_size: 512, wait_s: 0.01}
+resources: {cpus: 1, memory_gib: 1}

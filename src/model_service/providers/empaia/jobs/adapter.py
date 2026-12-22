@@ -58,6 +58,7 @@ from model_service.providers.empaia.app_service.gateway import (
     JobMode,
     Publications,
 )
+from model_service.providers.empaia.ead.apps import ead_namespace
 from model_service.providers.empaia.ead.vocabulary import AppMode
 from model_service.providers.empaia.jobs.failure_message import fit_failure_message
 from model_service.providers.empaia.jobs.gateways import (
@@ -331,7 +332,11 @@ class EmpaiaProviderAdapter(ProviderAdapter):
             # Every output is checked before the first write.
             commits = [
                 await _prepare(
-                    gateway, name, use, publications.slide, output, self._registry
+                    gateway,
+                    EmpaiaOutput(name, publications.slide, publications.namespace),
+                    use,
+                    output,
+                    self._registry,
                 )
                 for name, use, output in _published(publications, outcome.result)
             ]
@@ -464,6 +469,7 @@ async def _admit_pipeline(
         inputs={name: _use(app.inputs[name]) for name in names},
         publications=Publications(
             slide=app.slide,
+            namespace=ead_namespace(pipeline.id),
             outputs={name: _use(p) for name, p in app.outputs.items()},
         ),
     )
@@ -515,9 +521,8 @@ def _published(
 
 async def _prepare(
     gateway: EmpaiaGateway,
-    name: str,
+    item: EmpaiaOutput,
     use: ComponentUse,
-    slide: str,
     output: SharedArtifact,
     registry: Registry,
 ) -> Commit:
@@ -525,9 +530,8 @@ async def _prepare(
 
     Args:
         gateway: The job's gateway.
-        name: The output's EAD io key.
+        item: The output, as the publisher sees it.
         use: The publisher's recorded name and options.
-        slide: The app's slide input key.
         output: The stored output.
         registry: The components to build the publisher from.
 
@@ -542,7 +546,7 @@ async def _prepare(
         chosen = rebuild(slots.EMPAIA_OUTPUTS, use, registry)
     except (LookupError, ValidationError) as error:
         raise EmpaiaGatewayError.invalid(
-            f"EMPAIA output {name!r} has no publisher"
+            f"EMPAIA output {item.name!r} has no publisher"
         ) from error
     media_type = output.media_type
     if (
@@ -551,17 +555,15 @@ async def _prepare(
         or found.name != chosen.reads_type
     ):
         raise EmpaiaGatewayError.invalid(
-            f"EMPAIA output {name!r} is not a stored {chosen.reads_type} file"
+            f"EMPAIA output {item.name!r} is not a stored {chosen.reads_type} file"
         )
     try:
-        return await chosen.prepare(
-            gateway, EmpaiaOutput(name, slide), Path(output.path), media_type
-        )
+        return await chosen.prepare(gateway, item, Path(output.path), media_type)
     except EmpaiaGatewayError:
         raise
     except Exception as error:
         # Nothing is written yet, and a retry reads the same file.
-        logger.exception("EMPAIA output %s is unreadable", name)
+        logger.exception("EMPAIA output %s is unreadable", item.name)
         raise EmpaiaGatewayError.invalid(
-            f"EMPAIA output {name!r} cannot be published"
+            f"EMPAIA output {item.name!r} cannot be published"
         ) from error
