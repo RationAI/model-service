@@ -200,8 +200,8 @@ spec:
             claimName: {{ $workspaceClaim | quote }}
         {{- end }}
         {{- if $directWrite }}
-        # Read-write at the volume for the pixelmap mount; the slide mounts stay read-only.
-{{- include "model-service.slideVolume" (dict "root" . "writable" true) | trim | nindent 8 }}
+        # Read-write at the volume the pixelmap mount uses; the slide mounts stay read-only.
+{{- include "model-service.slideVolume" (dict "root" . "writable" $pixelmapVolume) | trim | nindent 8 }}
         {{- if $pixelmapOwnVolume }}
         - name: {{ $pixelmapVolume }}
           persistentVolumeClaim:

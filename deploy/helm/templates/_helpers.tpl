@@ -81,8 +81,8 @@ common parent of their mount paths.
 {{/*
 The slide mounts, read-only. The volumes are read-only at the volume too, not
 only the mount, so kubelet never re-owns the EMPAIA files to the pod's fsGroup;
-pass "writable" true (the control plane with empaia.pixelmapDirectWrite, which
-has no fsGroup) for read-write volumes, so the pixelmap mount can share one.
+pass "writable" the name of the one the pixelmap mount shares (the control plane
+with empaia.pixelmapDirectWrite, which has no fsGroup) to have it read-write.
 */}}
 {{- define "model-service.slideVolumeMount" -}}
 {{- range include "model-service.slideVolumeList" . | fromJsonArray }}
@@ -96,7 +96,7 @@ has no fsGroup) for read-write volumes, so the pixelmap mount can share one.
 {{- end }}
 
 {{- define "model-service.slideVolume" -}}
-{{- $writable := false }}
+{{- $writable := "" }}
 {{- $root := . }}
 {{- if kindIs "map" . }}{{- if hasKey . "root" }}
 {{- $writable = .writable }}
@@ -106,7 +106,7 @@ has no fsGroup) for read-write volumes, so the pixelmap mount can share one.
 - name: {{ .name }}
   persistentVolumeClaim:
     claimName: {{ .existingClaim | quote }}
-    {{- if not $writable }}
+    {{- if ne .name $writable }}
     readOnly: true
     {{- end }}
 {{- end }}

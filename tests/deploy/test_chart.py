@@ -450,10 +450,14 @@ def test_the_control_plane_writes_pixelmaps_without_re_owning_the_claim() -> Non
 
 
 # An installation with slides on two claims, and pixelmapd's store in one of them.
-TWO_SLIDE_CLAIMS = {
+TWO_SLIDE_CLAIMS: dict[str, Any] = {
     "empaia.slideVolume": {"existingClaim": "", "mountPath": ""},
     "empaia.slideVolumes": [
-        {"name": "projects", "existingClaim": "projects-rw", "mountPath": "/data/Projects"},
+        {
+            "name": "projects",
+            "existingClaim": "projects-rw",
+            "mountPath": "/data/Projects",
+        },
         {"name": "data", "existingClaim": "data-ro", "mountPath": "/data/Data"},
     ],
     "empaia.slideRoot": "/data",
@@ -480,7 +484,8 @@ def test_slides_on_several_claims_are_mounted_under_one_root() -> None:
         "claimName": "projects-rw"
     }
     assert volumes["empaia-slides-data"]["persistentVolumeClaim"] == {
-        "claimName": "data-ro"
+        "claimName": "data-ro",
+        "readOnly": True,
     }
     assert {
         "name": "empaia-slides-projects",
@@ -505,9 +510,9 @@ def test_slides_on_several_claims_are_mounted_under_one_root() -> None:
         spec = group["template"]["spec"]
         worker = {v["name"]: v for v in spec["volumes"]}
         assert worker["empaia-slides-data"]["persistentVolumeClaim"]["readOnly"]
-        assert {
-            e["name"]: e.get("value") for e in spec["containers"][0]["env"]
-        }["EMPAIA_SLIDE_ROOT"] == "/data"
+        assert {e["name"]: e.get("value") for e in spec["containers"][0]["env"]}[
+            "EMPAIA_SLIDE_ROOT"
+        ] == "/data"
 
 
 def test_pixelmaps_on_a_claim_without_slides_get_their_own_volume() -> None:
@@ -526,6 +531,10 @@ def test_pixelmaps_on_a_claim_without_slides_get_their_own_volume() -> None:
         "persistentVolumeClaim": {"claimName": "pixelmaps"},
     } in pod["volumes"]
     assert {
+        "name": "empaia-slides-projects",
+        "persistentVolumeClaim": {"claimName": "projects-rw", "readOnly": True},
+    } in pod["volumes"]
+    assert {
         "name": "empaia-pixelmaps",
         "mountPath": "/mnt/empaia-pixelmaps",
         "subPath": "store",
@@ -536,7 +545,9 @@ def test_pixelmaps_on_a_claim_without_slides_get_their_own_volume() -> None:
     ("root", "message"),
     [("", "slideRoot is required"), ("/srv", "does not contain slide volume mount")],
 )
-def test_several_slide_claims_need_a_root_containing_them(root: str, message: str) -> None:
+def test_several_slide_claims_need_a_root_containing_them(
+    root: str, message: str
+) -> None:
     settings = dict(TWO_SLIDE_CLAIMS)
     settings["empaia.slideRoot"] = root
     with pytest.raises(subprocess.CalledProcessError) as failed:
