@@ -181,6 +181,18 @@ providers:
 - **Inputs.** Each input's `type` picks a [converter](../reference/components.md#converters). Without an entry, `slide` is a `wsi` and `region_of_interest` is a `rectangle`.
 - **Outputs.** The key is the pipeline's `output` name and `type` picks a [publisher](../reference/components.md#publishers). `continuous_pixelmap` publishes a `score_grid`; scores with several channels, such as one probability per class, need `channels` naming the class of each in channel order (`{type: continuous_pixelmap, channels: [Tumor, Stroma, Other]}`); each name, 3 to 30 letters, digits or `_`, is the key and the name of an EAD class the app declares. No publisher takes an `embedding_table` yet, so an embeddings pipeline can't be an app.
 - **Viewer.** An output takes `render` (`shader`, `background`, `metric` or `none`), `visible` and `shader`. Which keys fit which EAD type is the case browser's schema, `src/model_service/providers/empaia/ead/aigopath-viewer.schema.json`, checked when the control plane builds the app.
+- **Several layers from one output.** A `group` shader draws the same output as several layers, for example one per threshold or one per channel. Every layer reads the output's data, so nothing is published twice:
+
+  ```yaml
+  shader:
+    type: group
+    order: [suspicious, confident]
+    shaders:
+      suspicious: {type: heatmap, name: Score over 50, params: {threshold: 50, color: "#ffff00"}}
+      confident: {type: heatmap, name: Score over 95, params: {threshold: 95, color: "#ff0000"}}
+  ```
+
+  `order` is the drawing order; a layer it leaves out is not drawn, and without it the layers draw as written. A layer also takes `visible`. For one layer per channel, set `use_channel0` in its `params`: `r`, `g`, `b` and `a` are channels 0 to 3, and `use_channel_base0` is added for higher ones (`{use_channel0: r, use_channel_base0: 4}` reads channel 4). Groups need a case browser with the xOpat 3 viewer and group support.
 
 [EMPAIA Integration](../architecture/empaia.md) explains registration and how a job flows.
 

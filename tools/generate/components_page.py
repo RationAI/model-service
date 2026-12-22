@@ -138,7 +138,7 @@ def _source_path(component: type[Component]) -> str:
         The repository path as inline code.
     """
     path = Path(inspect.getfile(component)).resolve().relative_to(REPO)
-    return code(str(path))
+    return code(path.as_posix())
 
 
 def _kind_slots(kind: type[Component]) -> tuple[Slot[Any], ...]:
