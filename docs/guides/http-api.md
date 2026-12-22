@@ -153,9 +153,25 @@ curl "$API/v1/executions/d91a79b3-4c14-49e7-8131-d31304e96543"
   "status": "succeeded",
   "result": {
     "outputs": {
-      "heatmap": {
-        "path": "/mnt/data/out/a/heatmap.npz",
+      "background_mask": {
+        "path": "/mnt/data/out/a/background_mask.npz",
         "media_type": "application/vnd.rationai.score-grid+npz; version=1"
+      },
+      "probability_mask": {
+        "path": "/mnt/data/out/a/probability_mask.npz",
+        "media_type": "application/vnd.rationai.score-grid+npz; version=1"
+      },
+      "maximum_prediction": {
+        "path": "/mnt/data/out/a/maximum_prediction.json",
+        "media_type": "application/vnd.rationai.value+json; version=1"
+      },
+      "average_prediction": {
+        "path": "/mnt/data/out/a/average_prediction.json",
+        "media_type": "application/vnd.rationai.value+json; version=1"
+      },
+      "positivity_coverage": {
+        "path": "/mnt/data/out/a/positivity_coverage.json",
+        "media_type": "application/vnd.rationai.value+json; version=1"
       }
     },
     "models": {

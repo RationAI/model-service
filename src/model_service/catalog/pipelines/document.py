@@ -122,6 +122,13 @@ def build_pipeline(
         or ctx.errors
     ):
         return None
+    for name in sorted(declared_inputs.keys() & declared.keys()):
+        ctx.error(
+            (*parameters.PATH, name),
+            f"the name `{name}` is already taken by an input",
+            "Inputs, parameters and kept values share one namespace",
+            "pick another name",
+        )
     bound = checks.check(ctx, steps, declared_inputs, declared)
     if ctx.errors or bound is None:
         return None

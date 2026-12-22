@@ -150,8 +150,8 @@ controlPlane:
   maximumBackoffSeconds: 300
   defaultDeadlineSeconds: 21600
   maximumDeadlineSeconds: 86400
-  # Publishing a mask to EMPAIA builds its pixelmap pyramid in memory: a level-6
-  # mask, one score a pixel, takes about 330 MiB in the EMPAIA SDK.
+  # Publishing a mask to EMPAIA builds its pixelmap pyramid in memory, measured
+  # at roughly 90 MiB per million cells: 1Gi covers masks up to about 9M cells.
   resources:
     requests:
       cpu: 100m

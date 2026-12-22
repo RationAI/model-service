@@ -239,7 +239,7 @@ class SharedStorageTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(await finish(context, failure, before_mutation=noop))
         self.assertCountEqual([p for p in root.rglob("*") if p.is_file()], kept)
 
-    async def test_finish_does_not_retry_into_a_destination_that_has_entries(
+    async def test_finish_does_not_retry_into_a_taken_destination(
         self,
     ) -> None:
         context: dict[str, JsonValue] = {
@@ -264,6 +264,13 @@ class SharedStorageTests(unittest.IsolatedAsyncioTestCase):
             return None
 
         finish = SharedStorageProviderAdapter(self.adapter).finish
+        with self.assertRaises(ProviderFinishFailureError) as raised:
+            await finish(context, success, before_mutation=noop)
+        self.assertFalse(raised.exception.retryable)
+
+        (taken / "other.txt").unlink()
+        taken.rmdir()
+        taken.write_bytes(b"a file")
         with self.assertRaises(ProviderFinishFailureError) as raised:
             await finish(context, success, before_mutation=noop)
         self.assertFalse(raised.exception.retryable)

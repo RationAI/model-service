@@ -318,6 +318,14 @@ steps:
             id="a list for the main argument",
         ),
         pytest.param(
+            HEATMAP.replace("tile_size: 64", "tile_size: {parameter: slide}").replace(
+                "steps:", "parameters: {slide: {default: 64}}\nsteps:"
+            ),
+            ["parameters.slide"],
+            "input",
+            id="a parameter named like an input",
+        ),
+        pytest.param(
             HEATMAP.replace("tile_size: 64", "tile_size: {parameter: heatmap}").replace(
                 "steps:", "parameters: {heatmap: {default: 64}}\nsteps:"
             ),

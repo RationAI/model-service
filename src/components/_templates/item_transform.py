@@ -55,8 +55,7 @@ class MyComponent(ItemTransform):
             others: What the step bound to the other arguments, by name.
 
         Returns:
-            The one item, keeping the slide's key and placement, whose data
-            is the mask.
+            One item holding the mask, which carries its own placement.
         """
         # Raise InvalidInvocation(message) for a run input that can't be used: the
         # caller sees its message; any other exception is an internal error without it.

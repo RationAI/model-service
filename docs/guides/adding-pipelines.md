@@ -85,7 +85,7 @@ A run reads each input it is given before the first step, under the name the fil
 
 A step has one of three forms:
 
-- A **component step** is `{step: <name>, from: {…}, <option>: <value>, …}`. `step` names a transform, a split or a gather from [Components](../reference/components.md).
+- A **component step** is `{step: <name>, from: {…}, <option>: <value>, …}`. `step` names a transform from [Components](../reference/components.md); splits and gathers go in a loop.
 - A **model step** is `{model: <model id>, from: {…}}`. It takes no options.
 - A **loop** is `{foreach: <split step>, do: [<steps>], combine: <gather step>}`. See [Loops](#loops).
 

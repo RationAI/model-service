@@ -25,8 +25,8 @@ class MyComponent(Gather):
     """<One sentence: what the tiles are collected into>.
 
     `combine: {step: my_component}` in a loop. Its result is one item
-    backed by a temporary file, which the runner releases once the step after
-    it has read it.
+    backed by a temporary file, which the runner releases after the last
+    step that reads it.
     """
 
     name = "my_component"

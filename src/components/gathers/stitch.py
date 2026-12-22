@@ -2,8 +2,7 @@
 
 Ratiopath's memory-mapped `MaskBuilder` averages overlapping scores, sized
 and strided from the split's `Grid`. The result is one item backed by a
-temporary file, which the runner releases once the next step has read it, or
-after writing it when `stitch` ends the pipeline.
+temporary file, which the runner releases after the last step that reads it.
 """
 
 from __future__ import annotations

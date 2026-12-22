@@ -184,8 +184,8 @@ class SharedStorageProviderAdapter(ProviderAdapter):
 
         Raises:
             ProviderFinishFailureError: The directory could not be moved: not
-                retryable if the destination has entries or the files are at
-                neither place, else retryable.
+                retryable if the destination is a file or has entries, or the
+                files are at neither place, else retryable.
         """
         del before_mutation
         stored = SharedStorageContext.model_validate(protected_context)
@@ -198,16 +198,16 @@ class SharedStorageProviderAdapter(ProviderAdapter):
                     _move_outputs, Path(root), attempts, outcome.result.outputs
                 )
             except (OSError, InvalidInvocation) as error:
-                # Entries at the destination, or files at neither place, do not
-                # change on a retry.
+                # A file or entries at the destination, or files at neither
+                # place, do not change on a retry.
                 final = isinstance(error, FileNotFoundError) or (
                     isinstance(error, OSError)
-                    and error.errno in (errno.ENOTEMPTY, errno.EEXIST)
+                    and error.errno in (errno.ENOTEMPTY, errno.EEXIST, errno.ENOTDIR)
                 )
                 raise ProviderFinishFailureError(
                     code="output_unavailable",
                     safe_message=(
-                        "the output path already has entries, or the result is gone; "
+                        "the output path is a file or has entries, or the result is gone; "
                         "retrying will not help"
                         if final
                         else "could not move the result to its output path"

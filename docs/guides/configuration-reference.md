@@ -165,7 +165,7 @@ Images: `rayImage` (required, head and CPU workers) and `rayGpuImage` (GPU worke
 - `controlPlane.sharedStorage.existingClaim` (required): The claim with the shared volume.
 - `controlPlane.sharedStorage.mountPath` (`/mnt/data`): Where the control plane mounts it. Must equal the workers' mount path and lie within `sharedStorageRoots`.
 - `controlPlane.rayServeOrigin` (`""`): Base URL of Ray Serve. Empty derives `http://<release>-serve-svc.<namespace>.svc.cluster.local:8000`.
-- `controlPlane.resources` (requests `100m` / `128Mi`, limits `1` / `1Gi`). Publishing a mask to EMPAIA needs about 330 MiB on top of the control plane's own memory.
+- `controlPlane.resources` (requests `100m` / `128Mi`, limits `1` / `1Gi`). Publishing a mask to EMPAIA needs roughly 90 MiB per million mask cells on top of the control plane's own memory, so `1Gi` covers masks up to about 9 million cells.
 - `postgres.image` (`docker.io/library/postgres:16-alpine`), `postgres.size` (`2Gi`), `postgres.resources` (requests `100m` / `256Mi`, limits `1` / `1Gi`): The scheduler's database.
 
 Durations are seconds and may be fractional. A control plane with an invalid setting does not start.

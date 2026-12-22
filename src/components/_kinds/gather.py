@@ -19,7 +19,7 @@ class Gather(Chained):
     The runner calls `open` once, naming the model that makes the items, then
     `add` for each batch in key order, then `close`, even when the split kept no
     tile. The result is a single item whose data may be a temporary file; the
-    runner calls `release` once the next stage has read it, or instead of
+    runner calls `release` after the last step that reads it, or instead of
     `close` when the run fails. A published gather's item is written in its
     value type's format.
 
