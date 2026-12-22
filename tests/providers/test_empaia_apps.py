@@ -141,6 +141,10 @@ def test_an_app_takes_its_namespace_image_regions_and_tags_from_its_pipeline(
         "polygon",
     )
     assert app.modes == (AppMode.STANDALONE, AppMode.PREPROCESSING)
+    assert app.ead["description"] == (
+        "Finds things. Runs on the region of interest you draw. "
+        "Runs on the whole slide when the slide is preprocessed."
+    )
     # The marketplace lists the app under each tag once, and `ANY` is no tag.
     tags = app.portal_app("model-service", "org-1")["active_app_views"]["v3"]["tags"]
     assert [t["name"] for t in tags["tissues"]] == ["PROSTATE"]
@@ -184,6 +188,7 @@ def test_a_preprocessing_only_app_leaves_out_the_region_of_interest(
     app = tmp_app(tmp_path, "modes: {preprocessing: }")
 
     assert "region_of_interest" not in app.ead["io"]
+    assert app.ead["description"] == "Finds things. Runs on the whole slide."
     assert app.ead["modes"] == {
         "preprocessing": {"inputs": ["slide"], "outputs": ["heatmap"]}
     }
