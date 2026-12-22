@@ -1,0 +1,47 @@
+# yaml-language-server: $schema=../.schemas/pipelines.schema.json
+summary: Scores each tile of a prostate slide for carcinoma into a heatmap.
+parameters:
+  stride_fraction: {default: 0.5}
+  min_valid_fraction: {default: 0.0}
+steps:
+  - {use: tissue_otsu}
+  - {use: roi}
+  - use: tiles
+    tile_size: 224
+    mpp: 0.5
+    stride_fraction: {parameter: stride_fraction}
+    min_valid_fraction: {parameter: min_valid_fraction}
+  - {model: virchow2}
+  - {model: prostate-carcinoma-virchow2-1}
+  - {use: stitch}
+output: heatmap
+# The prostate carcinoma app; the control plane registers it. Standalone only for
+# now: a pathologist starts it on a slide. Preprocessing (EMPAIA runs the app on
+# every new slide with the tags below) can be turned on once the heatmaps are checked:
+#   preprocessing:
+#     triggers:
+#       - {tissue: PROSTATE, stain: H_AND_E}
+providers:
+  empaia:
+    name: Prostate carcinoma Virchow2
+    name_short: ProsVirch2
+    description: Classifies prostate tissue for carcinoma with a Virchow2-based classifier and shows the scores as a heatmap over the slide.
+    modes:
+      standalone:
+    # slide is a wsi without saying so; a pathologist draws one or more polygons as the region.
+    inputs:
+      region_of_interest: {type: collection, items: polygon}
+    outputs:
+      heatmap: {type: continuous_pixelmap}
+    # The AigoPath case browser's display settings (xOpat shader and its params).
+    # threshold: the tile threshold selected for the model, 0.80, assuming the
+    # shader takes it in percent as prostate-heatmap's 65 suggests (to confirm).
+    viewer:
+      outputs:
+        heatmap:
+          render: shader
+          label: Prostate carcinoma
+          visible: true
+          shader:
+            type: heatmap
+            params: {threshold: 80, opacity: 0.5, color: "#ffff00"}
