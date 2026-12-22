@@ -48,8 +48,7 @@ One entry of the reply, shortened:
   "id": "prostate-cancer",
   "summary": "Prostate cancer probability map, tissue mask and slide statistics.",
   "inputs": {
-    "slide": {"type": "slide", "required": true},
-    "region_of_interest": {"type": "regions", "required": false}
+    "slide": {"type": "slide", "required": true}
   },
   "outputs": {
     "probability_mask": {

@@ -4,7 +4,6 @@
 summary: Prostate cancer probability map, tissue mask and slide statistics.
 inputs:
   slide: {type: slide}
-  region_of_interest: {type: regions, required: false}
 parameters:
   stride_fraction: {default: 0.5}
   min_valid_fraction: {default: 0.5}
@@ -13,7 +12,7 @@ steps:
   - {step: mask_scores, from: {mask: tissue}, publish: background_mask}
   - foreach:
       step: tiles
-      from: {slide: slide, masks: [tissue], regions: region_of_interest}
+      from: {slide: slide, masks: [tissue]}
       tile_size: 512
       mpp: 0.468
       stride_fraction: {parameter: stride_fraction}
@@ -28,7 +27,6 @@ steps:
   - {step: max, from: {scores: probability}, publish: maximum_prediction}
   - {step: mean, from: {scores: probability, masks: [positive]}, publish: average_prediction}
   # Both shares are of a whole grid, unscored cells included; their ratio is not capped at 1.
-  # With a region, the positive share counts only the region, the tissue share the whole slide.
   - {step: fraction, from: {mask: positive}, keep_as: positive_share}
   - {step: fraction, from: {mask: tissue}, keep_as: tissue_share}
   - {step: divide, from: {numerator: positive_share, denominator: tissue_share}, publish: positivity_coverage}
@@ -43,9 +41,6 @@ providers:
         # EMPAIA preprocesses slides with these EMPAIA tags (or ANY) with the app.
         triggers:
           - {tissue: PROSTATE, stain: H_AND_E}
-    # slide is a wsi without saying so; a pathologist draws one or more polygons as the region.
-    inputs:
-      region_of_interest: {type: collection, items: polygon}
     outputs:
       background_mask: {type: continuous_pixelmap}
       probability_mask: {type: continuous_pixelmap}

@@ -24,7 +24,8 @@ Do not start from an empty file. Copy the closest pipeline file in `catalog/pipe
 
 - **Score map**: `episeg-heatmap.yaml`.
 - **Score map inside a given mask**: `prostate-heatmap-mask.yaml`.
-- **Several published values** (tissue mask, score map, statistics, offered as an EMPAIA app with a drawn region): `prostate-cancer.yaml`.
+- **Several published values** (tissue mask, score map, statistics, offered as an EMPAIA app): `prostate-cancer.yaml`.
+- **EMPAIA app with a drawn region**: `prostate-carcinoma-heatmap.yaml`.
 - **Table of embeddings**: `virchow2-embeddings.yaml` and `prov-gigapath-embeddings.yaml`.
 
 ## Pipeline File
@@ -37,7 +38,6 @@ Create a new file in `catalog/pipelines/` (for example `catalog/pipelines/my-hea
 summary: Prostate cancer probability map, tissue mask and slide statistics.
 inputs:
   slide: {type: slide}
-  region_of_interest: {type: regions, required: false}
 parameters:
   stride_fraction: {default: 0.5}
   min_valid_fraction: {default: 0.5}
@@ -46,7 +46,7 @@ steps:
   - {step: mask_scores, from: {mask: tissue}, publish: background_mask}
   - foreach:
       step: tiles
-      from: {slide: slide, masks: [tissue], regions: region_of_interest}
+      from: {slide: slide, masks: [tissue]}
       tile_size: 512
       mpp: 0.468
       stride_fraction: {parameter: stride_fraction}
@@ -186,8 +186,6 @@ providers:
       preprocessing:
         triggers:
           - {tissue: PROSTATE, stain: H_AND_E}
-    inputs:
-      region_of_interest: {type: collection, items: polygon}
     outputs:
       background_mask: {type: continuous_pixelmap}
       probability_mask: {type: continuous_pixelmap}
@@ -216,7 +214,7 @@ providers:
 | `viewer` | no | Display settings of the case browser, per input and output. |
 
 - **Modes.** In `standalone` mode a user starts the app on a slide; `standalone: {parameters: [stride_fraction]}` lists the parameters the user may set. In `preprocessing` mode EMPAIA runs the app on new slides whose tags match one of the `triggers`, with the slide alone, so a pipeline that requires another input can only be standalone. An input with `required: false` such as `region_of_interest` is fine: preprocessing runs without it, over the whole slide. A trigger's `tissue` and `stain` are EMPAIA tag IDs from `src/model_service/providers/empaia/tags.csv`, or `ANY`.
-- **Inputs.** Each input's `type` picks a [converter](../reference/components.md#converters). Without an entry, an input of type `slide` is a `wsi` and one of type `regions` is a `rectangle`.
+- **Inputs.** Each input's `type` picks a [converter](../reference/components.md#converters). Without an entry, an input of type `slide` is a `wsi` and one of type `regions` is a `rectangle`. For one or more drawn polygons, write `region_of_interest: {type: collection, items: polygon}`.
 - **Outputs.** Each key is the name of a published value and `type` picks a [publisher](../reference/components.md#publishers). The app description keeps published values, inputs and parameters in one dictionary, hence the rule on published names. `continuous_pixelmap` publishes a `score_grid`; scores with several channels, such as one probability per class, need `channels` naming the class of each in channel order (`{type: continuous_pixelmap, channels: [Tumor, Stroma, Other]}`); each name, 3 to 30 letters, digits or `_`, is the key and the name of an EAD class the app declares. No publisher takes an `embedding_table` yet, so an embeddings pipeline can't be an app.
 - **Viewer.** An output takes `render` (`shader`, `background`, `metric` or `none`), `visible` and `shader`. Which keys fit which EAD type is the case browser's schema, `src/model_service/providers/empaia/ead/aigopath-viewer.schema.json`, checked when the control plane builds the app.
 

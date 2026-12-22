@@ -23,8 +23,6 @@ providers:
       preprocessing:
         triggers:
           - {tissue: PROSTATE, stain: H_AND_E}
-    inputs:
-      region_of_interest: {type: collection, items: polygon}
     outputs:
       background_mask: {type: continuous_pixelmap}
       probability_mask: {type: continuous_pixelmap}
@@ -94,7 +92,7 @@ A parameter value the pipeline does not accept refuses the job with 422.
 
 ### Modes and Priority
 
-- `standalone`: started by a user in the viewer, who draws the region and fills in the listed parameters. The job has every input. High priority.
+- `standalone`: started by a user in the viewer, who draws the region, if the app takes one, and fills in the listed parameters. The job has every input. High priority.
 - `preprocessing`: started by EMPAIA for a new slide that matches a trigger. The job has the slide only. Normal priority.
 
 The scheduler claims high-priority executions first. An optional input is taken when the job has it, so one pipeline with an optional `region_of_interest` serves both modes.
