@@ -414,6 +414,96 @@
       "title": "ViewerInput",
       "type": "object"
     },
+    "ViewerLayer": {
+      "additionalProperties": false,
+      "description": "One layer of a `group` shader; the case browser connects it to the output's data.",
+      "properties": {
+        "type": {
+          "description": "The shader, e.g. `heatmap`, or `group` to draw the output as several layers.",
+          "minLength": 1,
+          "title": "Type",
+          "type": "string"
+        },
+        "params": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The shader's parameters, e.g. `{threshold: 65, color: \"#ffff00\"}`: numbers, strings, booleans or lists of them.",
+          "title": "Params"
+        },
+        "shaders": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/ViewerLayer"
+              },
+              "minProperties": 1,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Groups: the layers, by a name of your choice; all draw this output.",
+          "title": "Shaders"
+        },
+        "order": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Groups: keys of `shaders` in drawing order; a layer left out is not drawn. Defaults to the order they are written in.",
+          "title": "Order"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The layer's name shown to the user.",
+          "title": "Name"
+        },
+        "visible": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whether the layer is on when the overlay is first shown.",
+          "title": "Visible"
+        }
+      },
+      "title": "ViewerLayer",
+      "type": "object"
+    },
     "ViewerOutput": {
       "additionalProperties": false,
       "description": "How the case browser shows an app output.",
@@ -498,7 +588,7 @@
       "description": "An xOpat shader for an output.",
       "properties": {
         "type": {
-          "description": "The shader, e.g. `heatmap` or `colormap`.",
+          "description": "The shader, e.g. `heatmap`, or `group` to draw the output as several layers.",
           "minLength": 1,
           "title": "Type",
           "type": "string"
@@ -518,6 +608,39 @@
           "default": null,
           "description": "The shader's parameters, e.g. `{threshold: 65, color: \"#ffff00\"}`: numbers, strings, booleans or lists of them.",
           "title": "Params"
+        },
+        "shaders": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/ViewerLayer"
+              },
+              "minProperties": 1,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Groups: the layers, by a name of your choice; all draw this output.",
+          "title": "Shaders"
+        },
+        "order": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Groups: keys of `shaders` in drawing order; a layer left out is not drawn. Defaults to the order they are written in.",
+          "title": "Order"
         }
       },
       "title": "ViewerShader",

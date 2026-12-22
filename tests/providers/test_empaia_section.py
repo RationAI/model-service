@@ -125,6 +125,33 @@ FILE = "catalog/pipelines/a1.yaml"
             "",
             id="a nested shader parameter",
         ),
+        *(
+            pytest.param(
+                (
+                    "        outputs:\n",
+                    (
+                        f"        viewer: {{outputs: {{heatmap: {{shader: {shader}}}}}}}\n"
+                        "        outputs:\n"
+                    ),
+                ),
+                "viewer.outputs.heatmap.shader",
+                named,
+                id=mistake,
+            )
+            for mistake, shader, named in [
+                ("a group without layers", "{type: group}", "shaders"),
+                (
+                    "layers of a shader that is no group",
+                    "{type: heatmap, shaders: {low: {type: heatmap}}}",
+                    "group",
+                ),
+                (
+                    "an order naming no layer",
+                    "{type: group, order: [high], shaders: {low: {type: heatmap}}}",
+                    "high",
+                ),
+            ]
+        ),
     ],
 )
 def test_a_mistake_is_reported_where_it_is(
