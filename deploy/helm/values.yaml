@@ -150,13 +150,15 @@ controlPlane:
   maximumBackoffSeconds: 300
   defaultDeadlineSeconds: 21600
   maximumDeadlineSeconds: 86400
+  # Publishing a mask to EMPAIA builds its pixelmap pyramid in memory: a level-6
+  # mask, one score a pixel, takes about 330 MiB in the EMPAIA SDK.
   resources:
     requests:
       cpu: 100m
       memory: 128Mi
     limits:
       cpu: 1
-      memory: 512Mi
+      memory: 1Gi
 
 # EMPAIA is on when apiUrls lists an App Service origin. Empty (the default) refuses
 # every EMPAIA job and leaves out all EMPAIA env, volumes, DNS settings and
