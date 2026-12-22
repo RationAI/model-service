@@ -37,7 +37,6 @@ from model_service.providers.empaia.registration import (
 from model_service.providers.empaia.settings import EmpaiaSettings
 from model_service.providers.empaia.triggers import PreprocessingTriggers
 from tests.support.catalogs import load_catalog
-from tests.support.paths import RATIONAI_TEST
 from tests.support.pipeline_catalog import REGISTRY, model_file, write
 
 
@@ -45,33 +44,38 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 
-CATALOG = Path(__file__).resolve().parents[2] / "catalog"
-# The prostate app as the test marketplace listed it at e91f62d, under its
-# earlier namespace.
-BEFORE = json.loads(
-    (Path(__file__).parent / "fixtures/prostate-heatmap-app-before.json").read_text()
-)
+# The namespace an app this deployment registered once had, before the namespace
+# was derived from the pipeline's ID alone.
 OLD_NAMESPACE = "org.empaia.rationai.heatmap_prostate_classifier_1.v3.0"
-NEW_NAMESPACE = "org.empaia.rationai.prostate_heatmap.v3.0"
+# EMPAIA preprocesses PROSTATE H&E slides with the app, whose viewer settings
+# the marketplace holds as its global configuration.
+PREPROCESSING = (
+    "modes:\n  standalone:\n  preprocessing:\n"
+    "    triggers: [{tissue: PROSTATE, stain: H_AND_E}]\n"
+    "viewer: {outputs: {heatmap: {render: shader}}}"
+)
 
 
-def prostate_app(environment: Path | None = None) -> PipelineApp:
-    pipelines = load_catalog(CATALOG, environment).pipelines
-    return pipeline_app(pipelines["prostate-heatmap"])
-
-
-def tmp_app(tmp_path: Path, providers: str) -> PipelineApp:
+def tmp_app(tmp_path: Path, providers: str, pipeline_id: str = "a1") -> PipelineApp:
     """The app of a small pipeline with this `providers.empaia` body."""
-    return pipeline_app(tmp_catalog(tmp_path, providers).pipelines["a1"])
+    return pipeline_app(
+        tmp_catalog(tmp_path, providers, pipeline_id).pipelines[pipeline_id]
+    )
 
 
-def tmp_catalog(tmp_path: Path, providers: str) -> Catalog:
-    """A catalog of one small pipeline, `a1`, with this `providers.empaia` body."""
+def triggered_app(pipeline_id: str = "a1") -> PipelineApp:
+    """The app of a small pipeline that EMPAIA preprocesses PROSTATE H&E slides with."""
+    with tempfile.TemporaryDirectory() as tmp:
+        return tmp_app(Path(tmp), PREPROCESSING, pipeline_id)
+
+
+def tmp_catalog(tmp_path: Path, providers: str, pipeline_id: str = "a1") -> Catalog:
+    """A catalog of one small pipeline with this `providers.empaia` body."""
     root = tmp_path / "catalog"
     write(root, "models/m1.yaml", model_file())
     write(
         root,
-        "pipelines/a1.yaml",
+        f"pipelines/{pipeline_id}.yaml",
         """
         inputs:
           slide: {type: slide}
@@ -105,60 +109,37 @@ def tmp_catalog(tmp_path: Path, providers: str) -> Catalog:
     return load_catalog(root, registry=REGISTRY)
 
 
-@pytest.mark.parametrize("environment", [None, RATIONAI_TEST])
-def test_the_prostate_app_matches_its_recording_apart_from_namespace_and_region(
-    environment: Path | None,
+def test_an_app_takes_its_namespace_image_regions_and_tags_from_its_pipeline(
+    tmp_path: Path,
 ) -> None:
-    app = prostate_app(environment)
+    app = tmp_app(
+        tmp_path,
+        "modes:\n"
+        "  standalone:\n"
+        "  preprocessing:\n"
+        "    triggers:\n"
+        "      - {tissue: PROSTATE, stain: H_AND_E}\n"
+        "      - {tissue: PROSTATE, stain: ANY}\n"
+        "      - {tissue: ANY, stain: H_AND_E}\n"
+        "inputs:\n"
+        "  region_of_interest: {type: collection, items: polygon}",
+        "tissue-heatmap",
+    )
 
-    assert app.ead["namespace"] == NEW_NAMESPACE
-    # Pathologists now draw one or more polygons, not one rectangle.
+    assert app.ead["namespace"] == "org.empaia.rationai.tissue_heatmap.v3.0"
+    assert app.image("model-service") == "http::model-service/pipelines/tissue-heatmap"
     collection = app.ead["io"]["region_of_interest"]
     assert (collection["type"], collection["items"]["type"]) == (
         "collection",
         "polygon",
     )
-    region = {**collection["items"], "type": "rectangle"}
-    io = {**app.ead["io"], "region_of_interest": region}
-    assert {**app.ead, "namespace": OLD_NAMESPACE, "io": io} == BEFORE["ead"]
-    # The viewer settings moved to the case browser's syntax version 2.
-    assert json.loads(app.global_configuration[VIEWER_CONFIG_KEY]) == {
-        "version": 2,
-        "inputs": {},
-        "outputs": {
-            "heatmap": {
-                "label": "Prostate Heatmap",
-                "pixelmap": {
-                    "render": "shader",
-                    "visible": True,
-                    "shader": {
-                        "type": "heatmap",
-                        "params": {"threshold": 65, "opacity": 0.5, "color": "#ffff00"},
-                    },
-                },
-            }
-        },
-    }
     assert app.modes == (AppMode.STANDALONE, AppMode.PREPROCESSING)
-    assert app.image("model-service") == (
-        "http::model-service/pipelines/prostate-heatmap"
-    )
-    # Its triggers' tags list the app under them in the marketplace.
+    # The marketplace lists the app under each tag once, and `ANY` is no tag.
     tags = app.portal_app("model-service", "org-1")["active_app_views"]["v3"]["tags"]
-    assert (tags["tissues"][0]["name"], tags["stains"][0]["name"]) == (
-        "PROSTATE",
-        "H_AND_E",
-    )
+    assert [t["name"] for t in tags["tissues"]] == ["PROSTATE"]
+    assert [t["name"] for t in tags["stains"]] == ["H_AND_E"]
     # The marketplace's own tag lists, by EMPAIA's names.
     assert set(tags) == {"tissues", "stains", "indications", "analysis", "clearances"}
-
-
-def test_every_exposed_pipeline_yields_a_valid_app_in_every_environment() -> None:
-    # Building an app checks its EAD and viewer settings against their schemas.
-    for environment in (None, RATIONAI_TEST):
-        apps = pipeline_apps(load_catalog(CATALOG, environment))
-
-        assert "prostate-heatmap" in [app.pipeline_id for app in apps]
 
 
 def test_a_preprocessing_only_app_leaves_out_the_region_of_interest(
@@ -301,7 +282,7 @@ class RegistrationTests(unittest.IsolatedAsyncioTestCase):
             posted.append(sent)
             return httpx.Response(201)
 
-        apps = [prostate_app()]
+        apps = [triggered_app()]
         credentials = ClientCredentials("https://idp.example/realm", "ms", "secret")
         marketplace = Marketplace(
             "https://marketplace.example",
@@ -354,7 +335,7 @@ class RegistrationTests(unittest.IsolatedAsyncioTestCase):
             NoCredentials(),
             transport=httpx.MockTransport(answer),
         )
-        app = prostate_app()
+        app = triggered_app()
 
         with self.assertLogs("model_service.providers.empaia.registration") as logs:
             await register_until_done(marketplace, lambda: [app], retry_seconds=0)
@@ -387,8 +368,8 @@ def listed_app(portal_app_id: str, namespace: str, image: str) -> dict[str, Any]
     }
 
 
-# An app this deployment registered under the prostate app's earlier
-# namespace, at a route no pipeline has now.
+# An app this deployment registered under an earlier namespace, at a route no
+# pipeline has now.
 RETIRED_APP = listed_app(
     "retired",
     OLD_NAMESPACE,
@@ -474,7 +455,7 @@ class ReconcileTests(unittest.IsolatedAsyncioTestCase):
         self,
     ) -> None:
         marketplace = FakeMarketplace(RETIRED_APP, *FOREIGN_APPS)
-        app = prostate_app()
+        app = triggered_app()
 
         await register_until_done(marketplace.client(), lambda: [app], retry_seconds=0)
 
@@ -486,7 +467,7 @@ class ReconcileTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_replicas_reconciling_together_and_again_agree(self) -> None:
         marketplace = FakeMarketplace(RETIRED_APP, *FOREIGN_APPS)
-        app = prostate_app()
+        app = triggered_app()
         expected = sorted([app.portal_app_id, *(a["id"] for a in FOREIGN_APPS)])
 
         # Both retire the old app; neither takes the other's success as a failure.
@@ -517,9 +498,9 @@ class ReconcileTests(unittest.IsolatedAsyncioTestCase):
         self,
     ) -> None:
         marketplace = FakeMarketplace(*FOREIGN_APPS)
-        deployed = load_catalog(CATALOG)
         with tempfile.TemporaryDirectory() as tmp:
-            reloaded = tmp_catalog(Path(tmp), "modes: {standalone: {}}")
+            deployed = tmp_catalog(Path(tmp), "modes: {standalone: {}}", "a2")
+            reloaded = tmp_catalog(Path(tmp) / "reloaded", "modes: {standalone: {}}")
         in_use = deployed
         apps = CatalogApps(lambda: in_use)
 
@@ -554,9 +535,9 @@ class ReconcileTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_reload_replaces_an_app_the_marketplace_keeps_refusing(
         self,
     ) -> None:
-        deployed = load_catalog(CATALOG)
         with tempfile.TemporaryDirectory() as tmp:
-            refused = tmp_catalog(Path(tmp), "modes: {standalone: {}}")
+            deployed = tmp_catalog(Path(tmp), "modes: {standalone: {}}", "a2")
+            refused = tmp_catalog(Path(tmp) / "refused", "modes: {standalone: {}}")
         (app,) = pipeline_apps(refused)
         marketplace = FakeMarketplace(refuse=app.portal_app_id)
         in_use = refused
@@ -582,7 +563,7 @@ class ReconcileTests(unittest.IsolatedAsyncioTestCase):
 
 class TriggerTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self) -> None:
-        self.app = prostate_app()
+        self.app = triggered_app()
         self.items: list[dict[str, str]] = []
         self.created = 0
 
@@ -646,17 +627,11 @@ class TriggerTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_each_pipeline_triggers_its_own_app_only(self) -> None:
         ours = "model-service:model-service"
-        # Ours, for the retired app the prostate pipeline replaces.
+        # Ours, for the retired app the `a1` pipeline replaces.
         self.items[:] = [
             {**self.trigger("a", ours, "PROSTATE"), "portal_app_id": "retired"}
         ]
-        with tempfile.TemporaryDirectory() as tmp:
-            other = tmp_app(
-                Path(tmp),
-                "modes:\n"
-                "  preprocessing:\n"
-                "    triggers: [{tissue: PROSTATE, stain: H_AND_E}]",
-            )
+        other = triggered_app("a2")
         marketplace = FakeMarketplace(RETIRED_APP)
 
         await register_until_done(

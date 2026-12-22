@@ -12,7 +12,6 @@ from httpx import ASGITransport, AsyncClient
 
 from components.value_types import scores as score_grid
 from model_service.catalog import Catalog
-from model_service.catalog.pipelines import resolve_run
 from model_service.contracts.failures import FailureCode, RunFailure
 from model_service.contracts.result import ModelRun, RunResult, SharedArtifact
 from model_service.control_plane.app_factory import pipeline_resolver
@@ -21,10 +20,8 @@ from model_service.control_plane.scheduler.internal_state import RetryPolicy
 from model_service.providers.shared_storage.access import SharedStorageAccessFactory
 from model_service.providers.shared_storage.adapter import SharedStorageProviderAdapter
 from tests.support.app import create_app
-from tests.support.catalogs import load_catalog
 from tests.support.memory_repository import InMemoryExecutionRepository
-from tests.support.paths import CATALOG as CATALOG_DIR
-from tests.support.paths import RATIONAI_TEST
+from tests.support.scheduling import resolve_test_pipeline, scheduling_catalog
 
 
 if TYPE_CHECKING:
@@ -35,8 +32,8 @@ if TYPE_CHECKING:
 
 pytestmark = pytest.mark.anyio
 
-CATALOG = load_catalog(CATALOG_DIR, RATIONAI_TEST)
-SCHEDULE = "/v1/pipelines/prostate-heatmap/schedule"
+CATALOG = scheduling_catalog()
+SCHEDULE = "/v1/pipelines/a1/schedule"
 KEY = "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d"
 PARAMETERS = {
     "min_valid_fraction": 0.0,
@@ -44,7 +41,7 @@ PARAMETERS = {
 }
 RAN = ModelRun(
     digest="d" * 64,
-    weights_revision="file:///weights/prostate.onnx@sha256:" + "a" * 64,
+    weights_revision="file:///weights/model.onnx@sha256:" + "a" * 64,
     execution_providers=["CUDAExecutionProvider", "CPUExecutionProvider"],
 )
 
@@ -76,7 +73,7 @@ class FakeRunner:
                     str(directory / "heatmap.npz"), score_grid.FORMAT.media_type
                 )
             },
-            models={"prostate-classifier-1": RAN},
+            models={"m1": RAN},
         )
 
 
@@ -161,13 +158,13 @@ async def test_every_attempt_sends_the_document_admitted(root: Path) -> None:
     assert (root / "out" / "heatmap.npz").read_bytes() == b"the map"
     # What ran is kept through it too.
     assert view["result"]["models"] == {
-        "prostate-classifier-1": {
+        "m1": {
             "digest": "d" * 64,
-            "weights_revision": "file:///weights/prostate.onnx@sha256:" + "a" * 64,
+            "weights_revision": "file:///weights/model.onnx@sha256:" + "a" * 64,
             "execution_providers": ["CUDAExecutionProvider", "CPUExecutionProvider"],
         }
     }
-    expected = resolve_run(CATALOG, "prostate-heatmap", {"stride_fraction": 1.0})
+    expected = resolve_test_pipeline("a1", {"stride_fraction": 1.0})
     first, retry = deployment.runner.requests
     assert first.pipeline == retry.pipeline == expected.document
     assert retry.invocation.parameters == PARAMETERS

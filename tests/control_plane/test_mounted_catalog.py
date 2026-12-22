@@ -13,9 +13,7 @@ import pytest
 from model_service.composition.catalog import SECTIONS
 from model_service.control_plane.catalog_files import CatalogError, read_catalog
 from model_service.control_plane.catalog_mount import MountedCatalog
-from tests.support.catalogs import load_catalog
 from tests.support.model_documents import model_document
-from tests.support.paths import RATIONAI_TEST
 
 
 if TYPE_CHECKING:
@@ -25,17 +23,33 @@ if TYPE_CHECKING:
     from model_service.catalog.pipelines.section import PipelineSection
 
 
-CATALOG = Path(__file__).resolve().parents[2] / "catalog"
 SMALL = model_document()
-
-
-def heatmap() -> dict[str, Any]:
-    return load_catalog(CATALOG).pipelines["prostate-heatmap"].declaration
-
-
-def prostate() -> dict[str, Any]:
-    entry = load_catalog(CATALOG, RATIONAI_TEST).models["prostate-classifier-1"]
-    return entry.declaration
+SCORES = {**SMALL, "output": {"type": "scores", "shape": [1, 1, 1]}}
+HEATMAP: dict[str, Any] = {
+    "inputs": {"slide": {"type": "slide"}},
+    "steps": [
+        {
+            "foreach": {
+                "step": "tiles",
+                "from": {"slide": "slide"},
+                "tile_size": 64,
+                "mpp": 0.5,
+            },
+            "do": [{"model": "scores"}],
+            "combine": {"step": "stitch"},
+            "publish": "heatmap",
+        }
+    ],
+    "providers": {
+        "empaia": {
+            "name": "Heatmap",
+            "name_short": "Heatmap",
+            "description": "Scores each tile into a heatmap.",
+            "modes": {"standalone": None},
+            "outputs": {"heatmap": {"type": "continuous_pixelmap"}},
+        }
+    },
+}
 
 
 def mount(
@@ -59,11 +73,11 @@ def test_a_changed_catalog_is_picked_up_in_place(tmp_path: Path) -> None:
     catalog = MountedCatalog(directory)
 
     unchanged = catalog.refresh()
-    mount(directory, {"small": SMALL, "prostate-classifier-1": prostate()})
+    mount(directory, {"small": SMALL, "scores": SCORES})
     changed = catalog.refresh()
 
     assert (unchanged, changed) == (False, True)
-    assert model_ids(catalog) == ["prostate-classifier-1", "small"]
+    assert model_ids(catalog) == ["scores", "small"]
     assert catalog.status().status == "loaded"
 
 
@@ -91,25 +105,25 @@ def test_an_invalid_catalog_keeps_the_old_one_and_reports_why(
 def test_pipelines_load_beside_the_models_they_call(tmp_path: Path) -> None:
     directory = mount(
         tmp_path / "mount",
-        {"prostate-classifier-1": prostate()},
-        pipelines={"prostate-heatmap": heatmap()},
+        {"scores": SCORES},
+        pipelines={"heatmap": HEATMAP},
     )
 
     catalog = MountedCatalog(directory, SECTIONS)
 
     (pipeline,) = catalog.resolved.pipelines.values()
-    assert pipeline.id == "prostate-heatmap"
-    assert list(pipeline.models) == ["prostate-classifier-1"]
+    assert pipeline.id == "heatmap"
+    assert list(pipeline.models) == ["scores"]
 
 
 def test_a_pipeline_naming_an_undeployed_model_names_it(
     tmp_path: Path,
 ) -> None:
     directory = mount(
-        tmp_path / "mount", {"small": SMALL}, pipelines={"prostate-heatmap": heatmap()}
+        tmp_path / "mount", {"small": SMALL}, pipelines={"heatmap": HEATMAP}
     )
 
-    with pytest.raises(CatalogError, match="no model `prostate-classifier-1`"):
+    with pytest.raises(CatalogError, match="no model `scores`"):
         MountedCatalog(directory)
 
 

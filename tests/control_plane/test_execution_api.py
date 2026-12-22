@@ -19,7 +19,6 @@ from httpx import (
     Response,
 )
 
-from model_service.catalog.pipelines import resolve_run
 from model_service.contracts.result import RunResult, SharedArtifact
 from model_service.contracts.scheduling import (
     ExecutionStatus,
@@ -38,10 +37,8 @@ from model_service.control_plane.synchronous_runs import SynchronousPipelineServ
 from model_service.providers.shared_storage.access import SharedStorageAccessFactory
 from model_service.providers.shared_storage.adapter import SharedStorageProviderAdapter
 from tests.support.app import create_app
-from tests.support.catalogs import load_catalog
 from tests.support.memory_repository import InMemoryExecutionRepository
-from tests.support.paths import CATALOG as CATALOG_DIR
-from tests.support.paths import RATIONAI_TEST
+from tests.support.scheduling import resolve_test_pipeline, scheduling_catalog
 
 
 if TYPE_CHECKING:
@@ -57,16 +54,16 @@ if TYPE_CHECKING:
     type Handler = Callable[[PipelineRunRequest], Awaitable[RunResult]]
 
 
-CATALOG = load_catalog(CATALOG_DIR, RATIONAI_TEST)
-RUN = "/v1/pipelines/prostate-heatmap/run"
-SCHEDULE = "/v1/pipelines/prostate-heatmap/schedule"
+CATALOG = scheduling_catalog()
+RUN = "/v1/pipelines/a1/run"
+SCHEDULE = "/v1/pipelines/a1/schedule"
 
 
 def catalog() -> Catalog:
     return CATALOG
 
 
-# Every prostate-heatmap setting at its default: what a run without
+# Every setting of the pipeline at its default: what a run without
 # parameters records.
 HEATMAP_DEFAULTS = {
     "stride_fraction": 0.5,
@@ -237,11 +234,9 @@ class ScheduleRouteTests(ApiTestCase):
             polled.json(),
             {
                 "id": execution_id,
-                "pipeline_id": "prostate-heatmap",
-                "models": ["prostate-classifier-1"],
-                "pipeline_digest": resolve_run(
-                    CATALOG, "prostate-heatmap", None
-                ).digest,
+                "pipeline_id": "a1",
+                "models": ["m1"],
+                "pipeline_digest": resolve_test_pipeline("a1", None).digest,
                 "status": "queued",
                 "parameters": HEATMAP_DEFAULTS,
                 "result": None,
