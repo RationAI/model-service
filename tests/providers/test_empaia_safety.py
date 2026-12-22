@@ -38,6 +38,7 @@ JOB: dict[str, JsonValue] = {
     "credential": "c",
     "publications": {
         "slide": "slide",
+        "namespace": "org.empaia.rationai.test.v3.0",
         "outputs": {
             "heatmap": {
                 "use": "continuous_pixelmap",

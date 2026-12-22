@@ -108,7 +108,11 @@ class StrictGateway(EmpaiaGateway):
         raise AssertionError(f"unexpected post_output({name!r})")
 
     async def publish_pixelmap(
-        self, name: str, slide_id: str, tile_sets: tuple[PixelmapTileSet, ...]
+        self,
+        name: str,
+        slide_id: str,
+        tile_sets: tuple[PixelmapTileSet, ...],
+        channel_classes: tuple[str, ...],
     ) -> None:
         raise AssertionError(f"unexpected publish_pixelmap({name!r})")
 

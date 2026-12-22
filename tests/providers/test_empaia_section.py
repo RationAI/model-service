@@ -139,10 +139,39 @@ def test_a_mistake_is_reported_where_it_is(
     assert error.hint
 
 
-def test_a_multi_channel_grid_is_no_continuous_pixelmap(root: Path) -> None:
+@pytest.mark.parametrize(
+    "channels",
+    [
+        pytest.param("", id="unnamed"),
+        pytest.param(", channels: [Tumor, Stroma, Other]", id="named three"),
+    ],
+)
+def test_channels_the_pixelmap_does_not_name_one_for_one_are_refused(
+    root: Path, channels: str
+) -> None:
     write(root, "models/m1.yaml", model_file(output="type: scores, shape: [2, 1, 1]"))
-    write(root, "pipelines/a1.yaml", APP)
+    write(
+        root,
+        "pipelines/a1.yaml",
+        APP.replace(
+            "{type: continuous_pixelmap}", f"{{type: continuous_pixelmap{channels}}}"
+        ),
+    )
 
     (error,) = errors(root)
     assert (error.file, error.path) == (FILE, "providers.empaia.outputs.heatmap.type")
     assert "2" in error.what
+
+
+def test_a_multi_channel_grid_with_its_channels_named_loads(root: Path) -> None:
+    write(root, "models/m1.yaml", model_file(output="type: scores, shape: [2, 1, 1]"))
+    write(
+        root,
+        "pipelines/a1.yaml",
+        APP.replace(
+            "{type: continuous_pixelmap}",
+            "{type: continuous_pixelmap, channels: [Tumor, Stroma]}",
+        ),
+    )
+
+    load_catalog(root, registry=REGISTRY)

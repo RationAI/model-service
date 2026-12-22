@@ -36,6 +36,7 @@ from model_service.providers.empaia.tags import ANY, STAINS, TISSUES
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
 
+    from components import Publisher
     from model_service.catalog import Catalog
     from model_service.catalog.pipelines import Pipeline
 
@@ -180,8 +181,9 @@ def pipeline_apps(catalog: Catalog) -> tuple[PipelineApp, ...]:
         One app per exposed pipeline, by pipeline ID.
 
     Raises:
-        jsonschema.ValidationError: If a generated EAD fails the EAD v3 schema,
-            or a viewer configuration the case browser's schema.
+        jsonschema.ValidationError: If a generated EAD fails the EAD v3 schema
+            or names a class value over EMPAIA's limit, or a viewer
+            configuration fails the case browser's schema.
     """
     return tuple(
         pipeline_app(pipeline)
@@ -201,7 +203,8 @@ class CatalogApps:
 
         Raises:
             jsonschema.ValidationError: If a generated EAD fails the EAD v3
-                schema, or a viewer configuration the case browser's schema.
+                schema or names a class value over EMPAIA's limit, or a viewer
+                configuration fails the case browser's schema.
         """
         self._catalog = catalog
         self._seen = catalog()
@@ -240,8 +243,9 @@ def pipeline_app(pipeline: Pipeline) -> PipelineApp:
 
     Raises:
         ValueError: If the pipeline has no `providers.empaia`.
-        jsonschema.ValidationError: If the EAD fails the EAD v3 schema, or
-            the viewer configuration the case browser's schema.
+        jsonschema.ValidationError: If the EAD fails the EAD v3 schema or
+            names a class value over EMPAIA's limit, or the viewer
+            configuration fails the case browser's schema.
     """
     empaia = pipeline.offer(EMPAIA)
     if empaia is None:
@@ -274,7 +278,8 @@ def generate_ead(pipeline: Pipeline) -> dict[str, Any]:
 
     Raises:
         ValueError: If the pipeline has no `providers.empaia`.
-        jsonschema.ValidationError: If the EAD fails the EAD v3 schema.
+        jsonschema.ValidationError: If the EAD fails the EAD v3 schema or
+            names a class value over EMPAIA's limit.
     """
     empaia = pipeline.offer(EMPAIA)
     if empaia is None:
@@ -283,15 +288,17 @@ def generate_ead(pipeline: Pipeline) -> dict[str, Any]:
         mode: empaia.mode_inputs(mode, pipeline.inputs) for mode in empaia.modes
     }
     used = {name for names in mode_inputs.values() for name in names}
+    namespace = ead_namespace(pipeline.id)
     io: dict[str, Any] = {
         name: converter.io_fragment(EmpaiaInput(name, empaia.slide))
         for name, converter in empaia.inputs.items()
         if name in used
     }
     io |= {
-        name: publisher.io_fragment(EmpaiaOutput(name, empaia.slide))
+        name: publisher.io_fragment(EmpaiaOutput(name, empaia.slide, namespace))
         for name, publisher in empaia.outputs.items()
     }
+    classes = _classes(empaia.outputs.values(), namespace)
     parameters = empaia.parameters
     if parameters:
         schema = pipeline.parameters_schema()["properties"]
@@ -300,7 +307,7 @@ def generate_ead(pipeline: Pipeline) -> dict[str, Any]:
         "$schema": EAD_SCHEMA_URL,
         "name": empaia.name,
         "name_short": empaia.name_short,
-        "namespace": f"{NAMESPACE_PREFIX}{_identifier(pipeline.id)}.{EAD_VERSION}",
+        "namespace": namespace,
         "description": " ".join(
             [empaia.description, *(m.description for m in empaia.modes)]
         ),
@@ -309,6 +316,7 @@ def generate_ead(pipeline: Pipeline) -> dict[str, Any]:
             "data_transmission_to_external_service_provider": True,
             "wsi_raw_file_access": True,
         },
+        **({"classes": classes} if classes else {}),
         "io": io,
         "modes": {
             mode.value: {
@@ -333,6 +341,48 @@ def generate_ead(pipeline: Pipeline) -> dict[str, Any]:
         }
     _EAD_SCHEMA.validate(ead)
     return ead
+
+
+# EMPAIA's longest class value.
+MAX_CLASS_VALUE = 100
+
+
+def _classes(publishers: Iterable[Publisher], namespace: str) -> dict[str, Any]:
+    """Merge the EAD classes the outputs name.
+
+    Args:
+        publishers: The outputs' publishers.
+        namespace: The app's EAD namespace.
+
+    Returns:
+        Each class's EAD entry, by key.
+
+    Raises:
+        jsonschema.ValidationError: If a class value is longer than EMPAIA takes.
+    """
+    classes: dict[str, Any] = {}
+    for publisher in publishers:
+        classes |= publisher.classes()
+    for key in classes:
+        value = f"{namespace}.classes.{key}"
+        if len(value) > MAX_CLASS_VALUE:
+            raise ValidationError(
+                f"class value {value!r} is over EMPAIA's {MAX_CLASS_VALUE} "
+                "characters; shorten the class or the pipeline ID"
+            )
+    return classes
+
+
+def ead_namespace(pipeline_id: str) -> str:
+    """The EAD namespace of a pipeline's app.
+
+    Args:
+        pipeline_id: The pipeline's ID.
+
+    Returns:
+        The namespace, e.g. `org.empaia.rationai.prostate_heatmap.v3.0`.
+    """
+    return f"{NAMESPACE_PREFIX}{_identifier(pipeline_id)}.{EAD_VERSION}"
 
 
 def stable_id(kind: str, namespace: str) -> str:

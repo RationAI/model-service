@@ -575,17 +575,19 @@ is picked.
 
 ### `continuous_pixelmap` (publisher)
 
-Publishes a one-channel score grid as a continuous pixelmap on the app's slide.
+Publishes a score grid as a continuous pixelmap on the app's slide.
 
 The SDK builds the pyramid from the grid: exactly what the model produced,
 in every slide level from the coarsest one that keeps
 `MIN_PIXELS_PER_SCORE` pixels per score down to the slide's coarsest
 level. Tiles are dense, so an unscored cell inside an uploaded tile reads
-0, but a tile without a scored cell is not uploaded. EMPAIA pixelmaps
-carry one channel here, so a multi-channel grid is refused when the
-pipeline loads. The SDK declares the pixelmap's range as [0, 1] and a
-grid with scores outside it is refused, so the grid must hold
-probabilities, not logits.
+0, but a tile without a scored cell is not uploaded; a cell counts as
+scored only if every channel scored it. A grid of several channels needs
+`channels`, which names the class of each: the app declares them as EAD
+classes and the pixelmap maps each channel to its class. Without it the
+grid must have one channel. The SDK declares the pixelmap's range as
+[0, 1] and a grid with scores outside it is refused, so the grid must
+hold probabilities, not logits.
 
 - **Usable in:** EMPAIA provider settings `outputs:`
 - **Example:** `{outputs: {<output>: {type: continuous_pixelmap}}}`
@@ -597,6 +599,7 @@ probabilities, not logits.
 | --- | --- | --- | --- |
 | `type` | string | required | The EAD output type to publish as, one of those the publisher lists. |
 | `tile_size` | integer ≥ 256, ≤ 2048 | `512` | Pixelmap tile edge in pixels. |
+| `channels` | list of string | `[]` | The class each channel of the scores holds, in channel order, e.g. `[Tumor, Stroma, Other]`; each is the key and the name of an EAD class the app declares. Unset, the scores must have one channel. |
 
 ### `primitive` (publisher)
 
