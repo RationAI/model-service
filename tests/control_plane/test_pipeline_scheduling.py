@@ -12,7 +12,6 @@ from httpx import ASGITransport, AsyncClient
 
 from components.value_types import scores as score_grid
 from model_service.catalog import Catalog
-from model_service.catalog.pipelines import resolve_run
 from model_service.contracts.failures import FailureCode, RunFailure
 from model_service.contracts.result import ModelRun, RunResult, SharedArtifact
 from model_service.control_plane.app_factory import pipeline_resolver
@@ -21,10 +20,8 @@ from model_service.control_plane.scheduler.internal_state import RetryPolicy
 from model_service.providers.shared_storage.access import SharedStorageAccessFactory
 from model_service.providers.shared_storage.adapter import SharedStorageProviderAdapter
 from tests.support.app import create_app
-from tests.support.catalogs import load_catalog
 from tests.support.memory_repository import InMemoryExecutionRepository
-from tests.support.paths import CATALOG as CATALOG_DIR
-from tests.support.paths import RATIONAI_TEST
+from tests.support.scheduling import resolve_test_pipeline, scheduling_catalog
 
 
 if TYPE_CHECKING:
@@ -35,8 +32,8 @@ if TYPE_CHECKING:
 
 pytestmark = pytest.mark.anyio
 
-CATALOG = load_catalog(CATALOG_DIR, RATIONAI_TEST)
-SCHEDULE = "/v1/pipelines/prostate-heatmap/schedule"
+CATALOG = scheduling_catalog()
+SCHEDULE = "/v1/pipelines/a1/schedule"
 KEY = "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d"
 PARAMETERS = {
     "min_valid_fraction": 0.0,
@@ -44,7 +41,7 @@ PARAMETERS = {
 }
 RAN = ModelRun(
     digest="d" * 64,
-    weights_revision="file:///weights/prostate.onnx@sha256:" + "a" * 64,
+    weights_revision="file:///weights/model.onnx@sha256:" + "a" * 64,
     execution_providers=["CUDAExecutionProvider", "CPUExecutionProvider"],
 )
 
@@ -63,13 +60,20 @@ class FakeRunner:
             raise RunFailure(
                 code=FailureCode.MODEL_FAILED, safe_message="try again", retryable=True
             )
+        access = await SharedStorageAccessFactory([self.root]).create(
+            request.invocation, request.execution_context
+        )
+        assert request.invocation.output_dir is not None
+        directory = access.output_dir(request.invocation.output_dir)
+        directory.mkdir(parents=True)
+        (directory / "heatmap.npz").write_bytes(b"the map")
         return RunResult(
             {
                 "heatmap": SharedArtifact(
-                    str(self.root / "out.npz"), score_grid.FORMAT.media_type
+                    str(directory / "heatmap.npz"), score_grid.FORMAT.media_type
                 )
             },
-            models={"prostate-classifier-1": RAN},
+            models={"m1": RAN},
         )
 
 
@@ -111,6 +115,8 @@ class Deployment:
 def root(tmp_path: Path) -> Path:
     (tmp_path / "slide.mrxs").touch()
     (tmp_path / "slide.npz").touch()
+    (tmp_path / "taken").mkdir()
+    (tmp_path / "taken" / "keep.txt").touch()
     return tmp_path
 
 
@@ -119,7 +125,7 @@ def body(root: Path, **changes: object) -> dict[str, object]:
         "inputs": {"slide": {"kind": "shared_path", "path": "slide.mrxs"}},
         "input_access": {"kind": "shared_storage", "state": {"root": str(root)}},
         "parameters": {"stride_fraction": 1.0},
-        "output_path": "out.npz",
+        "output_dir": "out",
         **changes,
     }
 
@@ -145,15 +151,20 @@ async def test_every_attempt_sends_the_document_admitted(root: Path) -> None:
             view = await wait_for(client, created.json()["execution"]["id"])
 
     assert view["status"] == "succeeded", view
-    # What ran is kept through the provider's finish, which moves the outputs.
+    # The provider's finish renamed the attempt's directory to the requested one.
+    assert view["result"]["outputs"]["heatmap"]["path"] == str(
+        root.resolve() / "out" / "heatmap.npz"
+    )
+    assert (root / "out" / "heatmap.npz").read_bytes() == b"the map"
+    # What ran is kept through it too.
     assert view["result"]["models"] == {
-        "prostate-classifier-1": {
+        "m1": {
             "digest": "d" * 64,
-            "weights_revision": "file:///weights/prostate.onnx@sha256:" + "a" * 64,
+            "weights_revision": "file:///weights/model.onnx@sha256:" + "a" * 64,
             "execution_providers": ["CUDAExecutionProvider", "CPUExecutionProvider"],
         }
     }
-    expected = resolve_run(CATALOG, "prostate-heatmap", {"stride_fraction": 1.0})
+    expected = resolve_test_pipeline("a1", {"stride_fraction": 1.0})
     first, retry = deployment.runner.requests
     assert first.pipeline == retry.pipeline == expected.document
     assert retry.invocation.parameters == PARAMETERS
@@ -186,18 +197,9 @@ async def test_every_attempt_sends_the_document_admitted(root: Path) -> None:
             422,
             "invalid_request",
         ),
-        # The output would replace the input slide once the run finishes.
-        (
-            SCHEDULE,
-            {
-                "inputs": {"slide": {"kind": "shared_path", "path": "slide.npz"}},
-                "output_path": "slide.npz",
-            },
-            422,
-            "invalid_request",
-        ),
-        # The score_grid format is an .npz file.
-        (SCHEDULE, {"output_path": "out.h5"}, 422, "invalid_request"),
+        # The directory is renamed into place at the end, so it must be free.
+        (SCHEDULE, {"output_dir": "slide.npz"}, 422, "invalid_request"),
+        (SCHEDULE, {"output_dir": "taken"}, 422, "invalid_request"),
     ],
 )
 async def test_a_run_the_pipeline_cannot_take_is_not_admitted(

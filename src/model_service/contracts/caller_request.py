@@ -31,14 +31,16 @@ class SharedStorageAccess(BaseModel):
 
 
 class RunRequest(BaseModel):
-    """Inputs and their access, parameters, and an optional output path.
+    """Inputs and their access, parameters, and an optional output directory.
 
     Attributes:
         inputs: The pipeline's inputs, by name.
         input_access: How the runner reaches them.
         parameters: Parameter values that differ from the pipeline's defaults;
             see its parameters for the names, types and limits.
-        output_path: Where the single artifact output is written.
+        output_dir: The directory, relative to the root, that gets one file per
+            published value, `<name>.<extension>`. It must not exist or be empty.
+            Left out, `<pipeline id>-<execution id>`.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -53,7 +55,7 @@ class RunRequest(BaseModel):
             "parameters with their schemas."
         ),
     ] = None
-    output_path: Annotated[str, Field(strict=True, min_length=1)] | None = None
+    output_dir: Annotated[str, Field(strict=True, min_length=1)] | None = None
 
     def invocation(self, deadline_at: Deadline) -> Invocation:
         """Build the invocation of this request; each attempt applies its parameters.
@@ -71,5 +73,5 @@ class RunRequest(BaseModel):
                 kind=SHARED_STORAGE, state=dict(self.input_access.state)
             ),
             deadline_at=deadline_at,
-            output_path=self.output_path,
+            output_dir=self.output_dir,
         )

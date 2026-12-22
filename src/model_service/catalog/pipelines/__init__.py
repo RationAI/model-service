@@ -1,10 +1,12 @@
 """Pipeline files (`catalog/pipelines/<id>.yaml`) and what they resolve to.
 
-A pipeline is one slide-in, results-out job: steps (`{model: <id>}` calls a
-model, `{use: <component>}` a transform, split or gather) and the name of the
-`output:`, through which one value flows from the slide. Loading checks that
-each step takes what the one before it gives, checks the final value can be written as a
-file and binds options to the file's `parameters`. `resolve_run` turns one into the document a run executes,
+A pipeline is one job: its `inputs:`, and steps (`{model: <id>}` calls a
+model, `{step: <component>}` a transform, split or gather) that bind each
+argument to an input or a kept value with `from:` and `publish:` the result.
+Loops (`foreach`, `do`, `combine`) are where the item count changes. Loading
+checks that every binding names a value of a type the argument takes, checks a
+published value can be written as a file and binds options to the file's
+`parameters`. `resolve_run` turns one into the document a run executes,
 and `load_resolved` reads that document back on the runner. `providers:`
 holds how providers offer the pipeline, one `PipelineSection` (section.py)
 per key, read with `pipeline.offer(section)`.
@@ -26,12 +28,13 @@ from model_service.catalog.pipelines.resolved import (
     load_resolved,
     resolve_run,
 )
-from model_service.catalog.pipelines.steps import ModelStep, PipelineStep
+from model_service.catalog.pipelines.steps import Loop, ModelStep, PipelineStep, Step
 
 
 __all__ = [
     "FOLDER",
     "InvalidParameters",
+    "Loop",
     "ModelStep",
     "Parameter",
     "Pipeline",
@@ -39,6 +42,7 @@ __all__ = [
     "PipelineStep",
     "ResolvedPipeline",
     "ResolvedPipelineInvalid",
+    "Step",
     "build_pipeline",
     "load_resolved",
     "resolve_run",

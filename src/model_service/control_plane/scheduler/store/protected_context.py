@@ -80,10 +80,10 @@ class ProtectedContextCipher:
         Raises:
             ValueError: The context contains NaN or an infinite number.
         """
+        # Key order is kept: EMPAIA publishes outputs in the order admission recorded.
         plaintext = json.dumps(
             context,
             allow_nan=False,
-            sort_keys=True,
             separators=(",", ":"),
         ).encode()
         nonce = os.urandom(_NONCE_BYTES)

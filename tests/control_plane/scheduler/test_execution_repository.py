@@ -65,7 +65,7 @@ class ExecutionRepositoryTests(unittest.IsolatedAsyncioTestCase):
                         kind="shared_storage", state={"root": "/shared"}
                     ),
                     deadline_at=deadline_at,
-                    output_path="outputs/requested.tiff",
+                    output_dir="outputs/requested",
                 ),
                 protected_context={}
                 if credential is None

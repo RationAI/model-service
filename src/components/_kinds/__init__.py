@@ -9,9 +9,8 @@
 - items.py: `Items`, `Placement` and `Grid`, what flows through a chain and
   where it sits on the slide, and `Producer`, the model whose outputs a
   gather collects.
-- validity.py: `Validity`, the band of places where an item's value means
-  anything (rasters in raster_layer.py).
-- run_context.py: `RunContext`, the run's slide and the inputs the caller gave.
+- mask.py: `Mask`, a picture of where on a slide something holds, and `Drawn`,
+  the regions a user drew.
 - options.py: `Options`, the base of a component's options.
 - values.py: `Value` and `Dim`, what a component takes and gives.
 - problems.py: `Problem`, a failed check on a component's use, and
@@ -25,7 +24,7 @@ Nothing here imports `model_service` at run time, so a component module can
 import its kind without loading the service.
 """
 
-from components._kinds.chained import Chained, Contract
+from components._kinds.chained import Argument, Chained, Contract, Others
 from components._kinds.component import NAME, Component
 from components._kinds.converter import EmpaiaInput, InputConverter
 from components._kinds.empaia import (
@@ -43,6 +42,7 @@ from components._kinds.items import (
     Producer,
 )
 from components._kinds.loader import Loader
+from components._kinds.mask import Drawn, Mask
 from components._kinds.options import Options
 from components._kinds.problems import InvalidInvocation, Problem
 from components._kinds.publisher import (
@@ -51,7 +51,6 @@ from components._kinds.publisher import (
     Publisher,
     PublisherOptions,
 )
-from components._kinds.run_context import REGION_OF_INTEREST, TISSUE_MASK, RunContext
 from components._kinds.runtime import (
     BatchFunction,
     Runtime,
@@ -60,8 +59,15 @@ from components._kinds.runtime import (
 from components._kinds.slots import Slot
 from components._kinds.split import Cut, Split
 from components._kinds.transform import ItemTransform, Transform
-from components._kinds.validity import Validity
-from components._kinds.values import Dim, Value
+from components._kinds.values import (
+    MASK,
+    NUMBER,
+    REGIONS,
+    SCORE_MAP,
+    SLIDE,
+    Dim,
+    Value,
+)
 
 
 KINDS = (
@@ -76,9 +82,13 @@ KINDS = (
 
 __all__ = [
     "KINDS",
+    "MASK",
     "NAME",
-    "REGION_OF_INTEREST",
-    "TISSUE_MASK",
+    "NUMBER",
+    "REGIONS",
+    "SCORE_MAP",
+    "SLIDE",
+    "Argument",
     "BatchFunction",
     "Chained",
     "Commit",
@@ -86,6 +96,7 @@ __all__ = [
     "Contract",
     "Cut",
     "Dim",
+    "Drawn",
     "EmpaiaGatewayError",
     "EmpaiaInput",
     "EmpaiaJobGateway",
@@ -98,20 +109,20 @@ __all__ = [
     "Items",
     "Key",
     "Loader",
+    "Mask",
     "Options",
+    "Others",
     "Placement",
     "PrimitiveType",
     "Problem",
     "Producer",
     "Publisher",
     "PublisherOptions",
-    "RunContext",
     "Runtime",
     "RuntimeContext",
     "SlideLevel",
     "Slot",
     "Split",
     "Transform",
-    "Validity",
     "Value",
 ]

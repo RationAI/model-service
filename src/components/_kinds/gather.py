@@ -17,11 +17,10 @@ class Gather(Chained):
     """Collects the items a split cut into one item.
 
     The runner calls `open` once, naming the model that makes the items, then
-    `add` for each batch in key order, then `close`, even when the split kept no tile. The
-    result is a single item whose data may be a temporary file; the
-    runner calls `release` once the next stage has read it, or instead of
-    `close` when the run fails. A pipeline ends with a gather when its
-    result is many items made into one: the runner writes that item in its
+    `add` for each batch in key order, then `close`, even when the split kept no
+    tile. The result is a single item whose data may be a temporary file; the
+    runner calls `release` after the last step that reads it, or instead of
+    `close` when the run fails. A published gather's item is written in its
     value type's format.
 
     Attributes:
@@ -58,8 +57,7 @@ class Gather(Chained):
 
         Returns:
             One item, keyed `()`, whose placement says where it sits on the
-            slide. The runner gives it
-            the band of the cut item; a gather leaves `validity` alone.
+            slide.
         """
 
     def release(self) -> None:

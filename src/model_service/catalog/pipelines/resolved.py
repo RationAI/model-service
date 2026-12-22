@@ -1,23 +1,26 @@
 """A pipeline resolved for one run: the document the control plane admits and the runner executes.
 
 At admission the control plane resolves the pipeline with the caller's parameters into one
-JSON document. It records the value of every parameter, every step with all of
-its options (defaults and the parameters' values included, bindings replaced by values), the output's name, each model it calls
-with its declaration and digest, and a digest over all of it:
+JSON document. It records the value of every parameter, the inputs, every step
+and loop with all of its options (defaults and the parameters' values
+included, bindings replaced by values), each model it calls with its
+declaration and digest, and a digest over all of it:
 
 ```json
 {
-  "id": "prostate-heatmap",
+  "id": "my-heatmap",
   "summary": "...",
   "parameters": {"stride_fraction": 0.5, "min_valid_fraction": 0.0, ...},
+  "inputs": {"slide": {"type": "slide", "required": true, "description": ""}},
   "steps": [
-    {"use": "tissue_otsu"},
-    {"use": "roi", "required": false},
-    {"use": "tiles", "tile_size": 512, "mpp": 0.468, "stride_fraction": 0.5, ...},
-    {"model": "prostate-classifier-1"},
-    {"use": "stitch"}
+    {"step": "tissue_otsu", "from": {"slide": "slide"}, "keep_as": "tissue"},
+    {
+      "foreach": {"step": "tiles", "from": {"slide": "slide", "masks": ["tissue"]}, ...},
+      "do": [{"model": "prostate-classifier-1"}],
+      "combine": {"step": "stitch"},
+      "publish": "heatmap"
+    }
   ],
-  "output": "heatmap",
   "models": {"prostate-classifier-1": {"digest": "...", "declaration": {...}}},
   "digest": "..."
 }
@@ -78,8 +81,8 @@ class ResolvedDocument(BaseModel):
         id: The pipeline ID.
         summary: The pipeline's summary.
         parameters: The value of every parameter.
-        steps: Every step with all of its options.
-        output: The output's name.
+        inputs: The declared inputs.
+        steps: Every step and loop with all of its options.
         models: The models the steps call, by ID.
         digest: SHA-256 over the canonical JSON of the other fields.
     """
@@ -89,8 +92,8 @@ class ResolvedDocument(BaseModel):
     id: str
     summary: str
     parameters: dict[str, Any]
+    inputs: dict[str, dict[str, Any]]
     steps: list[dict[str, Any]]
-    output: str
     models: dict[str, ServedModel]
     digest: str
 
@@ -164,8 +167,8 @@ def resolve_run(
         id=pipeline.id,
         summary=pipeline.summary,
         parameters=pipeline.parameter_values(),
-        steps=[s.spelled_out() for s in pipeline.steps],
-        output=pipeline.output.name,
+        inputs={name: i.declared.model_dump() for name, i in pipeline.inputs.items()},
+        steps=[s.entry.spelled_out() for s in pipeline.steps],
         models={
             model_id: ServedModel(digest=model.digest, declaration=model.declaration)
             for model_id, model in pipeline.models.items()
@@ -212,7 +215,7 @@ def load_resolved(
             served[model_id] = model
         pipeline = _resolve_pipeline(
             record.id,
-            {"summary": record.summary, "steps": record.steps, "output": record.output},
+            {"summary": record.summary, "inputs": record.inputs, "steps": record.steps},
             served,
             registry,
         )
@@ -233,7 +236,7 @@ def _resolve_pipeline(
 
     Args:
         pipeline_id: The pipeline ID.
-        document: The steps with every option, and the output's name.
+        document: The inputs and the steps with every option.
         served: The models it calls, by ID.
         registry: The components it may name.
 

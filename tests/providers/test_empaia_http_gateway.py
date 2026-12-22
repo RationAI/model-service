@@ -347,7 +347,10 @@ class HttpEmpaiaGatewayTests(unittest.IsolatedAsyncioTestCase):
         try:
             with self.assertRaises(EmpaiaGatewayError) as raised:
                 await gateway.post_output(
-                    "score", primitive_body("score", "job-1", PrimitiveType.FLOAT, 0.75)
+                    "score",
+                    primitive_body(
+                        "score", "job-1", "slide-1", PrimitiveType.FLOAT, 0.75
+                    ),
                 )
             self.assertFalse(raised.exception.retryable)
             self.assertIn("404 on POST outputs/score", raised.exception.safe_message)
@@ -376,7 +379,8 @@ class HttpEmpaiaGatewayTests(unittest.IsolatedAsyncioTestCase):
         gateway.set_before_mutation(no_guard)
 
         await gateway.post_output(
-            "score", primitive_body("score", "job-1", PrimitiveType.FLOAT, 0.75)
+            "score",
+            primitive_body("score", "job-1", "slide-1", PrimitiveType.FLOAT, 0.75),
         )
         await gateway.finalize()
         await gateway.report_failure("failed safely")

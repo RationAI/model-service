@@ -17,10 +17,9 @@ from ratiopath.openslide import OpenSlide
 from components import Items, Placement, Value
 from components.gathers.stitch import Stitch
 from components.splits.tiles import Tiles
-from components.transforms.tissue_otsu import TissueOtsu
 from components.value_types import scores as score_grid
 from tests.components.helpers import fake_slide
-from tests.components.helpers.splitting import run_split
+from tests.components.helpers.splitting import run_split, tissue_mask
 
 
 if TYPE_CHECKING:
@@ -39,13 +38,13 @@ def cut_and_stitch(
 ) -> tuple[Items, score_grid.ScoreGrid]:
     """Cut a slide with `tiles`, stitch `score` of each tile, read the file back.
 
-    With `tissue`, the slide is narrowed to its tissue first, so glass tiles are
+    With `tissue`, the slide's tissue mask is made first, so glass tiles are
     skipped. The result is released once the file is written.
     """
     cut = run_split(
         Tiles.from_options(tile_options),
         {"slide": slide},
-        narrowing=[TissueOtsu.from_options({})] if tissue else [],
+        masks=[tissue_mask(slide)] if tissue else [],
     )
     scores = np.stack([score(tile) for tile in cut.items.values]).astype(np.float32)
     stitch = Stitch.from_options({})
@@ -268,3 +267,36 @@ def test_a_stitch_with_no_tiles_gives_an_unscored_map(
     grid = score_grid.read(path)
     assert grid.values.shape == (1, 32, 32)
     assert np.isnan(grid.values).all()
+
+
+def test_a_map_of_dropped_edge_tiles_has_exactly_their_cells(tmp_path: Path) -> None:
+    # 1000 x 1300 px: tiles of 512 every 256 give 2 rows and 4 columns, which
+    # span 768 x 1280 px, i.e. 3 x 5 cells of 256. Nothing is padded to the level.
+    slide = fake_slide(tmp_path / "slide.tiff", np.full((1000, 1300, 3), 120, np.uint8))
+    options = {
+        "tile_size": 512,
+        "mpp": 0.5,
+        "stride_fraction": 0.5,
+        "edge_tiles": "drop",
+    }
+
+    _, result = cut_and_stitch(
+        tmp_path, slide, options, lambda tile: np.ones((1, 1, 1))
+    )
+
+    assert result.values.shape == (1, 3, 5)
+    assert result.scored.all()
+
+
+@pytest.mark.parametrize(
+    ("shape", "refused"),
+    [((1, 8, 8), False), ((1, 8, 16), True), ((1, 8, None), True)],
+)
+def test_a_stitch_takes_only_square_scores(
+    shape: tuple[int | None, ...], refused: bool
+) -> None:
+    value = Value(type="scores", dtype="float32", shape=shape)
+
+    problem = Stitch.from_options({}).check(value, None)
+
+    assert (problem is not None) is refused

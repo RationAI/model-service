@@ -12,11 +12,14 @@ item is; positions at level 0 are derived from them and never stored.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING
 
 import numpy as np
 
-from components._kinds.validity import Validity
+
+if TYPE_CHECKING:
+    from ratiopath.openslide import OpenSlide
 
 
 type Key = tuple[int, ...]
@@ -35,7 +38,7 @@ class Placement:
         downsample: The level's downsample from level 0.
         level_size: The level's whole width and height. Levels of a slide
             file have their own sizes, so a downsample alone does not map a
-            window of one level onto another exactly; a raster layer maps
+            window of one level onto another exactly; a mask maps
             through these sizes.
         level_mpp: The level's microns per pixel, `(x, y)`.
         scale: The resolution of the data: data pixels per pixel of the
@@ -52,6 +55,31 @@ class Placement:
     level_size: tuple[int, int]
     level_mpp: tuple[float, float]
     scale: float = 1.0
+
+    @classmethod
+    def of_level(cls, slide: OpenSlide, level: int) -> Placement:
+        """The whole of a slide level, as a placement.
+
+        Args:
+            slide: The open slide.
+            level: The slide level.
+
+        Returns:
+            A placement over the level at scale 1, with the level's real size,
+            downsample and resolution.
+        """
+        width, height = slide.level_dimensions[level]
+        mpp_x, mpp_y = slide.slide_resolution(level)
+        return cls(
+            level,
+            0,
+            0,
+            width,
+            height,
+            float(slide.level_downsamples[level]),
+            (width, height),
+            (float(mpp_x), float(mpp_y)),
+        )
 
     def over(self, rows: int, columns: int) -> Placement:
         """The placement of a map of `rows` x `columns` cells at this scale.
@@ -72,6 +100,10 @@ class Placement:
         )
 
 
+UNPLACED = Placement(0, 0, 0, 0, 0, 1.0, (0, 0), (0.0, 0.0))
+"""For a value that sits nowhere on a slide, such as a file the caller gave."""
+
+
 @dataclass(frozen=True)
 class Grid:
     """How a split cut a slide level into tiles, for what puts them back.
@@ -84,17 +116,15 @@ class Grid:
         tile_extent: Tile width and height, `(x, y)`.
         stride: Distance between neighbouring tiles, `(x, y)`.
         mpp: The microns per pixel the split was asked for, which picked the level.
+        covered: The width and height the tiles reach, `(x, y)`: the keys'
+            far edge, which can pass the level's or fall short of it.
     """
 
     source: Placement
     tile_extent: tuple[int, int]
     stride: tuple[int, int]
     mpp: float
-
-    @property
-    def extent(self) -> tuple[int, int]:
-        """The level's width and height, `(x, y)`."""
-        return (self.source.width, self.source.height)
+    covered: tuple[int, int]
 
     def tile(self, key: Key) -> Placement:
         """Where the tile with this key sits.
@@ -141,15 +171,11 @@ class Items:
         values: The data, `(items, *shape)`; an object array for data that
             is not an array, such as a `slide` or the file of a `table`.
         placements: One placement per item.
-        validity: Where the data means anything. A split gives every tile its
-            parent's, a model step keeps it, and a gather's one item keeps the
-            band of the item that was cut.
     """
 
     keys: tuple[Key, ...]
     values: np.ndarray
     placements: tuple[Placement, ...]
-    validity: Validity = field(default_factory=Validity)
 
     def __post_init__(self) -> None:
         """Check every item has a key, data and a placement.
@@ -169,20 +195,15 @@ class Items:
 
     @classmethod
     def one(
-        cls,
-        value: object,
-        placement: Placement,
-        key: Key = (),
-        validity: Validity | None = None,
+        cls, value: object, placement: Placement = UNPLACED, key: Key = ()
     ) -> Items:
         """A single item.
 
         Args:
             value: Its data. An array is viewed, not copied, so a memory map
                 stays one; anything else is held in an object array.
-            placement: Where it sits.
+            placement: Where it sits; by default nowhere.
             key: Its key.
-            validity: Where it is valid; everywhere by default.
 
         Returns:
             The items.
@@ -192,7 +213,7 @@ class Items:
         else:
             values = np.empty(1, dtype=object)
             values[0] = value
-        return cls((key,), values, (placement,), validity or Validity())
+        return cls((key,), values, (placement,))
 
     def with_values(self, values: np.ndarray) -> Items:
         """The same items with new data, as a transform gives them.
@@ -201,20 +222,9 @@ class Items:
             values: One value per item.
 
         Returns:
-            Items with `values`, and these items' keys, placements and band.
+            Items with `values`, and these items' keys and placements.
 
         Raises:
             ValueError: If `values` is not one value per item.
         """
         return replace(self, values=values)
-
-    def with_validity(self, validity: Validity) -> Items:
-        """The same items with another band, as an item transform that narrows it gives them.
-
-        Args:
-            validity: The band the items now have.
-
-        Returns:
-            Items with `validity`, and these items' keys, data and placements.
-        """
-        return replace(self, validity=validity)

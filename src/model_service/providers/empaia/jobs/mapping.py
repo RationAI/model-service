@@ -36,7 +36,7 @@ def configured_parameters(
 
     Args:
         known: The parameter names of the pipeline.
-        runs: What the job runs, for the log, e.g. `pipeline prostate-heatmap`.
+        runs: What the job runs, for the log, e.g. `pipeline prostate-cancer`.
         configuration: The app configuration EMPAIA gave the job.
         job_id: The job, for the log.
 

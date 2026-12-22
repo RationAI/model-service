@@ -11,12 +11,12 @@ Per request, in order, before the deadline:
    (pinned weights are part of the digest, and the loader refuses other
    bytes when it fetches);
 3. the provider's input access opens the inputs and says where the output
-   goes: below the request's shared-storage root, which must lie within the
-   replica's allowed roots, or in an EMPAIA job's workspace, with each input
+   goes: a directory below the request's shared-storage root, which must lie
+   within the replica's allowed roots, or in an EMPAIA job's workspace, with each input
    converted by its recorded EAD type;
 4. `run_pipeline` runs it, with progress passed to the access;
-5. the result names the output's file and its format's media type, and
-   what each model ran (digest, weights, execution providers).
+5. the result names the file of each published value and its format's media
+   type, and what each model ran (digest, weights, execution providers).
 
 Each model's handle carries the digest, and the model refuses a tile once
 it runs another declaration (Ray reconfigures a replica in place, and calls
@@ -104,11 +104,11 @@ class PipelineReplica:
             request: The resolved document, the invocation and the attempt.
 
         Returns:
-            The output's file and media type.
+            Each published value's file and media type.
 
         Raises:
             InvalidInvocation: The document was changed or doesn't resolve,
-                or the inputs, root or output path are invalid.
+                or the inputs, root or output directory are invalid.
             ModelNotReady: A model had no replica answering in time.
             RunFailure: `model_contract_mismatch` (a model runs
                 another declaration), `run_deadline_exceeded`, or what
@@ -146,7 +146,7 @@ class PipelineReplica:
             request: The run request.
 
         Returns:
-            The output's file and media type.
+            Each published value's file and media type.
 
         Raises:
             InvalidInvocation: For an unsupported access kind or inputs that
@@ -183,10 +183,11 @@ class PipelineReplica:
                 )
         finally:
             await self._close(access)
-        output = pipeline.output
+        formats = {name: o.format for name, o in pipeline.outputs.items()}
         return RunResult(
             outputs={
-                output.name: SharedArtifact(str(written), output.format.media_type)
+                name: SharedArtifact(str(path), formats[name].media_type)
+                for name, path in written.items()
             },
             models={model_id: ran for model_id, (_, ran) in verified.items()},
         )
@@ -265,14 +266,14 @@ def _check_inputs(pipeline: Pipeline, names: Collection[str]) -> None:
     Raises:
         InvalidInvocation: Naming the missing and unknown inputs.
     """
-    declared = pipeline.inputs
+    inputs = pipeline.inputs
     missing = sorted(
-        n for n, required in declared.items() if required and n not in names
+        n for n, declared in inputs.items() if declared.required and n not in names
     )
-    unknown = sorted(set(names) - set(declared))
+    unknown = sorted(set(names) - set(inputs))
     if missing or unknown:
         raise InvalidInvocation(
-            f"inputs of {pipeline.id}: {', '.join(sorted(declared))}; "
+            f"inputs of {pipeline.id}: {', '.join(sorted(inputs))}; "
             f"missing required {missing or 'none'}, unknown {unknown or 'none'}"
         )
 
@@ -283,7 +284,7 @@ def _destination(
     access: InputAccess,
     execution_id: str | None,
 ) -> Path:
-    """Where the output goes: `output_path`, else `<output>-<id>.<extension>` at the root.
+    """Where the output files go: `output_dir`, else `<pipeline>-<id>` at the root.
 
     Args:
         pipeline: The pipeline.
@@ -293,10 +294,8 @@ def _destination(
             random one names the file.
 
     Returns:
-        The local path to write.
+        The local directory to write.
     """
-    output = pipeline.output
-    return access.output_path(
-        invocation.output_path
-        or f"{output.name}-{execution_id or uuid4().hex}.{output.format.extension}"
+    return access.output_dir(
+        invocation.output_dir or f"{pipeline.id}-{execution_id or uuid4().hex}"
     )

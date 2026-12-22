@@ -31,7 +31,7 @@ def unused_gateway_factory(_context: object) -> object:
     raise AssertionError("the gateway must not be created")
 
 
-# A prostate-heatmap job as admission recorded it, publications included.
+# A prostate-cancer job as admission recorded it, publications included.
 JOB: dict[str, JsonValue] = {
     "api_url": "https://empaia.invalid",
     "job_id": "j",
@@ -56,8 +56,7 @@ def heatmap_success(artifact: Path) -> ProviderSuccess:
             outputs={
                 "heatmap": SharedArtifact(str(artifact), score_grid.FORMAT.media_type)
             }
-        ),
-        "heatmap",
+        )
     )
 
 
@@ -85,7 +84,7 @@ class ProviderSafetyTests(unittest.IsolatedAsyncioTestCase):
             ):
                 await provider.prepare(
                     PipelineScheduleRequest(
-                        pipeline_id="prostate-heatmap",
+                        pipeline_id="prostate-cancer",
                         provider="empaia",
                         body={
                             "installation_id": "installation-1",
@@ -107,7 +106,7 @@ class ProviderSafetyTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(InvalidScheduleRequestError):
             await provider.prepare(
                 PipelineScheduleRequest(
-                    pipeline_id="prostate-heatmap",
+                    pipeline_id="prostate-cancer",
                     provider="empaia",
                     body={
                         "installation_id": "https://empaia.example/app-api",

@@ -267,6 +267,25 @@ def pipeline_app(pipeline: Pipeline) -> PipelineApp:
     return PipelineApp(pipeline.id, empaia.modes, ead, configuration, empaia.triggers)
 
 
+def _extent(mode_inputs: Mapping[AppMode, list[str]], slide: str) -> str:
+    """Say which part of the slide an app runs on, for its description.
+
+    Args:
+        mode_inputs: The inputs each of the app's modes takes.
+        slide: The input that is the slide.
+
+    Returns:
+        One or two sentences.
+    """
+    # Preprocessing takes the slide alone, so only a standalone job has a region.
+    if not any(name != slide for names in mode_inputs.values() for name in names):
+        return "Runs on the whole slide."
+    region = "Runs on the region of interest you draw."
+    if AppMode.PREPROCESSING in mode_inputs:
+        return f"{region} Runs on the whole slide when the slide is preprocessed."
+    return region
+
+
 def generate_ead(pipeline: Pipeline) -> dict[str, Any]:
     """Merge the converters' and publishers' fragments into the pipeline's EAD.
 
@@ -308,9 +327,7 @@ def generate_ead(pipeline: Pipeline) -> dict[str, Any]:
         "name": empaia.name,
         "name_short": empaia.name_short,
         "namespace": namespace,
-        "description": " ".join(
-            [empaia.description, *(m.description for m in empaia.modes)]
-        ),
+        "description": f"{empaia.description} {_extent(mode_inputs, empaia.slide)}",
         # The RationAI direct-access route serves apps allowed raw slide access.
         "permissions": {
             "data_transmission_to_external_service_provider": True,
@@ -380,7 +397,7 @@ def ead_namespace(pipeline_id: str) -> str:
         pipeline_id: The pipeline's ID.
 
     Returns:
-        The namespace, e.g. `org.empaia.rationai.prostate_heatmap.v3.0`.
+        The namespace, e.g. `org.empaia.rationai.prostate_cancer.v3.0`.
     """
     return f"{NAMESPACE_PREFIX}{_identifier(pipeline_id)}.{EAD_VERSION}"
 

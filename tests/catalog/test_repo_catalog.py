@@ -15,6 +15,7 @@ from model_service.catalog import (
     CatalogInvalid,
     environments,
 )
+from model_service.providers.empaia.ead.apps import pipeline_apps
 from tests.support.catalogs import load_catalog
 from tests.support.paths import CATALOG, ENVIRONMENTS
 
@@ -23,11 +24,14 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-@pytest.mark.parametrize(
+every_environment = pytest.mark.parametrize(
     "environment",
     [None, *environments(ENVIRONMENTS)],
     ids=lambda e: "base" if e is None else e.name,
 )
+
+
+@every_environment
 def test_the_catalog_loads(environment: Path | None) -> None:
     errors = ""
     try:
@@ -36,3 +40,9 @@ def test_the_catalog_loads(environment: Path | None) -> None:
         errors = str(invalid)
     if errors:
         pytest.fail(f"\n{errors}", pytrace=False)
+
+
+@every_environment
+def test_every_exposed_pipeline_yields_a_valid_app(environment: Path | None) -> None:
+    # Building an app checks its EAD and viewer settings against their schemas.
+    pipeline_apps(load_catalog(CATALOG, environment))

@@ -13,8 +13,8 @@ from components._kinds.slot import Slot
 if TYPE_CHECKING:
     import numpy as np
 
+    from components._kinds.chained import Others
     from components._kinds.items import Items
-    from components._kinds.run_context import RunContext
     from components._kinds.values import Value
 
 
@@ -24,7 +24,7 @@ class ItemTransform(Chained):
     One that needs only the values derives from `Transform`, works on bare
     arrays and follows whatever item count comes before it; a model's `pre:`
     and `post:` can name it as well as a pipeline's `steps:`. One that needs
-    the items' placements, their band or the run derives from `ItemTransform`
+    the items' placements or other arguments derives from `ItemTransform`
     directly: it is an item transform, its `takes` and `gives` state the same
     item count, and only a pipeline's `steps:` can name it. `ItemTransform` is
     the base because every transform on arrays can also work on items.
@@ -57,17 +57,15 @@ class ItemTransform(Chained):
         return "item transform"
 
     @abstractmethod
-    def transform(self, items: Items, run: RunContext) -> Items:
+    def transform(self, items: Items, others: Others) -> Items:
         """Transform the items of a pipeline.
 
         Args:
-            items: The items, with their placements.
-            run: The run's artifacts.
+            items: The items bound to the main argument, with their placements.
+            others: What the step bound to the other arguments, by name.
 
         Returns:
-            One item per item taken, with the same keys. One that does not
-            give the slide gives on the band it took; only one that gives
-            the slide may change it.
+            One item per item taken, with the same keys.
         """
 
 
@@ -93,8 +91,8 @@ class Transform(ItemTransform):
         if "name" in cls.__dict__ and cls.__call__ is Transform.__call__:
             raise TypeError(
                 f"{cls.__qualname__} must define `__call__(values)` on arrays; a "
-                "transform that needs its items' placements, band or the run "
-                "derives from `ItemTransform` and defines `transform(items, run)`"
+                "transform that needs its items' placements or other arguments "
+                "derives from `ItemTransform` and defines `transform(items, others)`"
             )
         super().__init_subclass__(**kwargs)
 
@@ -135,15 +133,15 @@ class Transform(ItemTransform):
             gives=replace(contract.gives, count=incoming.count),
         )
 
-    def transform(self, items: Items, run: RunContext) -> Items:
+    def transform(self, items: Items, others: Others) -> Items:
         """Apply `__call__` to the items' values.
 
         Args:
             items: The items, with their placements.
-            run: Unused.
+            others: Unused.
 
         Returns:
-            The items with their new values; keys, placements and band kept.
+            The items with their new values; keys and placements kept.
         """
         return items.with_values(self(items.values))
 

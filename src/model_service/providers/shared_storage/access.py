@@ -1,9 +1,9 @@
 """Resolve run files below a shared-storage root with traversal and symlink checks.
 
 The caller names the root, but it must lie within a root the server allows.
-Scheduled attempts write outputs below `.attempts/<execution>/<hash of attempt
-token>/`, and the provider's finish moves the accepted outputs to their
-requested paths; synchronous runs write to the requested path directly.
+Scheduled attempts write output directories below `.attempts/<execution>/<hash of
+attempt token>/`, and the provider's finish renames the accepted one to the
+requested directory; synchronous runs write to the requested directory directly.
 """
 
 from __future__ import annotations
@@ -105,16 +105,16 @@ class SharedStorageAccess(InputAccess):
             raise InvalidInvocation(f"input {name!r} must be a regular file")
         return path
 
-    def output_path(self, relative_path: str) -> Path:
-        """Resolve an output path below the root and the attempt's prefix.
+    def output_dir(self, relative_path: str) -> Path:
+        """Resolve an output directory below the root and the attempt's prefix.
 
-        The file need not exist yet.
+        The directory need not exist yet.
 
         Args:
-            relative_path: The relative POSIX path the run writes to.
+            relative_path: The relative POSIX path of the directory the run writes to.
 
         Returns:
-            The resolved output path.
+            The resolved directory.
 
         Raises:
             InvalidInvocation: If the path is not relative and traversal-free, or

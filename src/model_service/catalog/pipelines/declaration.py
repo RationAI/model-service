@@ -1,4 +1,4 @@
-"""A resolved pipeline: its steps, output, models, inputs and parameters."""
+"""A resolved pipeline: its steps, published values, models, inputs and parameters."""
 
 from __future__ import annotations
 
@@ -15,12 +15,12 @@ from model_service.catalog.pipelines.parameters import InvalidParameters
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
-    from model_service.catalog.chain import Link
     from model_service.catalog.models import Model
+    from model_service.catalog.pipelines.inputs import PipelineInput
     from model_service.catalog.pipelines.output import PipelineOutput
     from model_service.catalog.pipelines.parameters import Parameter
     from model_service.catalog.pipelines.section import PipelineSection
-    from model_service.catalog.pipelines.steps import PipelineStep
+    from model_service.catalog.pipelines.steps import Bound
 
 
 @dataclass(frozen=True)
@@ -31,13 +31,9 @@ class Pipeline:
         id: The pipeline ID, the file name.
         summary: One line saying what it does.
         parameters: What callers may change, by name.
-        steps: Component steps and model steps, in order.
-        links: One link per step, as the load-time walk met it: the value
-            before the step and what it takes and gives there. The runner
-            compiles from them without checking the chain again.
-        output: The output: its name and the final value, one item.
-        inputs: Input name to whether a run must give it: the slide, and the
-            union of what the components read.
+        steps: The steps and loops as the file declares them, each checked
+            and with what it reads.
+        inputs: The declared inputs, by name.
         declaration: The file after the environment's patch.
         reload: Loads the file again with the parameter values it is given,
             raising `CatalogInvalid` for what fails.
@@ -48,18 +44,26 @@ class Pipeline:
     id: str
     summary: str
     parameters: Mapping[str, Parameter]
-    steps: tuple[PipelineStep, ...]
-    links: tuple[Link, ...] = field(compare=False, repr=False)
-    output: PipelineOutput
-    inputs: Mapping[str, bool]
+    steps: tuple[Bound, ...]
+    inputs: Mapping[str, PipelineInput]
     declaration: dict[str, Any] = field(compare=False, repr=False)
     reload: Callable[[Mapping[str, Any]], Pipeline] = field(compare=False, repr=False)
     offers: Mapping[str, object] = field(default_factory=dict)
 
     @property
+    def outputs(self) -> dict[str, PipelineOutput]:
+        """The published values by name, in file order: each one item."""
+        return {b.output.name: b.output for b in self.steps if b.output}
+
+    @property
     def models(self) -> dict[str, Model]:
         """The models the model steps call, by ID, in step order."""
-        return {m.id: m for s in self.steps for m in s.models()}
+        return {
+            m.id: m
+            for bound in self.steps
+            for step in bound.entry.steps
+            for m in step.source.models()
+        }
 
     def offer[T](self, section: PipelineSection[T]) -> T | None:
         """How a provider offers the pipeline.

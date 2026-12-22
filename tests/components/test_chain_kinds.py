@@ -1,4 +1,4 @@
-"""What the kinds in a pipeline's chain declare: item counts, links, items and the run's artifacts."""
+"""What the kinds in a pipeline's chain declare: item counts, links, items and a slide."""
 
 from __future__ import annotations
 
@@ -14,13 +14,14 @@ from components import (
     InvalidInvocation,
     Items,
     ItemTransform,
+    Others,
     Placement,
-    RunContext,
     Split,
     Transform,
     Value,
 )
 from components.transforms.sigmoid import Sigmoid
+from components.value_types.slide import as_input as as_slide
 from tests.components.helpers import fake_slide
 
 
@@ -57,8 +58,7 @@ def test_a_transform_maps_items_keeping_their_keys_and_placements(
         np.zeros((3, 1, 4, 4), np.float32),
         placements,
     )
-    with RunContext({}) as run:
-        mapped = sigmoid.transform(items, run)
+    mapped = sigmoid.transform(items, Others())
 
     assert mapped.keys == items.keys
     assert mapped.placements == placements
@@ -100,7 +100,7 @@ def test_a_split_must_take_one_item_and_give_many() -> None:
                 type="image", dtype="uint8", shape=(3, 1, 1), count="one"
             )
 
-            def cut(self, item: Items, run: RunContext) -> Cut:  # type: ignore[override]
+            def cut(self, item: Items, others: Others) -> Cut:  # type: ignore[override]
                 raise NotImplementedError
 
 
@@ -158,7 +158,7 @@ def test_an_item_transform_keeps_the_count() -> None:
             takes: ClassVar[Value] = Value(type="slide", dtype="object", count="one")
             gives: ClassVar[Value] = Value(type="slide", dtype="object", count="many")
 
-            def transform(self, items: Items, run: RunContext) -> Items:
+            def transform(self, items: Items, others: Others) -> Items:
                 return items
 
 
@@ -175,12 +175,12 @@ def test_a_transform_must_declare_what_it_takes_and_gives() -> None:
                 return values
 
 
-def test_the_run_opens_its_slide_only_when_asked(tmp_path: Path) -> None:
+def test_an_unreadable_slide_is_the_callers_error(tmp_path: Path) -> None:
     with (
-        RunContext({"slide": tmp_path / "missing.tiff"}) as run,
         pytest.raises(InvalidInvocation, match="not a readable slide"),
+        as_slide(tmp_path / "missing.tiff", "slide"),
     ):
-        run.slide()
+        pass
 
 
 @pytest.mark.parametrize("mpp", [None, "0", "-0.5", "inf"])
@@ -196,18 +196,15 @@ def test_a_slide_without_a_usable_mpp_is_refused(
     image.set_type(pyvips.GValue.gstr_type, "image-description", description)
     image.tiffsave(str(tmp_path / "s.tiff"), tile=True, tile_width=128)
     with (
-        RunContext({"slide": tmp_path / "s.tiff"}) as run,
         pytest.raises(InvalidInvocation, match=r"'slide' \(s\.tiff\).*mpp-x"),
+        as_slide(tmp_path / "s.tiff", "slide"),
     ):
-        run.slide()
+        pass
 
 
-def test_the_run_hands_out_one_slide(tmp_path: Path) -> None:
-    with RunContext({"slide": fake_slide(tmp_path / "s.tiff")}) as run:
-        assert run.slide() is run.slide()
-        item = run.slide_item()
+def test_a_slide_is_one_item_placed_over_level_0(tmp_path: Path) -> None:
+    with as_slide(fake_slide(tmp_path / "s.tiff"), "slide") as item:
         assert item.keys == ((),)
-        assert item.values[0] is run.slide()
         assert item.placements == (
             Placement(0, 0, 0, 256, 256, 1.0, (256, 256), (0.5, 0.5)),
         )

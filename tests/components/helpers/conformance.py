@@ -8,8 +8,7 @@ it is in its folder.
 Every kind: a docstring, a description on every option, valid
 `example_options`, named sizes in what it gives that name an option or a
 size it takes, and a `hint()` that answers.
-Transforms: keep every item, give the declared value and pass on the band they
-were given unless they give the slide.
+Transforms: keep every item and give the declared value.
 Splits: cut an item into ordered, distinct keys under its key, and load items
 that fit what they give.
 Gathers: collect an empty batch and some batches into one item that fits what
@@ -35,7 +34,6 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 from pydantic import ValidationError
-from shapely import box
 
 from components import (
     Chained,
@@ -43,15 +41,13 @@ from components import (
     EmpaiaOutput,
     Gather,
     InputConverter,
-    Items,
     ItemTransform,
     Loader,
+    Mask,
     Publisher,
-    RunContext,
     Runtime,
     RuntimeContext,
     Split,
-    Validity,
     Value,
 )
 from components.value_types import VALUE_TYPES
@@ -61,10 +57,6 @@ from tests.components.helpers.empaia import FakeGateway, sample_artifact
 
 if TYPE_CHECKING:
     from components import Component
-
-
-# A band no transform gives by chance, to tell whether a transform passed its own on.
-FAKE_BAND = Validity().narrow_regions([box(0, 0, 64, 64)])
 
 
 def check(component: type[Component], work_dir: Path) -> list[str]:
@@ -82,7 +74,7 @@ def check(component: type[Component], work_dir: Path) -> list[str]:
         built = component.from_options(component.example_options)
         try:
             if isinstance(built, Chained):
-                failures += chain.declared_reads(built)
+                failures += chain.declared_arguments(built)
             if isinstance(built, ItemTransform):
                 failures += _transform(built, work_dir)
             elif isinstance(built, Split):
@@ -177,7 +169,7 @@ def _unknown_types(component: type[Component], declared: dict[str, Value]) -> li
 
 
 def _transform(transform: ItemTransform, work_dir: Path) -> list[str]:
-    """Check a transform keeps every item, gives its value as declared and keeps the band.
+    """Check a transform keeps every item and gives its value as declared.
 
     Args:
         transform: The transform, built from its example options.
@@ -190,11 +182,11 @@ def _transform(transform: ItemTransform, work_dir: Path) -> list[str]:
     if "slide" in (takes.type, transform.gives.type) or takes.count == "one":
         return _one_item_transform(transform, takes, work_dir)
     failures = []
-    with RunContext(chain.fake_inputs(transform, work_dir)) as run:
+    with chain.fake_run(transform, work_dir) as (_, others):
         for n in (1, 3):
             items = chain.fake_items(takes, n)
             values = items.values
-            out = np.asarray(transform.transform(items, run).values)
+            out = np.asarray(transform.transform(items, others).values)
             if out.ndim == 0 or len(out) != n:
                 got = 0 if out.ndim == 0 else len(out)
                 failures.append(
@@ -206,9 +198,6 @@ def _transform(transform: ItemTransform, work_dir: Path) -> list[str]:
             )
             want = transform.gives.resolve(transform.options).given(takes, taken)
             failures += _value_matches(want, out, "gives")
-        if not failures:
-            item = chain.fake_items(takes, 1).with_validity(FAKE_BAND)
-            failures += _band_kept(transform, item, transform.transform(item, run))
     return failures
 
 
@@ -217,31 +206,40 @@ def _one_item_transform(
 ) -> list[str]:
     """Check a transform of one item maps it to one that fits what it gives.
 
-    A transform that takes or gives the slide needs the run; it is given the slide
-    (or a fake item of what it takes) and the inputs it requires. One that takes
-    one item, such as a stitched map, is given one fake item.
+    A transform that takes or gives the slide is given the slide (or a fake
+    item of what it takes) and the other arguments it requires. One that takes
+    one item, such as a stitched map, is given one fake item, keyed `()` as
+    the top-level items are.
 
     Args:
         transform: The transform, built from its example options.
         takes: What it takes, resolved.
-        work_dir: An empty directory for a fake slide and inputs.
+        work_dir: An empty directory for a fake slide and files.
 
     Returns:
         What failed.
     """
-    with RunContext(chain.fake_inputs(transform, work_dir)) as run:
+    with chain.fake_run(transform, work_dir) as (slide, others):
         contract = transform.link(takes)
         item = (
-            run.slide_item()
+            slide
             if takes.type == "slide"
-            else chain.fake_items(replace(chain.known(takes), count="one"), 1)
-        ).with_validity(FAKE_BAND)
-        out = transform.transform(item, run)
-    failures = _band_kept(transform, item, out)
+            else replace(
+                chain.fake_items(replace(chain.known(takes), count="one"), 1),
+                keys=((),),
+            )
+        )
+        out = transform.transform(item, others)
+    failures = []
     if len(out) != 1 or out.keys != item.keys:
         failures.append(
             f"gave {len(out)} items with keys {out.keys}; a transform keeps them"
         )
+    # A mask's data is a Mask object, which has no dtype or shape to match.
+    if transform.gives.type == "mask":
+        if not all(isinstance(mask, Mask) for mask in out.values):
+            failures.append("gave a mask that is not a Mask")
+        return failures
     taken = Value(
         type=takes.type,
         dtype=takes.dtype,
@@ -249,28 +247,11 @@ def _one_item_transform(
         count=takes.count,
     )
     want = replace(contract.gives.given(contract.takes, taken), count="many")
-    return failures + _value_matches(want, np.asarray(out.values), "gives")
-
-
-def _band_kept(transform: ItemTransform, item: Items, out: Items) -> list[str]:
-    """Check a transform that does not give the slide gives on the band it was given.
-
-    Args:
-        transform: The transform.
-        item: What it was given, with a band that is not the default.
-        out: What its `transform` gave.
-
-    Returns:
-        What failed.
-    """
-    if transform.gives.type == "slide" or out.validity is item.validity:
-        return []
-    return [
-        (
-            "gave another band than it was given; only a transform that gives the slide "
-            "may change it"
-        )
-    ]
+    values = np.asarray(out.values)
+    if transform.gives.type == "value":
+        # A number is held as a Python float, which an object array stores.
+        values = values.astype(np.float64)
+    return failures + _value_matches(want, values, "gives")
 
 
 def _value_matches(declared: Value, values: np.ndarray, what: str) -> list[str]:

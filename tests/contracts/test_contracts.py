@@ -24,7 +24,7 @@ INVOCATION_BODY = {
     "parameters": None,
     "input_access": {"kind": "shared_storage", "state": {"root": "/mnt/data"}},
     "deadline_at": datetime(2026, 1, 1, tzinfo=UTC).isoformat(),
-    "output_path": None,
+    "output_dir": None,
 }
 
 
@@ -68,7 +68,7 @@ class ContractTests(unittest.TestCase):
     def test_run_request_nests_invocation_pipeline_and_context(self) -> None:
         body = {
             "invocation": INVOCATION_BODY,
-            "pipeline": {"id": "prostate-heatmap", "steps": []},
+            "pipeline": {"id": "prostate-cancer", "steps": []},
             "execution_context": {
                 "processing_attempt_id": "attempt-1",
                 "execution_id": "execution-1",
@@ -127,7 +127,7 @@ class ContractTests(unittest.TestCase):
             "inputs": {"slide": {"kind": "shared_path", "path": "slide.svs"}},
             "input_access": {"kind": "shared_storage", "state": {}},
             "parameters": {"stride": 512},
-            "output_path": "out.npz",
+            "output_dir": "out",
         }
 
         self.assertEqual(RunRequest.model_validate(body).model_dump(mode="json"), body)

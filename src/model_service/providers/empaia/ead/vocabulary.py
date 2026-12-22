@@ -28,13 +28,6 @@ class AppMode(StrEnum):
     STANDALONE = "standalone"
     PREPROCESSING = "preprocessing"
 
-    @property
-    def description(self) -> str:
-        """The sentence an app's description gets for this mode."""
-        if self is AppMode.STANDALONE:
-            return "Runs on the region of interest you draw."
-        return "Runs on the whole slide when the slide is preprocessed."
-
 
 # The app's global configuration key the AigoPath case browser reads its
 # display settings from: a JSON string shaped as `ViewerConfig`.

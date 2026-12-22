@@ -28,9 +28,8 @@ def fake_values(value: Value, items: int) -> np.ndarray:
         `(items, *shape)`: uint8 and int values take 0..255, floats 0..1.
     """
     rng = np.random.default_rng(0)
-    dims = tuple(
-        d if isinstance(d, int) else UNKNOWN_SIZE for d in value.shape or (None,)
-    )
+    declared = (None,) if value.shape is None else value.shape
+    dims = tuple(d if isinstance(d, int) else UNKNOWN_SIZE for d in declared)
     dtype = np.dtype(value.dtype)
     shape = (items, *dims)
     if np.issubdtype(dtype, np.integer):

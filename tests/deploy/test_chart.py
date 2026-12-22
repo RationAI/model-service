@@ -134,9 +134,6 @@ def test_the_control_plane_catalog_carries_the_deployed_models() -> None:
     }
     # The catalog is all the control plane reads.
     assert set(data) == {"catalog.json"}
-    assert (
-        "empaia" in data["catalog.json"]["pipelines"]["prostate-heatmap"]["providers"]
-    )
 
 
 def test_the_control_plane_reads_the_rendered_catalog(tmp_path: Path) -> None:
@@ -149,7 +146,7 @@ def test_the_control_plane_reads_the_rendered_catalog(tmp_path: Path) -> None:
     rendered = json.loads(data["catalog.json"])
     assert sorted(catalog.resolved.models) == sorted(rendered["models"])
     assert sorted(catalog.resolved.pipelines) == sorted(rendered["pipelines"])
-    assert catalog.resolved.pipelines["prostate-heatmap"].offer(EMPAIA) is not None
+    assert catalog.resolved.pipelines["prostate-cancer"].offer(EMPAIA) is not None
 
 
 def test_an_environment_deploys_a_named_subset_or_none() -> None:
@@ -157,7 +154,7 @@ def test_an_environment_deploys_a_named_subset_or_none() -> None:
     named = render(
         TEST_VALUES,
         models=["prostate-classifier-1"],
-        pipelines=["prostate-heatmap"],
+        pipelines=["prostate-cancer"],
     )
 
     assert not {"prostate-classifier-1", "pipeline-runner"} & set(applications(none))
@@ -411,10 +408,10 @@ def test_a_pipeline_naming_an_undeployed_model_fails_the_render() -> None:
         render(
             TEST_VALUES,
             models=["virchow2"],
-            pipelines=["prostate-heatmap"],
+            pipelines=["prostate-cancer"],
         )
 
-    assert "prostate-heatmap" in failed.value.stderr
+    assert "prostate-cancer" in failed.value.stderr
     assert "prostate-classifier-1" in failed.value.stderr
 
 

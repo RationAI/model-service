@@ -2,19 +2,23 @@
 
 from __future__ import annotations
 
+from contextlib import ExitStack
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import numpy as np
 
-from components import Items, RunContext
+from components import Items, Others
+from components.transforms.tissue_otsu import TissueOtsu
+from components.value_types import regions
+from components.value_types import slide as slide_type
 
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
     from pathlib import Path
 
-    from components import Grid, ItemTransform, Key, Split
+    from components import Grid, Key, Split
 
 
 @dataclass(frozen=True)
@@ -32,35 +36,54 @@ class SplitRun:
     items: Items
 
 
+def tissue_mask(slide: Path) -> Items:
+    """Run `tissue_otsu` on a slide file.
+
+    Args:
+        slide: The slide file.
+
+    Returns:
+        The item holding the mask.
+    """
+    with slide_type.as_input(slide, "slide") as item:
+        return TissueOtsu.from_options({}).transform(item, Others())
+
+
 def run_split(
     split: Split,
     inputs: Mapping[str, Path],
     item: Items | None = None,
-    narrowing: Sequence[ItemTransform] = (),
+    masks: Sequence[Items] = (),
 ) -> SplitRun:
     """Cut an item and load every position.
 
     Args:
         split: The split.
-        inputs: The run's inputs by name; `slide` is required.
+        inputs: The run's inputs by name; `slide` is required and
+            `region_of_interest` is bound to the split's `regions`.
         item: The item to cut; by default the run's slide.
-        narrowing: Item transforms to run the item through first, as the pipeline runner
-            would, e.g. `tissue_otsu`.
+        masks: Masks for the split to read, e.g. `tissue_mask(slide)`.
 
     Returns:
         The grid, the keys and the items loaded.
     """
-    with RunContext(inputs) as run:
-        cut_item = run.slide_item() if item is None else item
-        for transform in narrowing:
-            cut_item = transform.transform(cut_item, run)
-        with split.cut(cut_item, run) as cut:
+    with ExitStack() as stack:
+        slide = stack.enter_context(slide_type.as_input(inputs["slide"], "slide"))
+        drawn_file = inputs.get("region_of_interest")
+        drawn = (
+            None
+            if drawn_file is None
+            else stack.enter_context(regions.as_input(drawn_file, "region_of_interest"))
+        )
+        with split.cut(
+            slide if item is None else item,
+            Others({"regions": drawn}, {"masks": tuple(masks)}),
+        ) as cut:
             keys = list(cut.keys)
             loaded = [cut.load(key) for key in keys]
             items = Items(
                 tuple(k for one in loaded for k in one.keys),
                 np.concatenate([one.values for one in loaded]),
                 tuple(p for one in loaded for p in one.placements),
-                cut_item.validity,
             )
             return SplitRun(cut.grid, keys, items)

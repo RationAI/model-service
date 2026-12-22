@@ -69,7 +69,7 @@ converters write it from the annotations a user drew.
 - **Media type:** `application/vnd.rationai.score-grid+npz; version=1`
 - **File suffix:** `.npz`
 - **Value type:** `scores`
-- **Made by:** [`stitch`](components.md#stitch-gather)
+- **Made by:** [`stitch`](components.md#stitch-gather), [`mask_scores`](components.md#mask_scores-item-transform)
 - **Published to EMPAIA by:** [`continuous_pixelmap`](components.md#continuous_pixelmap-publisher) as `continuous_pixelmap`
 - **Code:** `src/components/value_types/scores.py`
 
@@ -91,7 +91,7 @@ Cell (r, c) covers the level's pixels from (c, r) * cell_size; the grid may
 reach past the level's edge. Reading it needs only NumPy (`numpy.load`), and an
 image of the slide's size is the grid scaled by `cell_size`. Several channels
 are allowed; a consumer that needs one (an EMPAIA continuous pixelmap) checks
-it itself. Written by the `stitch` gather that ends a pipeline.
+it itself. Written by the `stitch` gather and the `mask_scores` transform.
 
 ## `score_pyramid`
 
@@ -124,7 +124,7 @@ pipeline ends in `stitch` and then `score_pyramid`.
 - **Media type:** `application/vnd.rationai.value+json; version=1`
 - **File suffix:** `.json`
 - **Value type:** `value`
-- **Made by:** no component yet
+- **Made by:** [`divide`](components.md#divide-item-transform), [`fraction`](components.md#fraction-item-transform), [`max`](components.md#max-item-transform), [`mean`](components.md#mean-item-transform)
 - **Published to EMPAIA by:** [`primitive`](components.md#primitive-publisher) as `bool`, `float`, `integer`, `string`
 - **Code:** `src/components/value_types/value.py`
 

@@ -1,4 +1,4 @@
-"""A run's result as it is sent and stored: one output per declared name."""
+"""A run's result as it is sent and stored: one file per published value."""
 
 from __future__ import annotations
 
@@ -43,7 +43,7 @@ class RunResult:
     """A run's result.
 
     Attributes:
-        outputs: The pipeline's output by its name: one entry.
+        outputs: Each published value's file, by its name.
         models: What each model the pipeline called ran, by
             model id; empty for a model-free pipeline.
     """

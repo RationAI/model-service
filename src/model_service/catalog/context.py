@@ -149,7 +149,7 @@ class ResolveContext:
         )
 
     def component[K: Component](
-        self, slot: Slot[K], value: object, path: YamlPath
+        self, slot: Slot[K], value: object, path: YamlPath, key: str = "use"
     ) -> K | None:
         """Resolve a `{use: <name>, ...options}` value into a component.
 
@@ -157,6 +157,8 @@ class ResolveContext:
             slot: Where the value sits.
             value: The YAML value; None when the key is missing.
             path: The value's path in the document.
+            key: The key that names the component; a pipeline's steps write
+                `step`.
 
         Returns:
             The component, or None after recording what's wrong.
@@ -165,20 +167,20 @@ class ResolveContext:
         if not isinstance(value, dict):
             self._not_a_component(slot, value, path, usable)
             return None
-        name = value.get("use")
+        name = value.get(key)
         if not isinstance(name, str):
             self.error(
-                (*path, "use"),
-                "missing `use:`",
+                (*path, key),
+                f"missing `{key}:`",
                 f"Usable under {slot}: {_names(usable)}",
-                "name the component with `use: <name>`",
+                f"name the component with `{key}: <name>`",
             )
             return None
         component = self.registry.lookup(slot, name)
         if component is None:
-            self._unknown(slot, name, (*path, "use"), usable)
+            self._unknown(slot, name, (*path, key), usable)
             return None
-        options = {k: v for k, v in value.items() if k != "use"}
+        options = {k: v for k, v in value.items() if k != key}
         if self.binder is not None:
             bound = self.binder.bind(component, options, path)
             if bound is None:

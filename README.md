@@ -54,27 +54,27 @@ kubectl port-forward -n <namespace> svc/<release-name>-control-plane 8080:8080
 export API=http://localhost:8080
 ```
 
-### Test the Reference Pipeline (`prostate-heatmap`)
+### Test the Reference Pipeline (`prostate-cancer`)
 
 Schedule it on a slide that lies on shared storage:
 
 ```bash
 curl "$API/v1/pipelines"
 
-curl -X POST "$API/v1/pipelines/prostate-heatmap/schedule" \
+curl -X POST "$API/v1/pipelines/prostate-cancer/schedule" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: $(uuidgen)" \
   -d '{
         "inputs": {"slide": {"kind": "shared_path", "path": "slides/a.mrxs"}},
         "input_access": {"kind": "shared_storage", "state": {"root": "/mnt/data"}},
-        "output_path": "out/a-heatmap.npz"
+        "output_dir": "out/a"
       }'
 
 # Poll until succeeded, failed or cancelled.
 curl "$API/v1/executions/<execution-id>"
 ```
 
-`root` must lie within a storage root the deployment allows. `path` and `output_path` are relative to it.
+`root` must lie within a storage root the deployment allows. `path` and `output_dir` are relative to it.
 
 ### Clean Up
 

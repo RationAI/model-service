@@ -14,7 +14,7 @@ from components import Cut, Grid, Items, Options, Placement, Split, Value
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from components import Key, RunContext
+    from components import Key, Others
 
 
 class SlowTilesOptions(Options):
@@ -30,12 +30,13 @@ class SlowTiles(Split):
 
     name = "slow_tiles"
     Options = SlowTilesOptions
+    main: ClassVar[str] = "slide"
     takes: ClassVar[Value] = Value(type="slide", dtype="object", count="one")
     gives: ClassVar[Value] = Value(type="image", dtype="uint8", shape=(3, 64, 64))
     options: SlowTilesOptions
 
     @contextmanager
-    def cut(self, item: Items, run: RunContext) -> Iterator[Cut]:
+    def cut(self, item: Items, others: Others) -> Iterator[Cut]:
         """Give eight keys whose loads sleep; refuse to close under a load."""
         delay = self.options.load_s
         lock = threading.Lock()
@@ -51,7 +52,7 @@ class SlowTiles(Split):
             return Items.one(np.zeros((3, 64, 64), np.uint8), grid.tile(key), key)
 
         level = Placement(0, 0, 0, 512, 64, 1.0, (512, 64), (0.5, 0.5))
-        grid = Grid(level, (64, 64), (64, 64), 0.5)
+        grid = Grid(level, (64, 64), (64, 64), 0.5, (512, 64))
         try:
             yield Cut(grid, [(0, 64 * i) for i in range(8)], load)
         finally:

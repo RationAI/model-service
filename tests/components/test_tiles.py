@@ -2,9 +2,9 @@
 
 The slide cases cut `fake_slide` and `positional_slide` and check what must hold
 of any cut. Which tiles pass is
-the validity band's call: the narrowing steps (`tissue_otsu`, `roi`) put the
-band on the slide before `tiles`, and the cases here check tile sets against
-the band worked out by hand from masks and polygons at known places.
+the masks' and regions' call: `tissue_otsu` gives masks to `tiles`, the run
+gives regions, and the cases here check tile sets against them worked out by
+hand from rasters and polygons at known places.
 """
 
 from __future__ import annotations
@@ -17,20 +17,16 @@ import pytest
 from pydantic import ValidationError
 from shapely import box
 
-from components import Items, Placement, Validity, Value
+from components import Items, Mask, Placement, Value
 from components.splits.tiles import Tiles
-from components.transforms.roi import Roi
-from components.transforms.tissue_otsu import TissueOtsu
 from components.value_types import regions
 from components.value_types.regions import Region
 from tests.components.helpers import position_of
-from tests.components.helpers.splitting import run_split
+from tests.components.helpers.splitting import run_split, tissue_mask
 
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-    from components import ItemTransform
 
 
 def write_regions(path: Path, *shapes: Any) -> Path:
@@ -48,15 +44,12 @@ def cut_slide(
     roi: Path | None = None,
     tissue: bool = False,
 ) -> Any:
-    """Cut a slide with `tiles` and the options, after the narrowing steps asked for."""
+    """Cut a slide with `tiles` and the options, after the tissue mask, if asked for."""
     inputs = {"slide": slide} | ({"region_of_interest": roi} if roi else {})
-    narrowing: list[ItemTransform] = [TissueOtsu.from_options({})] if tissue else []
-    if roi:
-        narrowing.append(Roi.from_options({"required": True}))
     return run_split(
         Tiles.from_options(options),
         inputs,
-        narrowing=narrowing,
+        masks=[tissue_mask(slide)] if tissue else [],
     )
 
 
@@ -212,7 +205,7 @@ def test_the_grid_covers_a_tile_even_when_the_slide_is_smaller(
     cut = run_split(Tiles.from_options(options), {"slide": tissue_slide})
 
     assert cut.keys == [(0, 0)]
-    assert cut.grid.extent == (256, 256)
+    assert cut.grid.covered == (400, 400)
     assert cut.grid.tile_extent == (400, 400)
 
 
@@ -254,37 +247,48 @@ def test_a_tile_of_a_coarser_level_is_placed_in_that_levels_pixels(
 TISSUE_LEVEL = Placement(0, 0, 0, 256, 256, 1.0, (256, 256), (0.5, 0.5))
 
 
-BAND = Validity().narrow_regions([box(0, 0, 10, 10)])
-
-
-def test_every_tile_carries_the_band_of_the_item_it_was_cut_from(
-    tmp_path: Path, tissue_slide: Path
-) -> None:
-    options = {"tile_size": 16, "mpp": 0.5}
-    slide = Items.one(None, TISSUE_LEVEL, validity=BAND)
-
-    cut = run_split(Tiles.from_options(options), {"slide": tissue_slide}, slide)
-
-    assert len(cut.items) > 0
-    assert cut.items.validity is BAND
-
-
-def test_a_band_narrowed_before_the_split_decides_which_tiles_are_cut(
+def test_a_mask_given_to_the_split_decides_which_tiles_are_cut(
     tmp_path: Path, positional: Path
 ) -> None:
-    # Level 0 is 3040 x 2280; the band is valid for x below 1000 only.
+    # Level 0 is 3040 x 2280; the mask says yes for x below 1000 only.
     valid = np.zeros((228, 304), bool)
     valid[:, :100] = True
     level = Placement(0, 0, 0, 3040, 2280, 1.0, (3040, 2280), PLAIN_MPP)
-    band = Validity().narrow_raster(valid, level)
-    slide = Items.one(None, level, validity=band)
+    mask = Items.one(Mask(valid, level), level)
     options = {"tile_size": 256, "mpp": 0.25, "stride_fraction": 1.0}
 
-    cut = run_split(Tiles.from_options(options), {"slide": positional}, slide)
+    cut = run_split(Tiles.from_options(options), {"slide": positional}, masks=[mask])
 
     assert {key[-1] for key in cut.items.keys} == {0, 256, 512, 768}
     assert len(cut.keys) == 12 * 9
     assert len(cut.items) == 4 * 9
+
+
+def test_edge_tiles_decide_whether_tiles_overhanging_the_level_are_cut(
+    positional: Path,
+) -> None:
+    # Level 0 is 3040 x 2280: whole tiles of 256 reach x 2816 and y 2024, so
+    # 11 x 8 fit, and the 12th column and 9th row overhang.
+    options = {"tile_size": 256, "mpp": 0.25, "stride_fraction": 1.0}
+
+    kept = run_split(Tiles.from_options(options), {"slide": positional})
+    dropped = run_split(
+        Tiles.from_options({**options, "edge_tiles": "drop"}), {"slide": positional}
+    )
+
+    assert len(kept.keys) == 12 * 9
+    assert len(dropped.keys) == 11 * 8
+    assert set(dropped.keys) <= set(kept.keys)
+
+
+def test_dropping_edge_tiles_still_cuts_a_slide_smaller_than_a_tile(
+    tissue_slide: Path,
+) -> None:
+    options = {"tile_size": 400, "mpp": 0.5, "edge_tiles": "drop"}
+
+    cut = run_split(Tiles.from_options(options), {"slide": tissue_slide})
+
+    assert cut.keys == [(0, 0)]
 
 
 def test_the_tiles_of_a_slide_are_keyed_by_row_then_column(

@@ -167,6 +167,8 @@ class ContinuousPixelmap(Publisher):
                 part of the slide, or scores outside [0, 1]; as the gateway
                 raises it if reading slide info fails.
         """
+        from rationai.empaia.utils.scalar_output import ScalarImageOutput
+
         try:
             grid = await asyncio.to_thread(score_grid.read, artifact, media_type)
         except (OSError, ValueError, KeyError) as error:
@@ -193,8 +195,6 @@ class ContinuousPixelmap(Publisher):
                 "the scores leave [0, 1], which a continuous pixelmap holds; "
                 "the model must output probabilities"
             )
-        from rationai.empaia.utils.scalar_output import ScalarImageOutput
-
         slide = await gateway.slide_info(item.slide)
         levels = tuple(
             SlideLevel(index=index, width=level.extent.x, height=level.extent.y)
@@ -211,9 +211,11 @@ class ContinuousPixelmap(Publisher):
             legacy_target_level=source.index,
             pixelmap_target_level=target.index,
         )
-        size = self.options.tile_size
         tile_sets = await asyncio.to_thread(
-            scores.to_pixelmap_pyramid, slide, size, size
+            scores.to_pixelmap_pyramid,
+            slide,
+            self.options.tile_size,
+            self.options.tile_size,
         )
         channel_classes = self._channel_classes(item)
 

@@ -1,16 +1,25 @@
 # yaml-language-server: $schema=../.schemas/pipelines.schema.json
 summary: Classifies each patch in prostate slide as Benign, Gleason pattern 3, or Gleason pattern 4+ and generates a spatial heatmap.
+inputs:
+  slide: {type: slide}
+  region_of_interest: {type: regions, required: false}
 parameters:
   stride_fraction: {default: 0.5}
   min_valid_fraction: {default: 0.0}
 steps:
-  - {use: tissue_otsu}
-  - {use: roi}
-  - {use: tiles, tile_size: 224, mpp: 0.5, stride_fraction: {parameter: stride_fraction}, min_valid_fraction: {parameter: min_valid_fraction}}
-  - {model: virchow2}
-  - {model: prostate-gleason-virchow2-1}
-  - {use: stitch}
-output: heatmap
+  - {step: tissue_otsu, from: {slide: slide}, keep_as: tissue}
+  - foreach:
+      step: tiles
+      from: {slide: slide, masks: [tissue], regions: region_of_interest}
+      tile_size: 224
+      mpp: 0.5
+      stride_fraction: {parameter: stride_fraction}
+      min_valid_fraction: {parameter: min_valid_fraction}
+    do:
+      - {model: virchow2}
+      - {model: prostate-gleason-virchow2-1}
+    combine: {step: stitch}
+    publish: heatmap
 providers:
   empaia:
     name: Prostate Gleason - Virchow2

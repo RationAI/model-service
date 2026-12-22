@@ -2,8 +2,7 @@
 
 Ratiopath's memory-mapped `MaskBuilder` averages overlapping scores, sized
 and strided from the split's `Grid`. The result is one item backed by a
-temporary file, which the runner releases once the next step has read it, or
-after writing it when `stitch` ends the pipeline.
+temporary file, which the runner releases after the last step that reads it.
 """
 
 from __future__ import annotations
@@ -26,9 +25,10 @@ if TYPE_CHECKING:
 class Stitch(Gather):
     """Places each tile's score map on one map, averaging where tiles overlap.
 
-    `steps: [tiles, <model>, stitch]`. The map covers the grid of tiles, so it
-    reaches past the level's edge when the last tile does; a cell no tile
-    covered is NaN, so a cell scored 0 differs from one never scored.
+    `combine: {step: stitch}` after a `tiles` loop over a model. The map covers
+    the grid of tiles, so it reaches past the level's edge when the last tile
+    does; a cell no tile covered is NaN, so a cell scored 0 differs from one
+    never scored.
 
     The result is placed over the level the tiles were cut from, with the
     scale of its cells in `Placement.scale`. Tiles arrive in key order, so
@@ -37,6 +37,7 @@ class Stitch(Gather):
     """
 
     name = "stitch"
+    main: ClassVar[str] = "scores"
     takes: ClassVar[Value] = Value(
         type="scores", dtype="float32", shape=("c", None, None)
     )
@@ -46,17 +47,25 @@ class Stitch(Gather):
     _mask: MaskBuilder[np.float32, MeanAggregatorResults[np.float32]] | None = None
 
     def check(self, incoming: Value, producer: Producer | None) -> Problem | None:
-        """Refuse scores of unknown shape: the map is sized from it.
+        """Refuse scores of unknown or non-square shape: the map is sized from it.
 
         Args:
             incoming: The scores taken, with every size the catalog knows.
             producer: The model that makes them; unused.
 
         Returns:
-            The problem, or None for a known `(c, h, w)`.
+            The problem, or None for a known `(c, h, w)` with `h == w`.
         """
-        if _known_shape(incoming) is not None:
-            return None
+        match _known_shape(incoming):
+            case (_, height, width) if height != width:
+                return Problem(
+                    "not_square",
+                    f"stitch places one cell size, but the scores are {height} x "
+                    f"{width} cells per tile",
+                    "Scores with as many rows as columns per tile",
+                )
+            case (_, _, _):
+                return None
         return Problem(
             "unknown_shape",
             f"stitch sizes its map from the scores' shape, but {incoming} "
@@ -82,7 +91,7 @@ class Stitch(Gather):
         # `tiles` keeps the stride a whole multiple of tile_size / 16, so a
         # score pixel spans at most 16 of the cells MaskBuilder averages on.
         self._mask = MaskBuilder(
-            source_extents=(grid.extent[1], grid.extent[0]),
+            source_extents=(grid.covered[1], grid.covered[0]),
             source_tile_extent=(grid.tile_extent[1], grid.tile_extent[0]),
             output_tile_extent=(height, width),
             stride=(grid.stride[1], grid.stride[0]),
@@ -116,8 +125,8 @@ class Stitch(Gather):
         values = self._mask.finalize()["mask"]
         # The map covers the padded span, so a cell is span / cells level
         # pixels along each axis.
-        scale_y, scale_x = self._mask.span / np.asarray(values.shape[1:])
-        cell = float(min(scale_x, scale_y))
+        # Square scores make the two axes the same.
+        cell = float(self._mask.span[1] / values.shape[2])
         return Items.one(values, replace(self._grid.source, scale=1 / cell))
 
     def release(self) -> None:

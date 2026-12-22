@@ -39,8 +39,12 @@ class ReplicaLogTests(unittest.IsolatedAsyncioTestCase):
                 root / "catalog",
                 "pipelines/a1.yaml",
                 """
-                steps: [{use: tiles, tile_size: 64, mpp: 0.5}, {model: m1}, {use: stitch}]
-                output: heatmap
+                inputs: {slide: {type: slide}}
+                steps:
+                  - foreach: {step: tiles, from: {slide: slide}, tile_size: 64, mpp: 0.5}
+                    do: [{model: m1}]
+                    combine: {step: stitch}
+                    publish: heatmap
                 """,
             )
             resolved = resolve_run(

@@ -1,6 +1,6 @@
 # Writing Components
 
-This guide covers adding a component: the code that model and pipeline files name with `{use: <name>, …options}`. Check [Components](../reference/components.md) first. When a piece is missing, you write it as one class in one file under `src/components/`, with one test, and touch nothing in `src/model_service/`.
+This guide covers adding a component: the code that model and pipeline files name with `{use: <name>, …options}` or `{step: <name>, …}`. Check [Components](../reference/components.md) first. When a piece is missing, you write it as one class in one file under `src/components/`, with one test, and touch nothing in `src/model_service/`.
 
 You need a working checkout first, see [Development Setup](development.md). Once the component is ready, name it in a catalog file as [Adding New Models](adding-models.md) or [Adding New Pipelines](adding-pipelines.md) describes.
 
@@ -12,10 +12,10 @@ A component's kind decides where a catalog file may name it, and its folder must
 | --- | --- | --- | --- |
 | Weights from a new source | loader (`Loader`) | `loaders/` | a model's `loader:` |
 | A new way to run weights | runtime (`Runtime`) | `runtimes/` | a model's `runtime:` |
-| A change to each item's value | transform (`Transform`) | `transforms/` | a model's `pre:` and `post:`, a pipeline's `steps:` |
-| A step that needs tile positions, the validity band or the run | item transform (`ItemTransform`) | `transforms/` | a pipeline's `steps:` only |
-| A new way to cut one item into many | split (`Split`) | `splits/` | a pipeline's `steps:` |
-| A new way to collect many items into one | gather (`Gather`) | `gathers/` | a pipeline's `steps:` |
+| A change to each item's value | transform (`Transform`) | `transforms/` | a model's `pre:` and `post:`, a pipeline's steps |
+| A step that needs tile positions or other arguments than the main one | item transform (`ItemTransform`) | `transforms/` | a pipeline's steps only |
+| A new way to cut one item into many | split (`Split`) | `splits/` | a pipeline's steps |
+| A new way to collect many items into one | gather (`Gather`) | `gathers/` | a pipeline's steps |
 | A new output file format | value type (not a component) | a module in `value_types/` | a `Value`'s `type` |
 | A new EMPAIA input type | converter (`InputConverter`) | `providers/empaia/converters/` | `providers.empaia.inputs` |
 | A new EMPAIA output type | publisher (`Publisher`) | `providers/empaia/publishers/` | `providers.empaia.outputs` |
@@ -101,19 +101,19 @@ A wrong name or folder fails at import; the rest of a declaration (option descri
 
 ## `Transform` or `ItemTransform`
 
-A `Transform` implements `__call__(values)` on a bare array, one value per item stacked on the first axis, and returns one value per item in order. A model's `pre:` and `post:` can name it as well as a pipeline's `steps:`.
+A `Transform` implements `__call__(values)` on a bare array, one value per item stacked on the first axis, and returns one value per item in order. A model's `pre:` and `post:` can name it as well as a pipeline's steps.
 
-An `ItemTransform` implements `transform(items, run)` and gets the items with their keys, placements and validity band, plus the run's slide and inputs. It is a pipeline step only. Its `takes` and `gives` must state the same `count`. `read_level` and `score_threshold` are examples.
+An `ItemTransform` implements `transform(items, others)` and gets the items bound to its main argument with their keys and placements, and in `others` what the step bound to its other arguments, by name: an `Items`, read with `others.one(name)` for a required argument, `others.optional(name)` for an `X?` that may be `None`, and `others.many(name)` for a list, which is empty when left out. It is a pipeline step only. Its `takes` and `gives` must state the same `count`. `read_level` and `threshold` are examples.
 
 ## Splits and Gathers
 
-What flows is `Items`: `keys`, `values` (`(items, *shape)`), one `Placement` per item and a `validity` band. A `Placement` is a window of a slide level in that level's pixels. The run is a `RunContext` (`src/components/_kinds/run_context.py`), which opens the slide and holds the local paths of the run's inputs.
+What flows is `Items`: `keys`, `values` (`(items, *shape)`), and one `Placement` per item. A `Placement` is a window of a slide level in that level's pixels. The slide is one item whose data is the open slide; `Placement.of_level(slide, level)` is a whole level. A run reads each input into the store before its first step, as its value type's `read` says, and passes it to the steps that bind it as an argument.
 
-**A split** implements `cut(item, run)` as a context manager that yields a `Cut`:
+**A split** implements `cut(item, others)` as a context manager that yields a `Cut`:
 
 - `grid`: a `Grid` describing how the item was cut. `grid.tile(key)` is the placement of one tile.
 - `keys`: every position in run order, `(y, x)` tile corners.
-- `load(key)`: reads the items at one key. It returns no item for a position the band rules out (`item.validity.passes(grid.tile(key))`).
+- `load(key)`: reads the items at one key. It returns no item for a position it leaves out, as `tiles` does for a tile a mask rules out.
 
 **A gather** keeps state for one run:
 
@@ -122,27 +122,34 @@ What flows is `Items`: `keys`, `values` (`(items, *shape)`), one `Placement` per
 
 A component whose declaration depends on what it follows overrides `link(incoming)` or `check(incoming, producer)`. The base classes in `src/components/_kinds/` document the full lifecycle.
 
-A component that reads a run input beside the slide declares it in `inputs()`, which returns each input's name and whether it is required (`roi` returns `{REGION_OF_INTEREST: self.options.required}`).
+## Arguments, Options and Values
+
+A pipeline step binds what a component reads with `from:`, and sets how it works with options.
+
+- **`main`** names the main argument: the one a step without `from:` takes from the step above, and the one `from:` binds to exactly one name. It defaults to `value`; `tiles` sets `main = "slide"` and `stitch` sets `main = "scores"`.
+- **`others`** maps each further argument's name to an `Argument(value, many=False)`. `value` is the `Value` it takes; `many=True` takes a list of names that may be empty, as `masks` of `tiles` does. `tiles` reads `regions` as `Value(type="regions", …, optional=True)`.
+- **Options** are the `Options` fields and nothing else. An option or argument named `step`, `model`, `from`, `keep_as`, `publish`, `foreach`, `do` or `combine` is refused when the class is defined.
+- **`X?`**: `Value(optional=True)` is a value a run may leave out. A value `X` fits an argument that takes `X` or `X?`; a value `X?` fits only an argument that takes `X?`.
 
 The real implementations are `src/components/splits/tiles.py`, `src/components/gathers/stitch.py` and `src/components/gathers/stack.py`.
 
-## Validity Band and Narrowing Transforms
+## Masks
 
-Every `Items` carries a `Validity` band: the places where its data means anything, everywhere by default. `band.narrow_raster(pixels, placement)` and `band.narrow_regions(polygons)` return a smaller band; nothing widens one. `band.passes(placement, min_fraction)` answers whether a tile window is valid enough.
+A mask is a picture: one item whose data is a `Mask`, a boolean raster and the part of a slide level it spans. Drawn regions are not masks; they stay the `regions` value, and `tiles` reads them through `Drawn` (`passes(window)`: some shared area). Both are in `src/components/_kinds/mask.py`, so a component does no index maths:
 
-A step that limits where later steps work is an item transform from the slide to the slide that returns its input with a narrower band. Derive from `SlideNarrowing` (`src/components/transforms/_narrowing.py`) and implement one method, as `roi` does:
+- `mask.passes(window, min_fraction)`: whether at least `min_fraction` of the mask cells a tile window touches are in, each counted whole (any cell at 0).
+- `mask.covers(grid, rows, columns)`: which cells of a grid the mask holds, by each cell's centre, as a `(rows, columns)` boolean array. A statistic that reads a mask over score cells asks this.
+- `mask.share()`: the share of its cells that are in; `fraction` is this.
+
+A step that makes a mask is an item transform from the slide (or a map) that gives a `mask` value, as `mask_image` does:
 
 ```python
-def narrowed(self, band: Validity, run: RunContext) -> Validity:
-    from components.slides.tile_reader import read_regions
-
-    path = run.inputs.get(REGION_OF_INTEREST)
-    if path is None:
-        return band
-    return band.narrow_regions(r.geometry for r in read_regions(path))
+def transform(self, items: Items, others: Others) -> Items:
+    (slide,) = items.values
+    return Items.one(read_mask(others.one("image").values[0], "image", slide))
 ```
 
-Only a transform that gives the slide may change the band. The conformance suite checks that.
+A `tiles` loop lists the masks it cuts with under `masks`, and cuts a tile only if every one lets it through. A mask is published through the `mask_scores` step, which gives it as a score map of 0 and 1.
 
 ## Loaders and Runtimes
 

@@ -42,7 +42,7 @@ class MyComponent(Publisher):
         Returns:
             The entry.
         """
-        return {"type": self.options.type}
+        return {"type": self.options.type, "reference": f"io.{item.slide}"}
 
     async def prepare(
         self,
@@ -63,9 +63,10 @@ class MyComponent(Publisher):
             The commit that writes it.
         """
         scalar = await asyncio.to_thread(value.read, artifact, media_type)
+        slide = await gateway.slide_info(item.slide)
         # The gateway posts an SDK request model, not a dict.
         body = primitive_body(
-            item.name, gateway.job_id, PrimitiveType.STRING, str(scalar)
+            item.name, gateway.job_id, slide.id, PrimitiveType.STRING, str(scalar)
         )
 
         async def commit() -> None:

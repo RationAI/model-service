@@ -2,8 +2,8 @@
 
 The geometry is the team's code: `ratiopath.tiling.grid_tiles` places the
 tiles, and `components.slides.tile_reader.TileReader` picks the level
-closest to `mpp` and reads them. Which tiles are cut is the slide's validity
-band's call, and `tiles` leaves out what it rules out.
+closest to `mpp` and reads them. Which tiles are cut is the masks' call
+(`Mask.passes`, `Drawn.passes`), and `tiles` leaves out what they rule out.
 
 Each tile is channels-first, as models take it. Its key is `(y, x)`.
 """
@@ -12,26 +12,33 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from dataclasses import replace
-from typing import TYPE_CHECKING, Annotated, Any, ClassVar
+from functools import partial
+from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 
 import numpy as np
 from pydantic import Field, ValidationInfo, field_validator
 
 from components import (
+    MASK,
+    REGIONS,
+    SLIDE,
+    Argument,
     Contract,
     Cut,
+    Drawn,
     Grid,
     Items,
     Options,
+    Placement,
     Split,
     Value,
 )
 
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator, Mapping
 
-    from components import Key, RunContext
+    from components import Key, Others
 
 
 StrideFraction = Annotated[
@@ -56,9 +63,10 @@ ValidFraction = Annotated[
         lt=1,
         allow_inf_nan=False,
         description=(
-            "How much of a tile each mask before `tiles` must say is valid for "
-            "the tile to be analysed: from 0 up to but not including 1. 0 "
-            "analyses every tile with any valid pixel; 0.5 needs more than "
+            "How much of a tile each of `masks` must hold for the tile to be "
+            "analysed, as the share of the mask cells the tile touches that "
+            "are in, each counted whole: from 0 up to but not including 1. 0 "
+            "analyses every tile touching any cell in; 0.5 needs at least "
             "half. Drawn regions only need to share some area with the tile."
         ),
     ),
@@ -72,7 +80,8 @@ class TilesOptions(Options):
         tile_size: Tile edge in pixels.
         mpp: Microns per pixel to read at.
         stride_fraction: How far apart tiles are, as a share of `tile_size`.
-        min_valid_fraction: How much of a tile the validity band must pass.
+        min_valid_fraction: The share of the cells a tile touches each mask must hold.
+        edge_tiles: Whether tiles that overhang the level are kept.
     """
 
     tile_size: int = Field(gt=0, description="Tile edge in pixels.", strict=True)
@@ -87,6 +96,14 @@ class TilesOptions(Options):
     # validate_default: the default stride must be whole too, e.g. for an odd tile_size.
     stride_fraction: StrideFraction = Field(0.5, validate_default=True)
     min_valid_fraction: ValidFraction = 0.0
+    edge_tiles: Literal["keep", "drop"] = Field(
+        "keep",
+        description=(
+            "Whether tiles that reach past the slide level's right or bottom "
+            "edge are `keep` (read, padded with white) or `drop` (left out). "
+            "A level smaller than one tile still gets that one tile."
+        ),
+    )
 
     @field_validator("stride_fraction")
     @classmethod
@@ -120,7 +137,9 @@ class TilesOptions(Options):
         return int(self.tile_size * self.stride_fraction)
 
 
-def grid_keys(extent: tuple[int, int], tile_size: int, stride: int) -> list[Key]:
+def grid_keys(
+    extent: tuple[int, int], tile_size: int, stride: int, last: Literal["keep", "drop"]
+) -> list[Key]:
     """The keys of a grid of tiles over a level, row by row.
 
     The grid covers at least one tile, even over a level smaller than a tile.
@@ -129,6 +148,7 @@ def grid_keys(extent: tuple[int, int], tile_size: int, stride: int) -> list[Key]
         extent: The level's width and height.
         tile_size: Tile edge.
         stride: Distance between tiles.
+        last: Whether tiles that overhang the level are kept or dropped.
 
     Returns:
         `(y, x)` for each tile corner, which sorts in grid order.
@@ -141,26 +161,32 @@ def grid_keys(extent: tuple[int, int], tile_size: int, stride: int) -> list[Key]
             slide_extent=(max(extent[0], tile_size), max(extent[1], tile_size)),
             tile_extent=(tile_size, tile_size),
             stride=(stride, stride),
+            last=last,
         )
     ]
 
 
 class Tiles(Split):
-    """Grid tiles of a slide level, where the validity band lets them through.
+    """Grid tiles of a slide level, where the masks let them through.
 
     Every grid position is a key, so skipped tiles still count toward
-    progress. A pipeline that wants no background, or only drawn regions,
-    puts the item transforms that narrow the band (`tissue_otsu`, `roi`) before it. A
-    tile is read when every raster of the band says more than
-    `min_valid_fraction` of it is valid, and the regions, if any, share some
-    area with it. The grid covers at least one tile, even over a level
-    smaller than a tile.
+    progress. A pipeline that wants no background lists masks (`tissue_otsu`)
+    in `masks:`, and one that wants only drawn regions binds them to
+    `regions:`. A tile is read when every mask says at least
+    `min_valid_fraction` of it is in (any of it, at 0), and the regions, if
+    bound, share some area with it. Without `regions` the whole slide is cut.
+    The grid covers at least one tile, even over a level smaller than a tile.
     """
 
     name = "tiles"
     Options = TilesOptions
     example_options: ClassVar[dict[str, Any]] = {"tile_size": 64, "mpp": 0.5}
-    takes: ClassVar[Value] = Value(type="slide", dtype="object", count="one")
+    main: ClassVar[str] = "slide"
+    others: ClassVar[Mapping[str, Argument]] = {
+        "masks": Argument(MASK, many=True),
+        "regions": Argument(replace(REGIONS, optional=True)),
+    }
+    takes: ClassVar[Value] = SLIDE
     gives: ClassVar[Value] = Value(
         type="image", dtype="uint8", shape=(3, "tile_size", "tile_size")
     )
@@ -181,12 +207,13 @@ class Tiles(Split):
         )
 
     @contextmanager
-    def cut(self, item: Items, run: RunContext) -> Iterator[Cut]:
+    def cut(self, item: Items, others: Others) -> Iterator[Cut]:
         """Lay out the grid over the slide level and read tiles from it.
 
         Args:
             item: The slide item.
-            run: The run's artifacts.
+            others: `masks`, the mask items, and `regions`, the drawn regions
+                item or None.
 
         Yields:
             The open cut.
@@ -197,19 +224,30 @@ class Tiles(Split):
         from components.slides.tile_reader import TileReader
 
         tile_size, stride = self.options.tile_size, self.options.stride
-        mpp = self.options.mpp
-        reader = TileReader(run.slide(), mpp)
-        level = run.level_placement(reader.level)
+        (slide,) = item.values
+        reader = TileReader(slide, self.options.mpp)
+        level = Placement.of_level(slide, reader.level)
+        keys = grid_keys(
+            (level.width, level.height), tile_size, stride, self.options.edge_tiles
+        )
+        # The grid's last key is its bottom right tile.
         grid = Grid(
             source=level,
             tile_extent=(tile_size, tile_size),
             stride=(stride, stride),
-            mpp=float(mpp),
+            mpp=self.options.mpp,
+            covered=(keys[-1][1] + tile_size, keys[-1][0] + tile_size),
         )
-        min_fraction = self.options.min_valid_fraction
+        # Every test takes the tile's window; a mask's also takes its minimum share.
+        passes: list[Callable[[Placement], bool]] = [
+            partial(held.values[0].passes, min_fraction=self.options.min_valid_fraction)
+            for held in others.many("masks")
+        ]
+        if (drawn := others.optional("regions")) is not None:
+            passes.append(Drawn(tuple(r.geometry for r in drawn.values[0])).passes)
 
         def load(key: Key) -> Items:
-            """Read the tile at a key, unless the band rules it out.
+            """Read the tile at a key, unless a mask rules it out.
 
             Args:
                 key: A tile key `(y, x)`.
@@ -218,12 +256,10 @@ class Tiles(Split):
                 The tile with its placement, or no item.
             """
             placement = grid.tile(key)
-            if not item.validity.passes(placement, min_fraction):
+            if not all(test(placement) for test in passes):
                 empty = np.empty((0, 3, tile_size, tile_size), np.uint8)
-                return Items((), empty, (), item.validity)
+                return Items((), empty, ())
             y, x = key
-            return Items.one(
-                reader.read(x, y, tile_size), placement, key, item.validity
-            )
+            return Items.one(reader.read(x, y, tile_size), placement, key)
 
-        yield Cut(grid, grid_keys((level.width, level.height), tile_size, stride), load)
+        yield Cut(grid, keys, load)

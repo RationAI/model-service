@@ -1,6 +1,6 @@
 """Read model tiles at the slide level closest to a model's resolution.
 
-Which tiles to read is the validity band's call (`components.Validity.passes`);
+Which tiles to read is the masks' call (`Mask.passes`, `Drawn.passes`);
 this module reads the ones it is told to. Reads are synchronous and run in the
 pipeline runner's read threads; x/y are coordinates at the selected slide level.
 """
@@ -16,7 +16,6 @@ from openslide import PROPERTY_NAME_MPP_X, PROPERTY_NAME_MPP_Y, OpenSlideError
 from ratiopath.openslide import OpenSlide
 
 from components import InvalidInvocation
-from components.value_types import regions as regions_format
 
 
 if TYPE_CHECKING:
@@ -24,8 +23,6 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from numpy.typing import NDArray
-
-    from components.value_types.regions import Region
 
 
 @contextmanager
@@ -87,6 +84,30 @@ def open_scan(path: Path, name: str) -> Iterator[OpenSlide]:
 # halves each level gives at worst. A pyramid that steps by 4 may have no
 # level in range.
 MAX_LEVEL_MISMATCH = 1.5
+# A level read whole is held in memory; a slide without a coarse level would not fit.
+MAX_PIXELS = 64_000_000
+
+
+def read_whole_level(slide: OpenSlide, level: int) -> np.ndarray:
+    """Read a whole level, transparent regions composited onto white.
+
+    Args:
+        slide: Open slide.
+        level: The level to read.
+
+    Returns:
+        The level's RGB pixels, `(height, width, 3)`.
+
+    Raises:
+        InvalidInvocation: The level exceeds `MAX_PIXELS`.
+    """
+    width, height = slide.level_dimensions[level]
+    if width * height > MAX_PIXELS:
+        raise InvalidInvocation(
+            f"level {level} of the slide is {width}x{height} px, more than can "
+            "be read whole; ask for a coarser level"
+        )
+    return slide.read_tile(0, 0, width, height, level)
 
 
 def level_for_mpp(slide: OpenSlide, mpp: float) -> int:
@@ -149,23 +170,3 @@ class TileReader:
         )
         # Contiguous here, in the read thread, so Ray need not copy it on the event loop.
         return np.ascontiguousarray(tile.transpose(2, 0, 1))
-
-
-def read_regions(path: Path) -> tuple[Region, ...]:
-    """Read a regions-of-interest file; a malformed one is the caller's error.
-
-    Args:
-        path: The file, in the `regions` format.
-
-    Returns:
-        The regions.
-
-    Raises:
-        InvalidInvocation: The file is not readable regions.
-    """
-    try:
-        return regions_format.read(path)
-    except (OSError, ValueError) as error:
-        raise InvalidInvocation(
-            "input 'region_of_interest' is not a GeoJSON feature collection of polygons"
-        ) from error

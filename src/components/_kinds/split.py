@@ -13,8 +13,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
     from contextlib import AbstractContextManager
 
+    from components._kinds.chained import Others
     from components._kinds.items import Grid, Items, Key, Producer
-    from components._kinds.run_context import RunContext
     from components._kinds.values import Count
 
 
@@ -26,9 +26,8 @@ class Cut:
         grid: How the item was cut, which the gather after reads.
         keys: One key per position, in run order; keys of positions that
             `load` drops still count toward progress.
-        load: Reads the item at one key, with its placement and the cut
-            item's `validity`; it returns no item when it drops the key
-            (e.g. a background tile).
+        load: Reads the item at one key, with its placement; it returns no
+            item when it drops the key (e.g. a background tile).
     """
 
     grid: Grid
@@ -52,12 +51,12 @@ class Split(Chained):
     counts: ClassVar[tuple[Count, Count]] = ("one", "many")
 
     @abstractmethod
-    def cut(self, item: Items, run: RunContext) -> AbstractContextManager[Cut]:
+    def cut(self, item: Items, others: Others) -> AbstractContextManager[Cut]:
         """Open the split of one item.
 
         Args:
             item: The one item to cut, with its placement.
-            run: The run's artifacts.
+            others: What the step bound to the other arguments, by name.
 
         Returns:
             A context manager giving the open split and closing it after.

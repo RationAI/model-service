@@ -1,40 +1,51 @@
-"""The `tissue_otsu` item transform: narrows the slide's band to the tissue multi-Otsu finds."""
+"""The `tissue_otsu` item transform: a mask of the tissue multi-Otsu finds."""
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
-from components.transforms._narrowing import SlideNarrowing
+from components import (
+    MASK,
+    SLIDE,
+    Items,
+    ItemTransform,
+    Value,
+)
 
 
 if TYPE_CHECKING:
-    from components import RunContext, Validity
+    from components import Others
 
 
-class TissueOtsu(SlideNarrowing):
-    """Finds tissue on the slide's coarse level and narrows the band to it.
+class TissueOtsu(ItemTransform):
+    """Finds tissue on the slide's coarse level and makes a mask of it.
 
-    Put it before `tiles` to leave empty glass out: `steps: [tissue_otsu,
-    tiles, <model>]`. Detection is ratiopath's `tissue_mask` (grayscale,
-    multi-Otsu, closing and opening) on the level closest to 8 µm/px, with
-    transparent regions counted as white. Multi-Otsu treats only the
-    brightest class as glass, so on a slide with little tissue and a large
-    white fill real glass can come out as tissue: filtering then skips less,
-    it never drops tissue. A slide with no level coarse enough, or too
-    uniform to threshold, is refused; use a pipeline without this transform.
+    Put it before `tiles` to leave empty glass out: a `{step: tissue_otsu, from:
+    {slide: slide}, keep_as: tissue}` step whose name `tiles` lists under
+    `masks`. Detection is ratiopath's `tissue_mask` (grayscale, multi-Otsu,
+    closing and opening) on the level closest to 8 µm/px, with transparent
+    regions counted as white. Multi-Otsu treats only the brightest class as
+    glass, so on a slide with little tissue and a large white fill real glass
+    can come out as tissue: filtering then skips less, it never drops tissue. A
+    slide with no level coarse enough, or too uniform to threshold, is refused;
+    use a pipeline without this transform. The mask is a picture of the whole
+    level, so it can be published.
     """
 
     name = "tissue_otsu"
+    main: ClassVar[str] = "slide"
+    takes: ClassVar[Value] = SLIDE
+    gives: ClassVar[Value] = MASK
 
-    def narrowed(self, band: Validity, run: RunContext) -> Validity:
-        """Add the tissue mask as a layer over the level it was found on.
+    def transform(self, items: Items, others: Others) -> Items:
+        """Give the tissue as a picture over the level it was found on.
 
         Args:
-            band: Where the slide is valid so far.
-            run: The run's artifacts.
+            items: The one item whose data is the open slide.
+            others: Unused.
 
         Returns:
-            The band with the tissue layer added.
+            One item with the slide's key, holding the mask.
 
         Raises:
             InvalidInvocation: The slide has no level coarse enough for
@@ -42,5 +53,5 @@ class TissueOtsu(SlideNarrowing):
         """
         from components.slides.tissue import find_tissue
 
-        tissue = find_tissue(run.slide())
-        return band.narrow_raster(tissue.pixels, run.level_placement(tissue.level))
+        (slide,) = items.values
+        return Items.one(find_tissue(slide))

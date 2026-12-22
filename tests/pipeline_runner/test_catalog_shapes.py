@@ -26,7 +26,7 @@ from tests.components.helpers import (
     mask_file,
     positional_slide,
 )
-from tests.support.pipeline_catalog import model_file, resolve, run
+from tests.support.pipeline_catalog import SLIDE, loop, model_file, resolve, run
 
 
 if TYPE_CHECKING:
@@ -59,11 +59,15 @@ def test_a_model_after_an_encoder_scores_each_tile_like_a_scorer_on_pixels(
     tmp_path: Path, positional: Path
 ) -> None:
     """An embedding has no pixel resolution, so the second model's map is placed per tile."""
-    tiling = "{use: tiles, tile_size: 200, mpp: 0.475, stride_fraction: 0.5}"
+    tiling = "tile_size: 200, mpp: 0.475, stride_fraction: 0.5"
     encoded = resolve(
         tmp_path / "encoded",
-        f"{tiling}, {{model: encoder}}, {{model: classifier}}, {{use: stitch}}",
-        "heatmap",
+        loop(
+            tiling,
+            "{model: encoder}, {model: classifier}",
+            "stitch",
+            keys="publish: heatmap",
+        ),
         {
             "encoder": model_file(
                 200, 0.475, output="type: embedding, summaries: [tile], shape: [1, 2]"
@@ -76,8 +80,7 @@ def test_a_model_after_an_encoder_scores_each_tile_like_a_scorer_on_pixels(
     )
     direct = resolve(
         tmp_path / "direct",
-        f"{tiling}, {{model: scorer}}, {{use: stitch}}",
-        "heatmap",
+        loop(tiling, "{model: scorer}", "stitch", keys="publish: heatmap"),
         {"scorer": model_file(200, 0.475, output="type: scores, shape: [1, 1, 1]")},
     )
 
@@ -87,18 +90,20 @@ def test_a_model_after_an_encoder_scores_each_tile_like_a_scorer_on_pixels(
     def x_of_tile(tile: np.ndarray) -> np.ndarray:
         return x_of(corner_summary(tile))
 
-    assert encoded.pipeline.output.value.resolution is None
+    assert encoded.pipeline.outputs["heatmap"].value.resolution is None
     inputs = {"slide": positional}
     chained = score_grid.read(
         run(
             encoded,
             inputs,
-            tmp_path / "chained.npz",
+            tmp_path / "chained",
             {"encoder": FakeHandle(corner_summary), "classifier": FakeHandle(x_of)},
-        )
+        )["heatmap"]
     )
     pixels = score_grid.read(
-        run(direct, inputs, tmp_path / "direct.npz", {"scorer": FakeHandle(x_of_tile)})
+        run(direct, inputs, tmp_path / "direct-out", {"scorer": FakeHandle(x_of_tile)})[
+            "heatmap"
+        ]
     )
 
     # Level 1 is 1600 x 1200; tiles of 200 every 100 pixels.
@@ -116,8 +121,8 @@ def test_a_read_level_then_a_whole_slide_model_gets_the_level_in_one_piece(
 ) -> None:
     resolved = resolve(
         tmp_path / "catalog",
-        "{use: read_level, mpp: 1.0}, {model: whole}",
-        "score",
+        "{step: read_level, from: {slide: slide}, mpp: 1.0, keep_as: level}, "
+        "{model: whole, from: {value: level}, publish: score}",
         {
             "whole": model_file(
                 input="type: image, shape: [3, 570, 760], mpp: 1.0",
@@ -126,6 +131,7 @@ def test_a_read_level_then_a_whole_slide_model_gets_the_level_in_one_piece(
         },
     )
     seen: list[np.ndarray] = []
+    progress: list[float] = []
 
     def red_share(image: np.ndarray) -> np.ndarray:
         seen.append(np.array(image))
@@ -134,14 +140,17 @@ def test_a_read_level_then_a_whole_slide_model_gets_the_level_in_one_piece(
     written = run(
         resolved,
         {"slide": positional},
-        tmp_path / "score.npz",
+        tmp_path / "score",
         {"whole": FakeHandle(red_share)},
+        report_progress=progress.append,
     )
 
+    # No loop splits the work, so the run reports once, when it is done.
+    assert progress == [1.0]
     level = level_pixels(positional, 1.0)
     assert len(seen) == 1
     np.testing.assert_array_equal(seen[0], level)
-    score = score_grid.read(written)
+    score = score_grid.read(written["score"])
     assert score.values[0, 0, 0] == np.float32(level[0].mean(dtype=np.float64) / 255)
     # One cell spanning the whole 760 px level.
     assert score.cell_size == 760
@@ -152,14 +161,14 @@ def test_a_level_of_another_size_than_the_model_takes_is_the_callers_error(
 ) -> None:
     resolved = resolve(
         tmp_path / "catalog",
-        "{use: read_level, mpp: 1.0}, {model: whole}",
-        "score",
+        "{step: read_level, from: {slide: slide}, mpp: 1.0, keep_as: level}, "
+        "{model: whole, from: {value: level}, publish: score}",
         {"whole": model_file(input="type: image, shape: [3, 512, 512], mpp: 1.0")},
     )
     handle = FakeHandle(lambda image: np.zeros((1, 1, 1), np.float32))
 
     with pytest.raises(InvalidInvocation, match=r"takes \[3, 512, 512\]"):
-        run(resolved, {"slide": positional}, tmp_path / "s.npz", {"whole": handle})
+        run(resolved, {"slide": positional}, tmp_path / "s", {"whole": handle})
 
 
 # ---- a mask and drawn regions against an analytic fixture ------------------
@@ -176,10 +185,21 @@ REGIONS = (
 SEGMENTER = {
     "segmenter": model_file(256, 0.25, output="type: scores, shape: [1, 256, 256]")
 }
+MASKS = "{step: mask_image, from: {slide: slide, image: tissue_mask}, keep_as: tissue}"
+MASKED_INPUTS = (
+    f"{SLIDE}, tissue_mask: {{type: image_file}}, region_of_interest: {{type: regions}}"
+)
 MASKED_STEPS = (
-    "{use: mask_input}, {use: roi, required: true},"
-    " {use: tiles, tile_size: 256, mpp: 0.25, stride_fraction: 1.0},"
-    " {model: segmenter}, {use: stitch}"
+    MASKS
+    + ", "
+    + loop(
+        "tile_size: 256, mpp: 0.25, stride_fraction: 1.0",
+        "{model: segmenter}",
+        "stitch",
+        masks="tissue",
+        regions="region_of_interest",
+        keys="publish: heatmap",
+    )
 )
 
 
@@ -198,12 +218,12 @@ def test_the_map_is_scored_exactly_where_the_mask_and_a_region_both_reach(
     mask = mask_file(tmp_path / "mask.tiff", BLOCKS)
     drawn = tmp_path / "regions.geojson"
     regions.write(drawn, REGIONS)
-    resolved = resolve(tmp_path / "catalog", MASKED_STEPS, "heatmap", SEGMENTER)
+    resolved = resolve(tmp_path / "catalog", MASKED_STEPS, SEGMENTER, MASKED_INPUTS)
 
     written = run(
         resolved,
         {"slide": slide, "tissue_mask": mask, "region_of_interest": drawn},
-        tmp_path / "heatmap.npz",
+        tmp_path / "heatmap",
         {"segmenter": FakeHandle(stripes)},
     )
 
@@ -220,7 +240,7 @@ def test_the_map_is_scored_exactly_where_the_mask_and_a_region_both_reach(
             window = (slice(y, y + 256), slice(x, x + 256))
             if tissue[window].any() and asked[window].any():
                 scored[window] = True
-    grid = score_grid.read(written)
+    grid = score_grid.read(written["heatmap"])
     width, height = SIZE
     np.testing.assert_array_equal(grid.scored[:height, :width], scored)
     np.testing.assert_array_equal(
@@ -240,17 +260,29 @@ BLOCK = np.zeros((71, 95), bool)
 BLOCK[10:30, 20:50] = True
 
 
-def test_a_mask_input_then_a_thresholded_segmentation_limit_the_second_models_tiles(
+def test_a_mask_image_then_a_thresholded_segmentation_limit_the_second_models_tiles(
     tmp_path: Path, positional: Path
 ) -> None:
     resolved = resolve(
         tmp_path / "catalog",
-        "{use: mask_input}, {use: tiles, tile_size: 256, mpp: 0.25, stride_fraction: 1.0},"
-        " {model: segmenter}, {use: stitch}, {use: score_threshold},"
-        " {use: tiles, tile_size: 128, mpp: 0.25, stride_fraction: 1.0},"
-        " {model: grader}, {use: stack}",
-        "corners",
+        "{step: mask_image, from: {slide: slide, image: tissue_mask}, keep_as: tissue}, "
+        + loop(
+            "tile_size: 256, mpp: 0.25, stride_fraction: 1.0",
+            "{model: segmenter}",
+            "stitch",
+            masks="tissue",
+            keys="keep_as: found_map",
+        )
+        + ", {step: threshold, from: {scores: found_map}, keep_as: found}, "
+        + loop(
+            "tile_size: 128, mpp: 0.25, stride_fraction: 1.0",
+            "{model: grader}",
+            "stack",
+            masks="tissue, found",
+            keys="publish: corners",
+        ),
         {**SEGMENTER, "grader": GRADER},
+        f"{SLIDE}, tissue_mask: {{type: image_file}}",
     )
     mask = mask_file(tmp_path / "mask.tiff", BLOCK)
 
@@ -258,9 +290,9 @@ def test_a_mask_input_then_a_thresholded_segmentation_limit_the_second_models_ti
         run(
             resolved,
             {"slide": positional, "tissue_mask": mask},
-            tmp_path / "corners.h5",
+            tmp_path / "corners",
             {"segmenter": FakeHandle(stripes), "grader": FakeHandle(corner_summary)},
-        )
+        )["corners"]
     )
 
     # Tiles of 128 px in the stripes (x % 256 = 128) over the block: the mask
@@ -298,11 +330,20 @@ def test_a_downsampled_map_thresholded_on_an_uneven_level_picks_the_exact_tiles(
     )
     resolved = resolve(
         tmp_path / "catalog",
-        "{use: tiles, tile_size: 256, mpp: 0.25, stride_fraction: 1.0},"
-        " {model: segmenter}, {use: stitch}, {use: score_threshold},"
-        " {use: tiles, tile_size: 128, mpp: 0.25, stride_fraction: 1.0},"
-        " {model: grader}, {use: stitch}",
-        "graded",
+        loop(
+            "tile_size: 256, mpp: 0.25, stride_fraction: 1.0",
+            "{model: segmenter}",
+            "stitch",
+            keys="keep_as: found_map",
+        )
+        + ", {step: threshold, from: {scores: found_map}, keep_as: found}, "
+        + loop(
+            "tile_size: 128, mpp: 0.25, stride_fraction: 1.0",
+            "{model: grader}",
+            "stitch",
+            masks="found",
+            keys="publish: graded",
+        ),
         {
             "segmenter": model_file(
                 256, 0.25, output="type: scores, shape: [1, 64, 64]"
@@ -315,12 +356,12 @@ def test_a_downsampled_map_thresholded_on_an_uneven_level_picks_the_exact_tiles(
         run(
             resolved,
             {"slide": slide},
-            tmp_path / "graded.npz",
+            tmp_path / "graded",
             {
                 "segmenter": FakeHandle(downsampled_stripes),
                 "grader": FakeHandle(lambda _: np.ones((1, 32, 32), np.float32)),
             },
-        )
+        )["graded"]
     )
 
     # The grid of 128 px tiles over 1000 x 700 covers 1024 x 768: 256 x 192

@@ -9,7 +9,6 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from components.value_types import scores as score_grid
-from model_service.catalog.pipelines import resolve_run
 from model_service.contracts.failures import FailureCode, RunFailure
 from model_service.contracts.result import ModelRun, RunResult, SharedArtifact
 from model_service.control_plane.app_factory import pipeline_resolver
@@ -19,10 +18,7 @@ from model_service.control_plane.scheduler.protocols import (
 )
 from model_service.control_plane.synchronous_runs import SynchronousPipelineService
 from tests.support.app import create_app
-from tests.support.catalogs import load_catalog
-from tests.support.paths import CATALOG as CATALOG_DIR
-from tests.support.paths import RATIONAI_TEST
-from tests.support.pipeline_catalog import step_option
+from tests.support.scheduling import resolve_test_pipeline, scheduling_catalog
 
 
 if TYPE_CHECKING:
@@ -33,14 +29,14 @@ if TYPE_CHECKING:
 
 pytestmark = pytest.mark.anyio
 
-CATALOG = load_catalog(CATALOG_DIR, RATIONAI_TEST)
-RUN = "/v1/pipelines/prostate-heatmap/run"
+CATALOG = scheduling_catalog()
+RUN = "/v1/pipelines/a1/run"
 RESULT = RunResult(
     {"heatmap": SharedArtifact("/mnt/shared/out.npz", score_grid.FORMAT.media_type)},
     models={
-        "prostate-classifier-1": ModelRun(
+        "m1": ModelRun(
             digest="d" * 64,
-            weights_revision="/weights/prostate.onnx",
+            weights_revision="/weights/model.onnx",
             execution_providers=["CPUExecutionProvider"],
         )
     },
@@ -81,7 +77,7 @@ async def post(
     body: dict[str, object] = {
         "inputs": {"slide": {"kind": "shared_path", "path": "slides/a.mrxs"}},
         "input_access": {"kind": "shared_storage", "state": {"root": "/mnt/shared"}},
-        "output_path": "out.npz",
+        "output_dir": "out",
         "deadline_at": (datetime.now(UTC) + timedelta(minutes=5)).isoformat(),
         **changes,
     }
@@ -98,27 +94,32 @@ async def test_pipelines_list_inputs_outputs_parameters_and_models() -> None:
     ) as client:
         response = await client.get("/v1/pipelines")
 
-    pipeline = CATALOG.pipelines["prostate-heatmap"]
-    output = pipeline.output
     assert response.status_code == 200
-    assert {a["id"] for a in response.json()} == set(CATALOG.pipelines)
-    (listed,) = [a for a in response.json() if a["id"] == "prostate-heatmap"]
+    listed = {a["id"]: a for a in response.json()}["a1"]
+    strides = listed["parameters"]["stride_fraction"]["schema"]
+    valid = listed["parameters"]["min_valid_fraction"]["schema"]
+    assert (strides["minimum"], strides["maximum"]) == (0.0625, 1)
+    assert (valid["minimum"], valid["exclusiveMaximum"]) == (0, 1)
     assert listed == {
-        "id": "prostate-heatmap",
-        "summary": pipeline.summary,
-        "inputs": {name: {"required": r} for name, r in pipeline.inputs.items()},
+        "id": "a1",
+        "summary": "Scores each tile of a slide into a heatmap.",
+        "inputs": {
+            "slide": {"type": "slide", "required": True},
+            "region_of_interest": {"type": "regions", "required": False},
+        },
         "outputs": {
-            output.name: {
-                "format": output.format.name,
-                "media_type": output.format.media_type,
+            "heatmap": {
+                "file_name": "heatmap.npz",
+                "format": score_grid.FORMAT.name,
+                "media_type": score_grid.FORMAT.media_type,
             }
         },
         "parameters": {
-            name: {"schema": p.schema, "default": p.default}
-            for name, p in pipeline.parameters.items()
+            "stride_fraction": {"schema": strides, "default": 0.5},
+            "min_valid_fraction": {"schema": valid, "default": 0.0},
         },
-        "models": list(pipeline.models),
-        "providers": pipeline.declaration["providers"],
+        "models": ["m1"],
+        "providers": {},
     }
 
 
@@ -136,18 +137,17 @@ async def test_a_run_sends_the_pipeline_resolved_with_its_parameters() -> None:
             }
         },
         "models": {
-            "prostate-classifier-1": {
+            "m1": {
                 "digest": "d" * 64,
-                "weights_revision": "/weights/prostate.onnx",
+                "weights_revision": "/weights/model.onnx",
                 "execution_providers": ["CPUExecutionProvider"],
             }
         },
     }
     (sent,) = runner.requests
-    expected = resolve_run(CATALOG, "prostate-heatmap", {"stride_fraction": 1.0})
+    expected = resolve_test_pipeline("a1", {"stride_fraction": 1.0})
     assert sent.pipeline == expected.document
-    assert step_option(sent.pipeline, 2, "stride_fraction") == 1.0
-    assert sent.invocation.output_path == "out.npz"
+    assert sent.invocation.output_dir == "out"
     assert sent.invocation.parameters == {
         "min_valid_fraction": 0.0,
         "stride_fraction": 1.0,
@@ -200,8 +200,6 @@ async def test_a_run_sends_the_pipeline_resolved_with_its_parameters() -> None:
             "invalid_request",
             "deadline_at",
         ),
-        (RUN, {"output_path": "out.h5"}, 422, "invalid_request", ".npz"),
-        (RUN, {"output_path": "out"}, 422, "invalid_request", ".npz"),
         (
             RUN,
             {"deadline_at": "SECRET-not-a-date"},
@@ -298,28 +296,22 @@ async def test_the_runners_failures_reach_the_caller_safely(
 
 
 async def test_models_list_models_with_declarations_and_pipelines() -> None:
-    served = CATALOG.models
     app = create_app(NoScheduler(), catalog=lambda: CATALOG)
     async with AsyncClient(
         transport=ASGITransport(app=app), base_url="http://model-service"
     ) as client:
         listed = (await client.get("/v1/models")).json()
-        single = (await client.get("/v1/models/prostate-classifier-1")).json()
+        single = (await client.get("/v1/models/m1")).json()
         missing = await client.get("/v1/models/missing")
 
     by_id = {model["id"]: model for model in listed}
-    assert sorted(by_id) == sorted(served)
-    prostate = by_id["prostate-classifier-1"]
-    assert single == prostate
-    assert set(prostate) == {"id", "declaration", "digest", "pipelines"}
+    assert sorted(by_id) == ["m1", "m2"]
+    assert single == by_id["m1"]
+    assert set(single) == {"id", "declaration", "digest", "pipelines"}
+    assert single["pipelines"] == ["a1"]
+    assert by_id["m2"]["pipelines"] == ["a2"]
+    assert single["declaration"]["output"] == {"type": "scores", "shape": [1, 1, 1]}
     assert (missing.status_code, missing.json()["detail"]["code"]) == (
         404,
         "unknown_model",
     )
-    for model_id, view in by_id.items():
-        assert view["declaration"] == served[model_id].declaration
-        assert view["digest"] == served[model_id].digest
-        assert view["pipelines"] == [
-            p.id for p in CATALOG.pipelines.values() if model_id in p.models
-        ]
-    assert prostate["pipelines"]

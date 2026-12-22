@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 from components import (
     KINDS,
     Chained,
+    Gather,
     InputConverter,
     ItemTransform,
     Loader,
@@ -48,7 +49,8 @@ def components_page(registry: Registry) -> str:
         GENERATED,
         "# Components",
         (
-            "A catalog file names a component with `{use: <name>, …options}`; "
+            "A model file names a component with `{use: <name>, …options}`; a "
+            "pipeline step with `{step: <name>, from: {<argument>: <name>}, …options}`. "
             "EMPAIA converters and publishers are picked by `type:` instead. A "
             "component's kind decides where it may be named, and its folder under "
             "`src/components/` says the same. To write one, see "
@@ -171,8 +173,18 @@ def _example(component: type[Component]) -> dict[str, Any]:
         return {"inputs": {"<name>": {"type": component.ead_type, **options}}}
     if issubclass(component, Publisher):
         return {"outputs": {"<output>": options}}
-    if issubclass(component, (Loader, Runtime, Chained)):
+    if issubclass(component, (Loader, Runtime, Transform)):
         return {"use": component.name, **options}
+    if issubclass(component, Gather):
+        # A gather stands under `combine:`, where `from:` is refused.
+        return {"step": component.name, **options}
+    if issubclass(component, Chained):
+        required = [name for name, a in component.others.items() if a.required]
+        return {
+            "step": component.name,
+            "from": dict.fromkeys((component.main, *required), "<name>"),
+            **options,
+        }
     raise TypeError(f"no example form for the {component.kind} kind")
 
 
@@ -199,26 +211,24 @@ def _facts(component: Component) -> list[tuple[str, str]]:
     if isinstance(component, (Loader, Runtime)):
         return []
     if isinstance(component, Chained):
-        rows = [
-            ("Takes", f"`{component.takes}`"),
-            ("Gives", f"`{component.gives}`"),
+        return [
+            ("Arguments", _arguments(component)),
+            ("Gives", f"`{component.link(component.takes).gives}`"),
         ]
-        if inputs := component.inputs():
-            rows.append(("Inputs (example options)", _inputs(inputs)))
-        return rows
     raise TypeError(f"no reference rows for the {component.kind} kind")
 
 
-def _inputs(inputs: dict[str, bool]) -> str:
-    """A component's inputs and whether each is required.
+def _arguments(component: Chained) -> str:
+    """A component's arguments, the main one first, with what each takes.
 
     Args:
-        inputs: Input name to whether it is required.
+        component: An instance built from the example options.
 
     Returns:
-        The inputs, comma-separated.
+        The arguments, one per line; `X?` takes `None`, a list takes names.
     """
-    return ", ".join(
-        f"`{name}` ({'required' if required else 'optional'})"
-        for name, required in inputs.items()
+    return "<br>".join(
+        f"`{name}`{' (main)' if name == component.main else ''}: "
+        f"{'list of ' if a.many else ''}`{a.value}`"
+        for name, a in component.arguments(component.takes).items()
     )

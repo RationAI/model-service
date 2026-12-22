@@ -5,7 +5,7 @@
 Model Service is a Helm based deployment framework for serving ML models and whole-slide pipelines on Kubernetes with Ray Serve.
 
 Problem solved:
-turn trained model weights into stable HTTP endpoints that can batch requests, scale replicas, and run on CPU or GPU workers, and chain them into pipelines that turn a whole slide into one output file.
+turn trained model weights into stable HTTP endpoints that can batch requests, scale replicas, and run on CPU or GPU workers, and chain them into pipelines that turn a whole slide into output files.
 
 Use this documentation when:
 

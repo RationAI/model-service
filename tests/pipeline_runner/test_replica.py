@@ -41,7 +41,7 @@ from model_service.pipeline_runner.settings import ReplicaSettings
 from model_service.providers.shared_storage.access import SharedStorageAccessFactory
 from model_service.providers.shared_storage.runner import input_access
 from tests.components.helpers import FakeHandle, fake_slide
-from tests.support.pipeline_catalog import model_file, resolve
+from tests.support.pipeline_catalog import loop, model_file, resolve
 
 
 if TYPE_CHECKING:
@@ -50,13 +50,15 @@ if TYPE_CHECKING:
     from model_service.catalog.pipelines import ResolvedPipeline
 
 
-HEATMAP = "{use: tiles, tile_size: 64, mpp: 0.5}, {model: m1}, {use: stitch}"
+HEATMAP = loop(
+    "tile_size: 64, mpp: 0.5", "{model: m1}", "stitch", keys="publish: heatmap"
+)
 WEIGHTS = "/weights/model.onnx"
 
 
 @pytest.fixture
 def resolved(tmp_path: Path) -> ResolvedPipeline:
-    return resolve(tmp_path / "catalog", HEATMAP, "heatmap", {"m1": model_file()})
+    return resolve(tmp_path / "catalog", HEATMAP, {"m1": model_file()})
 
 
 def handle(resolved: ResolvedPipeline, **options: Any) -> FakeHandle:
@@ -78,7 +80,7 @@ def request(
     resolved: ResolvedPipeline,
     root: Path,
     *,
-    output_path: str | None = "out/heatmap.npz",
+    output_dir: str | None = "out",
     deadline: timedelta = timedelta(minutes=5),
     **inputs: str,
 ) -> PipelineRunRequest:
@@ -91,7 +93,7 @@ def request(
             parameters=None,
             input_access=InputAccessContext("shared_storage", {"root": str(root)}),
             deadline_at=datetime.now(UTC) + deadline,
-            output_path=output_path,
+            output_dir=output_dir,
         ),
         pipeline=resolved.document,
     )
@@ -132,28 +134,26 @@ def test_a_run_writes_its_output_where_the_request_says(
     assert model.calls == 49
 
 
-def test_without_an_output_path_the_output_is_named_after_itself_and_the_execution(
+def test_without_an_output_directory_it_is_named_after_the_pipeline_and_the_execution(
     resolved: ResolvedPipeline, storage: Path
 ) -> None:
     run_request = replace(
-        request(resolved, storage, output_path=None),
+        request(resolved, storage, output_dir=None),
         execution_context=ExecutionContext(execution_id="exec-1"),
     )
 
     result = run(run_request, handle(resolved), storage)
 
-    assert result.outputs["heatmap"].path == str(storage / "heatmap-exec-1.npz")
+    assert result.outputs["heatmap"].path == str(storage / "p1-exec-1" / "heatmap.npz")
 
 
 def test_a_run_without_an_execution_id_gets_a_random_one_in_the_name(
     resolved: ResolvedPipeline, storage: Path
 ) -> None:
-    result = run(
-        request(resolved, storage, output_path=None), handle(resolved), storage
-    )
+    result = run(request(resolved, storage, output_dir=None), handle(resolved), storage)
 
     assert re.fullmatch(
-        rf"{re.escape(str(storage))}/heatmap-[0-9a-f]{{32}}\.npz",
+        rf"{re.escape(str(storage))}/p1-[0-9a-f]{{32}}/heatmap\.npz",
         result.outputs["heatmap"].path,
     )
 
@@ -230,7 +230,7 @@ def test_a_root_outside_the_allowed_ones_is_refused(
     with pytest.raises(InvalidInvocation, match="not allowed"):
         run(request(resolved, storage), model, other)
     with pytest.raises(InvalidInvocation):
-        run(request(resolved, storage, output_path="../escape.npz"), model, storage)
+        run(request(resolved, storage, output_dir="../escape"), model, storage)
     assert model.calls == 0
 
 
@@ -238,7 +238,7 @@ def test_a_document_changed_after_admission_is_refused(
     resolved: ResolvedPipeline, storage: Path
 ) -> None:
     changed = copy.deepcopy(resolved.document)
-    changed["steps"][0]["stride_fraction"] = 0.25
+    changed["steps"][0]["foreach"]["stride_fraction"] = 0.25
     run_request = request(resolved, storage)
     run_request = PipelineRunRequest(run_request.invocation, changed)
 
@@ -274,8 +274,8 @@ class Watched(InputAccess):
     def input_path(self, name: str) -> Path:
         return self._shared.input_path(name)
 
-    def output_path(self, relative_path: str) -> Path:
-        return self._shared.output_path(relative_path)
+    def output_dir(self, relative_path: str) -> Path:
+        return self._shared.output_dir(relative_path)
 
     async def report_progress(self, fraction: float) -> None:
         if self._progress is not None:
@@ -433,10 +433,20 @@ def test_a_cancelled_run_waits_for_cleanup_however_often_cancelled(
 # ---- two stages: what a failed or cancelled run leaves, and its progress ----
 
 CASCADE = (
-    "{use: tiles, tile_size: 200, mpp: 0.475, stride_fraction: 0.5}, {model: first},"
-    " {use: stitch}, {use: score_threshold},"
-    " {use: tiles, tile_size: 96, mpp: 0.475, stride_fraction: 0.5}, {model: second},"
-    " {use: stitch}"
+    loop(
+        "tile_size: 200, mpp: 0.475, stride_fraction: 0.5",
+        "{model: first}",
+        "stitch",
+        keys="keep_as: first_map",
+    )
+    + ", {step: threshold, from: {scores: first_map}, keep_as: found}, "
+    + loop(
+        "tile_size: 96, mpp: 0.475, stride_fraction: 0.5",
+        "{model: second}",
+        "stitch",
+        masks="found",
+        keys="publish: map",
+    )
 )
 CASCADE_MODELS = {
     "first": model_file(200, 0.475, output="type: scores, shape: [1, 200, 200]"),
@@ -457,7 +467,7 @@ def as_scores(tile: np.ndarray) -> np.ndarray:
 def cascade(tmp_path: Path, storage: Path, pyramid: Path) -> ResolvedPipeline:
     """Two stages over `positional_slide`, the output `map`."""
     shutil.copy(pyramid, storage / "slide.tiff")
-    return resolve(tmp_path / "cascade", CASCADE, "map", CASCADE_MODELS)
+    return resolve(tmp_path / "cascade", CASCADE, CASCADE_MODELS)
 
 
 def cascade_handles(resolved: ResolvedPipeline, **second: Any) -> dict[str, FakeHandle]:
@@ -473,10 +483,10 @@ def files(storage: Path) -> list[str]:
     return sorted(p.name for p in storage.rglob("*") if p.is_file())
 
 
-def test_a_model_failing_in_the_second_stage_keeps_the_file_it_would_have_replaced(
+def test_a_model_failing_in_the_second_stage_leaves_the_empty_destination_as_it_was(
     storage: Path, cascade: ResolvedPipeline
 ) -> None:
-    (storage / "map.npz").write_bytes(b"the previous map")
+    (storage / "map").mkdir()
     models = cascade_handles(cascade, fail_at=3)
     core = PipelineReplica(
         ReplicaSettings(shared_storage_roots=(storage,)),
@@ -485,12 +495,12 @@ def test_a_model_failing_in_the_second_stage_keeps_the_file_it_would_have_replac
     )
 
     with pytest.raises(RunFailure) as raised:
-        asyncio.run(core.run(request(cascade, storage, output_path="map.npz")))
+        asyncio.run(core.run(request(cascade, storage, output_dir="map")))
 
     assert raised.value.code == FailureCode.MODEL_FAILED
     assert models["second"].calls >= 3
-    assert (storage / "map.npz").read_bytes() == b"the previous map"
-    assert files(storage) == ["map.npz", "slide.tiff"]
+    assert list((storage / "map").iterdir()) == []
+    assert files(storage) == ["slide.tiff"]
 
 
 def test_cancelling_a_run_in_its_second_stage_leaves_nothing_behind(
@@ -553,7 +563,7 @@ def test_progress_across_both_stages_reaches_the_provider_in_order_and_ends_at_o
         progress_interval_seconds=0.001,
     )
 
-    asyncio.run(core.run(request(cascade, storage, output_path="map.npz")))
+    asyncio.run(core.run(request(cascade, storage, output_dir="map")))
 
     assert sent == sorted(sent)
     # Full once, at the end; a share of half belongs to each stage before it.

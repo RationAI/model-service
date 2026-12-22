@@ -121,7 +121,7 @@ kubectl logs -n <namespace> -l ray.io/node-type=worker --tail=500
 
 - The model loaded into memory + the input batch size exceeds the container's memory limit.
 - **Physical vs Logical Mismatch**: Ray was told the replica needs 2GB, so it scheduled it on a node, but the actual Python process used 4GB, causing Kubernetes to kill it.
-- The control plane passes its 512 MiB default limit.
+- The control plane passes its 1 GiB default limit.
 
 ### Fix
 
@@ -298,7 +298,7 @@ Then upload `merged-unified-model.onnx` to MLflow. Your server needs enough RAM 
 
 - 422 about the shared-storage root: list the root in `sharedStorageRoots`, and mount the shared volume at the same path in the control plane and in every worker.
 - 429 `pipeline_runner_backpressure`: retry after `Retry-After`, or use `/schedule`, which waits. To take more runs at once, raise the runner's `max_ongoing_requests`, `max_queued_requests` or `max_replicas`.
-- 503 `pipeline_runner_unavailable`: the run may have happened. Check for the output file, then retry.
+- 503 `pipeline_runner_unavailable`: the run may have happened. Check for the output directory, then retry.
 - 503 `scheduling_unavailable`: check that PostgreSQL, or for an EMPAIA job the App Service, answers.
 
 ## A Run or Execution Failed
@@ -318,7 +318,7 @@ Then upload `merged-unified-model.onnx` to MLflow. Your server needs enough RAM 
 - `run_deadline_exceeded`, `execution_deadline_exceeded`: The run or the execution ran out of time, most often waiting for a model that never became ready.
 - `run_outcome_unknown` (retried): The connection to the runner broke after the run was sent, typically when a worker pod is replaced, or the runner's answer could not be read.
 - `processing_attempts_exhausted`, `provider_finish_attempts_exhausted`: Attempts or deliveries were abandoned too often because their control-plane pod died or lost its lease.
-- `output_unavailable`: The control plane could not move the output to `output_path`.
+- `output_unavailable`: The control plane could not move the output directory to `output_dir`, for example because it got files meanwhile.
 
 ### Fix
 

@@ -2,7 +2,7 @@
 
 Copy to `src/components/transforms/<name>.py` and replace
 `my_component`, `MyComponent` and the placeholders in <angle brackets>.
-A transform that needs its items' placements, band or the run starts from
+A transform that needs its items' placements or other arguments starts from
 `item_transform.py` instead.
 """
 

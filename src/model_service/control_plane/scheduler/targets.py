@@ -48,8 +48,3 @@ class ExecutionTarget:
             pipeline_digest=resolved.digest,
             pipeline=resolved.document,
         )
-
-    @property
-    def output(self) -> str:
-        """The name of the output the resolved document writes."""
-        return str(self.pipeline["output"])

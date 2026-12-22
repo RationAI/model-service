@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 
 
 class PrimitivePublisher(Publisher):
-    """Posts one scalar as the primitive type the pipeline names.
+    """Posts one scalar as the primitive type the pipeline names, on the app's slide.
 
     The value must fit the type: a bool is not an integer, a float takes
     whole numbers, and an empty string is refused. It is checked before
@@ -37,15 +37,15 @@ class PrimitivePublisher(Publisher):
     example_options: ClassVar[dict[str, Any]] = {"type": "float"}
 
     def io_fragment(self, item: EmpaiaOutput) -> dict[str, Any]:
-        """Declare a primitive of the named type.
+        """Declare a primitive of the named type on the app's slide.
 
         Args:
-            item: The output.
+            item: The output; `slide` names the app's slide.
 
         Returns:
-            E.g. `{"type": "float"}`.
+            E.g. `{"type": "float", "reference": "io.slide"}`.
         """
-        return {"type": self.options.type}
+        return {"type": self.options.type, "reference": f"io.{item.slide}"}
 
     async def prepare(
         self,
@@ -67,7 +67,8 @@ class PrimitivePublisher(Publisher):
 
         Raises:
             EmpaiaGatewayError: Not retryable if the file is unreadable or the
-                value does not fit the type.
+                value does not fit the type; as the gateway raises it if
+                reading slide info fails.
         """
         kind = PrimitiveType(self.options.type)
         try:
@@ -80,7 +81,8 @@ class PrimitivePublisher(Publisher):
             raise EmpaiaGatewayError.invalid(
                 f"EMPAIA output {item.name!r} must be a {kind} value"
             )
-        body = primitive_body(item.name, gateway.job_id, kind, scalar)
+        slide = await gateway.slide_info(item.slide)
+        body = primitive_body(item.name, gateway.job_id, slide.id, kind, scalar)
 
         async def commit() -> None:
             """Post the prepared primitive."""
@@ -90,13 +92,14 @@ class PrimitivePublisher(Publisher):
 
 
 def primitive_body(
-    name: str, job_id: str, kind: PrimitiveType, scalar: value.Scalar
+    name: str, job_id: str, slide_id: str, kind: PrimitiveType, scalar: value.Scalar
 ) -> Any:
     """The SDK's request model of a primitive output, created by the job.
 
     Args:
         name: The EMPAIA output key.
         job_id: The job, recorded as the creator.
+        slide_id: The slide the primitive references.
         kind: The primitive type.
         scalar: A value that fits it.
 
@@ -116,5 +119,7 @@ def primitive_body(
             "value": scalar,
             "creator_id": job_id,
             "creator_type": "job",
+            "reference_id": slide_id,
+            "reference_type": "wsi",
         }
     )

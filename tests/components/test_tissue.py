@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 import numpy as np
 from ratiopath.openslide import OpenSlide
 
-from components import InvalidInvocation, Placement, Validity
+from components import InvalidInvocation, Mask, Placement
 from components.slides import tissue
 from tests.components.helpers import fake_slide
 
@@ -63,7 +63,7 @@ class TissueTests(unittest.TestCase):
         # Level 0 tile at (300, 300) of 200 px: tissue (400..1200) covers a quarter of it.
         with OpenSlide(str(self.path)) as slide:
             width, height = slide.level_dimensions[0]
-            band = Validity().narrow_raster(
+            mask = Mask(
                 tissue.find_tissue(slide).pixels,
                 level := Placement(
                     0, 0, 0, width, height, 1.0, (width, height), (0.5, 0.5)
@@ -73,7 +73,7 @@ class TissueTests(unittest.TestCase):
         def tile(x: int, y: int) -> Placement:
             return replace(level, x=x, y=y, width=200, height=200)
 
-        self.assertTrue(band.passes(tile(300, 300), 0.0))
-        self.assertFalse(band.passes(tile(300, 300), 0.6))
-        self.assertTrue(band.passes(tile(500, 500), 0.6))
-        self.assertFalse(band.passes(tile(0, 0), 0.0))
+        self.assertTrue(mask.passes(tile(300, 300), 0.0))
+        self.assertFalse(mask.passes(tile(300, 300), 0.6))
+        self.assertTrue(mask.passes(tile(500, 500), 0.6))
+        self.assertFalse(mask.passes(tile(0, 0), 0.0))

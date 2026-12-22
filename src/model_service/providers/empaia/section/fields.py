@@ -88,7 +88,7 @@ class EmpaiaFields(_Strict):
     )
     outputs: dict[str, dict[str, Any]] = Field(
         min_length=1,
-        description="EAD type per published pipeline output, `{type: <type>, …options}`.",
+        description="EAD type per published pipeline value, in publishing order, `{type: <type>, …options}`.",
     )
     viewer: ViewerConfig = Field(
         default_factory=ViewerConfig,

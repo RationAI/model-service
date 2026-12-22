@@ -152,11 +152,12 @@ def test_a_loader_in_a_pipeline_says_where_it_belongs(root: Path) -> None:
     write(
         root,
         "pipelines/p1.yaml",
-        "steps: [{use: slow_tiles}, {use: local_file}, {model: m1}]\noutput: scores\n",
+        "inputs: {slide: {type: slide}}\n"
+        "steps: [{step: slow_tiles, from: {slide: slide}}, {step: local_file}]\n",
     )
 
     error = next(e for e in errors(root) if e.file == "catalog/pipelines/p1.yaml")
-    assert error.path == "steps[1].use"
+    assert error.path == "steps[1].step"
     assert "local_file" in error.what and "loader:" in str(error)
 
 
@@ -278,8 +279,12 @@ def test_a_pipeline_calling_a_broken_model_gets_no_second_error(root: Path) -> N
     write(root, "models/m1.yaml", MODEL)
     write(root, "models/broken.yaml", "input: {type: image, shape: [3, 8, 8]}\n")
     pipeline = """
-        steps: [{{use: slow_tiles}}, {{model: {model}}}]
-        output: scores
+        inputs: {{slide: {{type: slide}}}}
+        steps:
+          - foreach: {{step: slow_tiles, from: {{slide: slide}}}}
+            do: [{{model: {model}}}]
+            combine: {{step: logged_stitch}}
+            publish: scores
     """
     write(root, "pipelines/on-broken.yaml", pipeline.format(model="broken"))
     write(root, "pipelines/unknown.yaml", pipeline.format(model="m9"))
@@ -287,7 +292,7 @@ def test_a_pipeline_calling_a_broken_model_gets_no_second_error(root: Path) -> N
     (error,) = [e for e in errors(root) if e.file.startswith("catalog/pipelines/")]
     assert (error.file, error.path) == (
         "catalog/pipelines/unknown.yaml",
-        "steps[1].model",
+        "steps[0].do[0].model",
     )
     assert "m9" in error.what
 

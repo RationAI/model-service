@@ -26,14 +26,15 @@ if TYPE_CHECKING:
 class Stack(Gather):
     """Stacks each tile's embedding as a row of one table.
 
-    `steps: [tiles, <encoder>, stack]`; as the last step it makes the
-    pipeline's `embedding_table` file. Tiles arrive in key order, so the rows
-    follow the grid row by row, and tiles the split skipped have no row. A
-    table with no tile is empty. The item it gives holds a `TableFile`, the
-    path to the finished file, not the rows.
+    `combine: {step: stack}` after a `tiles` loop over an encoder; published, it
+    makes the pipeline's `embedding_table` file. Tiles arrive in key order, so
+    the rows follow the grid row by row, and tiles the split skipped have no
+    row. A table with no tile is empty. The item it gives holds a `TableFile`,
+    the path to the finished file, not the rows.
     """
 
     name = "stack"
+    main: ClassVar[str] = "embeddings"
     takes: ClassVar[Value] = Value(
         type="embedding", dtype="float32", shape=(None, None)
     )

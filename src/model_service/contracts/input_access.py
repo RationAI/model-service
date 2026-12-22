@@ -38,14 +38,14 @@ class InputAccess(ABC):
         ...
 
     @abstractmethod
-    def output_path(self, relative_path: str) -> Path:
-        """Resolve an output's relative path to the local file to write.
+    def output_dir(self, relative_path: str) -> Path:
+        """Resolve an output directory's relative path to the local directory to write.
 
         Args:
-            relative_path: Output path relative to the invocation's output location.
+            relative_path: Directory path relative to the invocation's output location.
 
         Returns:
-            Local path the run writes the artifact to.
+            Local path of the directory the run writes the published values to.
         """
         ...
 

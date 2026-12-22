@@ -1,20 +1,25 @@
 # yaml-language-server: $schema=../.schemas/pipelines.schema.json
 summary: Scores each tile of a prostate slide for carcinoma into a heatmap.
+inputs:
+  slide: {type: slide}
+  region_of_interest: {type: regions, required: false}
 parameters:
   stride_fraction: {default: 0.5}
   min_valid_fraction: {default: 0.0}
 steps:
-  - {use: tissue_otsu}
-  - {use: roi}
-  - use: tiles
-    tile_size: 224
-    mpp: 0.5
-    stride_fraction: {parameter: stride_fraction}
-    min_valid_fraction: {parameter: min_valid_fraction}
-  - {model: virchow2}
-  - {model: prostate-carcinoma-virchow2-1}
-  - {use: stitch}
-output: heatmap
+  - {step: tissue_otsu, from: {slide: slide}, keep_as: tissue}
+  - foreach:
+      step: tiles
+      from: {slide: slide, masks: [tissue], regions: region_of_interest}
+      tile_size: 224
+      mpp: 0.5
+      stride_fraction: {parameter: stride_fraction}
+      min_valid_fraction: {parameter: min_valid_fraction}
+    do:
+      - {model: virchow2}
+      - {model: prostate-carcinoma-virchow2-1}
+    combine: {step: stitch}
+    publish: heatmap
 # The prostate carcinoma app; the control plane registers it. Standalone only for
 # now: a pathologist starts it on a slide. Preprocessing (EMPAIA runs the app on
 # every new slide with the tags below) can be turned on once the heatmaps are checked:
@@ -35,7 +40,7 @@ providers:
       heatmap: {type: continuous_pixelmap}
     # The AigoPath case browser's display settings (xOpat shader and its params).
     # threshold: the tile threshold selected for the model, 0.80, assuming the
-    # shader takes it in percent as prostate-heatmap's 65 suggests (to confirm).
+    # shader takes it in percent as prostate-cancer's 65 suggests (to confirm).
     viewer:
       outputs:
         heatmap:

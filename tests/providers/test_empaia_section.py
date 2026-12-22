@@ -7,19 +7,27 @@ from pathlib import Path
 import pytest
 
 from model_service.catalog import CatalogError, CatalogInvalid
+from model_service.providers.empaia.ead.apps import generate_ead
 from tests.support.catalogs import load_catalog
 from tests.support.pipeline_catalog import REGISTRY, model_file, write
 
 
 APP = """
+    inputs:
+      slide: {type: slide}
+      region_of_interest: {type: regions, required: false}
     parameters:
       stride_fraction: {default: 0.5}
     steps:
-      - {use: roi}
-      - {use: tiles, tile_size: 64, mpp: 0.5, stride_fraction: {parameter: stride_fraction}}
-      - {model: m1}
-      - {use: stitch}
-    output: heatmap
+      - foreach:
+          step: tiles
+          from: {slide: slide, regions: region_of_interest}
+          tile_size: 64
+          mpp: 0.5
+          stride_fraction: {parameter: stride_fraction}
+        do: [{model: m1}]
+        combine: {step: stitch}
+        publish: heatmap
     providers:
       empaia:
         name: Test heatmap
@@ -55,8 +63,8 @@ FILE = "catalog/pipelines/a1.yaml"
     [
         pytest.param(
             (
-                "{use: roi}",
-                "{use: roi, required: true}",
+                "region_of_interest: {type: regions, required: false}",
+                "region_of_interest: {type: regions}",
             ),
             "modes.preprocessing",
             "region_of_interest",
@@ -202,3 +210,52 @@ def test_a_multi_channel_grid_with_its_channels_named_loads(root: Path) -> None:
     )
 
     load_catalog(root, registry=REGISTRY)
+
+
+SEVERAL = APP.replace(
+    "        publish: heatmap",
+    "        keep_as: scores\n        publish: heatmap\n"
+    "      - {step: max, from: {scores: scores}, publish: peak}",
+).replace(
+    "          heatmap: {type: continuous_pixelmap}",
+    "          peak: {type: float}\n          heatmap: {type: continuous_pixelmap}",
+)
+
+
+def test_the_app_publishes_every_listed_value_in_the_order_listed(root: Path) -> None:
+    write(root, "pipelines/a1.yaml", SEVERAL)
+
+    pipeline = load_catalog(root, registry=REGISTRY).pipelines["a1"]
+    ead = generate_ead(pipeline)
+
+    assert ead["modes"]["standalone"]["outputs"] == ["peak", "heatmap"]
+    assert {"peak", "heatmap"} <= set(ead["io"])
+
+
+def test_a_published_value_may_stay_out_of_the_app(root: Path) -> None:
+    write(
+        root,
+        "pipelines/a1.yaml",
+        SEVERAL.replace("          peak: {type: float}\n", ""),
+    )
+
+    pipeline = load_catalog(root, registry=REGISTRY).pipelines["a1"]
+
+    assert list(pipeline.outputs) == ["heatmap", "peak"]
+    assert list(generate_ead(pipeline)["modes"]["standalone"]["outputs"]) == ["heatmap"]
+
+
+def test_an_output_the_pipeline_does_not_publish_is_refused(root: Path) -> None:
+    write(
+        root,
+        "pipelines/a1.yaml",
+        APP.replace(
+            "          heatmap: {type: continuous_pixelmap}",
+            "          heatmap: {type: continuous_pixelmap}\n          peak: {type: float}",
+        ),
+    )
+
+    (error,) = errors(root)
+
+    assert (error.file, error.path) == (FILE, "providers.empaia.outputs.peak")
+    assert "peak" in error.what and "heatmap" in error.fits

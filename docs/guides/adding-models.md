@@ -176,10 +176,12 @@ A pipeline calls the foundation model first, then passes its output to your head
 
 ```yaml
 steps:
-  - {use: tiles, tile_size: 224, mpp: 0.5}
-  - {model: virchow2}
-  - {model: tissue-head}
-  - {use: stitch}
+  - foreach: {step: tiles, from: {slide: slide}, tile_size: 224, mpp: 0.5}
+    do:
+      - {model: virchow2}
+      - {model: tissue-head}
+    combine: {step: stitch}
+    publish: heatmap
 ```
 
 The check can't tell two encoders with the same output shape apart, so pairing the head with the right encoder is up to you.
@@ -192,7 +194,9 @@ When predicting on an entire Whole-Slide Image (WSI):
 
 1. **Heatmaps:** If your model's WSI output should be a spatial heatmap (e.g., probability maps or segmentation masks overlaying the WSI), you **do not need to implement WSI logic**. A pipeline file with a `tiles` step, your model and a `stitch` step tiles the slide, aggregates all localized predictions and writes one score map. See [Adding New Pipelines](adding-pipelines.md).
 
-2. **Custom WSI Aggregations (Non-Heatmap Outputs):** If your model generates something else across the entire slide (for example, a single slide-level scalar score, custom tabular statistics, embedded feature bags), check the gathers in [Components](../reference/components.md#gathers) first: `stack` already collects embeddings into a table. If none fits, write a gather, and a value type for its output file, with [Writing Components](writing-components.md).
+2. **Slide-level numbers:** A single number about the slide, such as the highest score, comes from the `max` or `mean` step over the stitched map; see [Numbers About a Slide](adding-pipelines.md#numbers-about-a-slide).
+
+3. **Custom WSI Aggregations (Non-Heatmap Outputs):** If your model generates something else across the entire slide (for example, custom tabular statistics or embedded feature bags), check the gathers in [Components](../reference/components.md#gathers) first: `stack` already collects embeddings into a table. If none fits, write a gather, and a value type for its output file, with [Writing Components](writing-components.md).
 
 ## Environment Patches
 

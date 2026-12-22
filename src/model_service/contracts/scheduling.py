@@ -188,8 +188,6 @@ class ProviderSuccess:
     """Give provider finish the durable result to publish."""
 
     result: RunResult
-    # The pipeline's output, by name: what the provider publishes.
-    output: str
 
 
 @dataclass(frozen=True, slots=True)

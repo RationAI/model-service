@@ -8,13 +8,21 @@ from typing import TYPE_CHECKING, Annotated, Any, ClassVar
 import numpy as np
 from pydantic import Field
 
-from components import Contract, InvalidInvocation, Items, ItemTransform, Options, Value
+from components import (
+    SLIDE,
+    Contract,
+    Items,
+    ItemTransform,
+    Options,
+    Placement,
+    Value,
+)
 
 
 if TYPE_CHECKING:
     from ratiopath.openslide import OpenSlide
 
-    from components import RunContext
+    from components import Others
 
 
 class ReadLevelOptions(Options):
@@ -42,18 +50,19 @@ class ReadLevelOptions(Options):
 class ReadLevel(ItemTransform):
     """Reads the slide level closest to `mpp` as one RGB image.
 
-    `steps: [read_level, <whole-slide model>]` gives a model the whole level
-    instead of tiles. The model must declare that level's exact size, so this
-    suits fixed-size slides until model inputs can have a free spatial size.
-    The image is held in memory, so the level must fit: a
-    level above the size tissue detection allows is refused. The item is
-    placed over that level at scale 1.
+    `{step: read_level, from: {slide: slide}}` then a model step gives a model
+    the whole level instead of tiles. The model must declare that level's exact
+    size, so this suits fixed-size slides until model inputs can have a free
+    spatial size. The image is held in memory, so the level must fit: a level
+    above `MAX_PIXELS` is refused. The item is placed over that level at scale
+    1.
     """
 
     name = "read_level"
+    main: ClassVar[str] = "slide"
     Options = ReadLevelOptions
     example_options: ClassVar[dict[str, Any]] = {"mpp": 0.5}
-    takes: ClassVar[Value] = Value(type="slide", dtype="object", count="one")
+    takes: ClassVar[Value] = SLIDE
     gives: ClassVar[Value] = Value(
         type="image", dtype="uint8", shape=(3, None, None), count="one"
     )
@@ -72,16 +81,16 @@ class ReadLevel(ItemTransform):
         gives = replace(contract.gives, resolution=self.options.mpp)
         return replace(contract, gives=gives)
 
-    def transform(self, items: Items, run: RunContext) -> Items:
+    def transform(self, items: Items, others: Others) -> Items:
         """Read the slide's level and place the image over it.
 
         Args:
             items: The one item whose data is the open slide.
-            run: The run's artifacts, for the level's size and resolution.
+            others: Unused.
 
         Returns:
-            One item with the slide's key and band, the image and its
-            placement on the level read.
+            One item with the slide's key, the image and its placement on the
+            level read.
 
         Raises:
             InvalidInvocation: No level is near `mpp`, or the level is too
@@ -89,9 +98,7 @@ class ReadLevel(ItemTransform):
         """
         (slide,), (key,) = items.values, items.keys
         level, image = self._read(slide)
-        return Items.one(
-            image, run.level_placement(level), key=key, validity=items.validity
-        )
+        return Items.one(image, Placement.of_level(slide, level), key=key)
 
     def _read(self, slide: OpenSlide) -> tuple[int, np.ndarray]:
         """Read the level closest to `mpp`.
@@ -104,18 +111,10 @@ class ReadLevel(ItemTransform):
 
         Raises:
             InvalidInvocation: If no level is near `mpp`, or the level has more
-                pixels than tissue detection reads.
+                pixels than can be read whole.
         """
-        from components.slides.tile_reader import level_for_mpp
-        from components.slides.tissue import MAX_PIXELS
+        from components.slides.tile_reader import level_for_mpp, read_whole_level
 
         level = level_for_mpp(slide, self.options.mpp)
-        width, height = slide.level_dimensions[level]
-        if width * height > MAX_PIXELS:
-            raise InvalidInvocation(
-                f"the slide's level closest to {self.options.mpp:g} µm/px is "
-                f"{width}x{height} px, more than can be read whole; ask for a "
-                "coarser `mpp`"
-            )
-        rgb = slide.read_tile(0, 0, width, height, level)
+        rgb = read_whole_level(slide, level)
         return level, np.ascontiguousarray(rgb.transpose(2, 0, 1))

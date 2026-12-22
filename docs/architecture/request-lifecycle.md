@@ -1,6 +1,6 @@
 # Request Lifecycle in Detail
 
-This document traces the path of a single inference request through the Model Service stack, from the external HTTP client down to the Ray Core task execution, and then the path of a pipeline run, from the control plane to the output file.
+This document traces the path of a single inference request through the Model Service stack, from the external HTTP client down to the Ray Core task execution, and then the path of a pipeline run, from the control plane to the output files.
 
 It also highlights **where requests queue** and which settings control queueing vs rejection.
 
@@ -164,7 +164,7 @@ A run past its deadline fails with `execution_deadline_exceeded`.
 
 1.  **Ask each model what it runs**: The runner calls `describe()` on every model and waits up to `model_wait_seconds` for an answer. No answer in time sends the run back as `429` `model_not_ready`. A digest other than the document's is the retryable `model_contract_mismatch`; pinned weights are part of the digest.
 2.  **Open the inputs**: The provider turns each input into a local file.
-3.  **Run the stages**: A split cuts one item into tiles, the tiles flow through the stage's transforms and model, and a gather collects the results for the next stage. A bounded number of tiles is in flight ([Tiles in Flight per Run](queues-and-backpressure.md#5-tiles-in-flight-per-run-max_concurrent_tasks)).
+3.  **Run the steps**: The run reads its inputs into a value store and runs the top-level steps in order. A loop's split cuts one item into tiles, the tiles flow through the loop's transforms and model, and a gather collects the results into one value. Each value is released after the last step that reads it, and the published value is written as its step ends. A bounded number of tiles is in flight ([Tiles in Flight per Run](queues-and-backpressure.md#5-tiles-in-flight-per-run-max_concurrent_tasks)).
 
 ### 4. Model Calls
 
@@ -181,10 +181,10 @@ Each tile is one `infer()` call and follows the model-call path above, from [ste
 
 **Component**: Pipeline runner, then the control plane's provider.
 
-1.  **Write**: The runner writes the final item atomically. A failed run leaves the destination as it was.
-2.  **Deliver** (scheduled run only): The result is stored, then the provider delivers it: shared storage moves the file to `output_path`; EMPAIA publishes it to the App Service. A failed delivery is retried without running the pipeline again.
+1.  **Write**: The runner writes each published value into a staging directory and renames it to the destination in one step. A failed run leaves the destination as it was.
+2.  **Deliver** (scheduled run only): The result is stored, then the provider delivers it: shared storage renames the attempt's output directory to `output_dir`; EMPAIA publishes the values `providers.empaia.outputs` lists, in that order, to the App Service. A failed delivery is retried without running the pipeline again.
 
-Delivery is at least once: the pipeline may run again from the first tile, but the execution ends with one result at one path.
+Delivery is at least once: the pipeline may run again from the first tile, but the execution ends with one set of output files at one path.
 
 ### What a Deploy or a Lost Replica Does to a Run
 

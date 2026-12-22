@@ -26,7 +26,7 @@ from model_service.providers.empaia.jobs.routes import create_router
 from tests.support.app import create_app
 
 
-SUBMIT = "/v1/empaia/pipelines/prostate-heatmap"
+SUBMIT = "/v1/empaia/pipelines/prostate-cancer"
 TOKEN = "secret-job-token"
 JOB = {
     "app_api": "https://app-service.example/v3/",
@@ -38,7 +38,7 @@ JOB = {
 def view(status: ExecutionStatus, **fields: object) -> ExecutionView:
     return ExecutionView(
         id="execution-1",
-        pipeline_id="prostate-heatmap",
+        pipeline_id="prostate-cancer",
         models=["prostate-classifier-1"],
         pipeline_digest="digest",
         status=status,
@@ -95,7 +95,7 @@ class EmpaiaRouteTests(unittest.IsolatedAsyncioTestCase):
             scheduler.requests,
             [
                 PipelineScheduleRequest(
-                    pipeline_id="prostate-heatmap",
+                    pipeline_id="prostate-cancer",
                     provider="empaia",
                     body={
                         "installation_id": "https://app-service.example/v3",

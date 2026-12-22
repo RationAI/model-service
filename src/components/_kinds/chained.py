@@ -19,7 +19,9 @@ from components._kinds.slot import Slot
 
 
 if TYPE_CHECKING:
-    from components._kinds.items import Producer
+    from collections.abc import Mapping
+
+    from components._kinds.items import Items, Producer
     from components._kinds.problems import Problem
     from components._kinds.values import Count, Value
 
@@ -37,12 +39,98 @@ class Contract:
     gives: Value
 
 
+@dataclass(frozen=True)
+class Argument:
+    """A value a component reads at run time, bound by a step's `from:`.
+
+    Attributes:
+        value: What it takes; `value.optional` makes it `X?`, which takes `None`.
+        many: Whether `from:` binds a list of names, as `masks: [tissue, positive]`;
+            an omitted list is empty.
+    """
+
+    value: Value
+    many: bool = False
+
+    @property
+    def required(self) -> bool:
+        """Whether `from:` must bind it: not a list and not `X?`."""
+        return not (self.many or self.value.optional)
+
+
+class Others:
+    """The values a step bound to its arguments other than the main one.
+
+    Ask by the kind of argument the component declared: `one` for a required
+    argument, `optional` for an `X?` that may be left out, `many` for a list.
+    """
+
+    def __init__(
+        self,
+        single: Mapping[str, Items | None] | None = None,
+        lists: Mapping[str, tuple[Items, ...]] | None = None,
+    ) -> None:
+        """Hold the values.
+
+        Args:
+            single: Each single argument's item; None for an `X?` left out.
+            lists: Each list argument's items.
+        """
+        self._single = single or {}
+        self._lists = lists or {}
+
+    def one(self, name: str) -> Items:
+        """The item of a required argument.
+
+        Args:
+            name: The argument.
+
+        Returns:
+            Its item.
+        """
+        value = self._single[name]
+        assert value is not None
+        return value
+
+    def optional(self, name: str) -> Items | None:
+        """The item of an `X?` argument.
+
+        Args:
+            name: The argument.
+
+        Returns:
+            Its item; None when it was left out or not given.
+        """
+        return self._single.get(name)
+
+    def many(self, name: str) -> tuple[Items, ...]:
+        """The items of a list argument.
+
+        Args:
+            name: The argument.
+
+        Returns:
+            Its items; empty when it was left out.
+        """
+        return self._lists.get(name, ())
+
+
+RESERVED = frozenset(
+    {"step", "model", "from", "keep_as", "publish", "foreach", "do", "combine"}
+)
+"""Keys of a pipeline step that no component option may use."""
+
+
 class Chained(Component):
     """A component in a pipeline's chain: it takes a value and gives one.
 
     Attributes:
-        takes: The value it takes.
+        takes: The value its main argument takes.
         gives: The value it gives.
+        main: The name of the main argument, which `takes` describes: a step
+            without `from:` takes it from the step above, and `from:` binds it
+            to exactly one name.
+        others: Its other arguments, by name, in order.
         counts: The item counts a kind's `takes` and `gives` must declare,
             e.g. one and many for a split; None for the transform kind,
             whose components keep the count (`ItemTransform` checks it).
@@ -51,20 +139,32 @@ class Chained(Component):
     declares: ClassVar[tuple[str, ...]] = ("takes", "gives")
     takes: ClassVar[Value]
     gives: ClassVar[Value]
+    main: ClassVar[str] = "value"
+    others: ClassVar[Mapping[str, Argument]] = {}
     counts: ClassVar[tuple[Count, Count] | None] = None
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         """Check a concrete component declares the item counts of its kind.
 
         Raises:
-            TypeError: If `takes` or `gives` declares another count.
+            TypeError: If `takes` or `gives` declares another count, or an
+                option or argument is named like a step key or twice.
         """
         super().__init_subclass__(**kwargs)
-        if (
-            "name" in cls.__dict__
-            and cls.counts is not None
-            and (cls.takes.count, cls.gives.count) != cls.counts
+        if "name" not in cls.__dict__:
+            return
+        if clash := sorted(
+            RESERVED & {*cls.Options.model_fields, cls.main, *cls.others}
         ):
+            raise TypeError(
+                f"{cls.__qualname__}: {', '.join(clash)} is a step key, not a "
+                "name for an option or an argument"
+            )
+        if cls.main in cls.others:
+            raise TypeError(
+                f"{cls.__qualname__}: argument {cls.main!r} is declared twice"
+            )
+        if cls.counts is not None and (cls.takes.count, cls.gives.count) != cls.counts:
             takes, gives = (_items(count) for count in cls.counts)
             raise TypeError(
                 f"{cls.__qualname__} is a {cls.kind}: `takes` must be {takes} and "
@@ -118,13 +218,24 @@ class Chained(Component):
         """
         return producer
 
-    def inputs(self) -> dict[str, bool]:
-        """The run inputs this component reads beside the slide; they may follow from options.
+    def arguments(self, incoming: Value) -> dict[str, Argument]:
+        """The arguments a step binds, options filled in, the main one first.
+
+        Args:
+            incoming: The value bound to the main argument.
 
         Returns:
-            Input name (e.g. `region_of_interest`) to whether it is required.
+            Argument name to what it takes.
         """
-        return {}
+        return {self.main: Argument(self.link(incoming).takes), **self.others}
+
+    def as_step(self) -> dict[str, Any]:
+        """The component as a pipeline step with every option written out.
+
+        Returns:
+            `step` and every option, defaults included, as JSON values.
+        """
+        return {"step": self.name, **self.options.model_dump(mode="json")}
 
     def models(self) -> tuple[()]:
         """The models a pipeline step calls.
