@@ -17,8 +17,9 @@ All model endpoints receive and return data over HTTP using `POST` requests. To 
 | **Breast Carcinoma**      | `/breast-carcinoma-virchow2-1` | Binary Classification of Embeddings |
 | **Colorectal Carcinoma**  | `/colorectal-carcinoma-virchow2-1` | Binary Classification of Embeddings |
 | **Prostate Carcinoma**    | `/prostate-carcinoma-virchow2-1` | Binary Classification of Embeddings |
+| **Prostate Gleason**      | `/prostate-gleason-virchow2-1` | Multi-class Classification of Embeddings |
 
-The routes are on Ray Serve, the Service `<release>-serve-svc` on port 8000. One request carries one tile; the replica batches concurrent requests itself. Whole slides go through a [pipeline](#6-pipelines) on the control plane.
+The routes are on Ray Serve, the Service `<release>-serve-svc` on port 8000. One request carries one tile; the replica batches concurrent requests itself. Whole slides go through a [pipeline](#7-pipelines) on the control plane.
 
 ### Request Format
 
@@ -93,7 +94,14 @@ Binary classifiers of carcinoma for `breast`, `colorectal` and `prostate` tissue
 - **Input**: Virchow2's two embedding vectors, `float32`, shape `(2, 1280)`.
 - **Output**: A carcinoma score in 0..1, shape `(1, 1, 1)`. A tile counts as positive from 0.95 (breast), 0.996 (colorectal) or 0.80 (prostate).
 
-### 6. Pipelines
+### 6. Prostate Gleason Classifier (`/prostate-gleason-virchow2-1`)
+
+Classifies a prostate tile as benign, Gleason pattern 3, or Gleason pattern 4 and above. It takes Virchow2's output, not a tile.
+
+- **Input**: Virchow2's two embedding vectors, `float32`, shape `(2, 1280)`.
+- **Output**: One score in 0..1 per class, in that order, shape `(3, 1, 1)`.
+
+### 7. Pipelines
 
 Pipelines run a model over a whole slide and write output files. They run through the control plane, not a Serve route: [HTTP API](guides/http-api.md) shows how to start one and read its output.
 
@@ -105,7 +113,8 @@ Pipelines run a model over a whole slide and write output files. They run throug
 | `breast-carcinoma-heatmap` | `virchow2`, `breast-carcinoma-virchow2-1` | `heatmap`, a `score_grid` |
 | `colorectal-carcinoma-heatmap` | `virchow2`, `colorectal-carcinoma-virchow2-1` | `heatmap`, a `score_grid` |
 | `prostate-carcinoma-heatmap` | `virchow2`, `prostate-carcinoma-virchow2-1` | `heatmap`, a `score_grid` |
+| `prostate-gleason-virchow2-heatmap` | `virchow2`, `prostate-gleason-virchow2-1` | `heatmap`, a `score_grid` with one channel per class |
 | `virchow2-embeddings` | `virchow2` | `embeddings`, an [`embedding_table`](reference/formats.md#embedding_table) (`.h5`) |
 | `prov-gigapath-embeddings` | `prov-gigapath` | `embeddings`, an `embedding_table` |
 
-`prostate-cancer` and the three carcinoma heatmaps are also offered as [EMPAIA apps](architecture/empaia.md).
+`prostate-cancer`, the three carcinoma heatmaps and the Gleason heatmap are also offered as [EMPAIA apps](architecture/empaia.md).

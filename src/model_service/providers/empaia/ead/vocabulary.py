@@ -8,9 +8,16 @@ from __future__ import annotations
 
 import math
 from enum import StrEnum
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    field_validator,
+    model_validator,
+)
 
 from model_service.providers.empaia.tags import STAINS, TISSUES
 
@@ -63,20 +70,37 @@ class ViewerShader(BaseModel):
     """An xOpat shader for an output.
 
     Attributes:
-        type: The shader, e.g. `heatmap` or `colormap`.
+        type: The shader, e.g. `heatmap`, or `group` for several layers.
         params: The shader's parameters.
+        shaders: Groups: the layers, by a name of the author's choice.
+        order: Groups: the layers drawn, in drawing order.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     type: str = Field(
-        min_length=1, description="The shader, e.g. `heatmap` or `colormap`."
+        min_length=1,
+        description=(
+            "The shader, e.g. `heatmap`, or `group` to draw the output as several layers."
+        ),
     )
     params: dict[str, JsonValue] | None = Field(
         None,
         description=(
             'The shader\'s parameters, e.g. `{threshold: 65, color: "#ffff00"}`: '
             "numbers, strings, booleans or lists of them."
+        ),
+    )
+    shaders: dict[str, ViewerLayer] | None = Field(
+        None,
+        min_length=1,
+        description="Groups: the layers, by a name of your choice; all draw this output.",
+    )
+    order: list[str] | None = Field(
+        None,
+        description=(
+            "Groups: keys of `shaders` in drawing order; a layer left out is not "
+            "drawn. Defaults to the order they are written in."
         ),
     )
 
@@ -106,6 +130,44 @@ class ViewerShader(BaseModel):
                     "boolean or a list of them"
                 )
         return params
+
+    @model_validator(mode="after")
+    def _layers(self) -> Self:
+        """Refuse layers xOpat would leave out without an error.
+
+        Returns:
+            The shader.
+
+        Raises:
+            ValueError: If a group has no layers, another shader has some, or
+                `order` names a layer that is not there.
+        """
+        if (self.type == "group") != (self.shaders is not None):
+            raise ValueError("a `group` shader, and no other, needs `shaders`")
+        unknown = sorted(set(self.order or ()) - set(self.shaders or ()))
+        if unknown:
+            raise ValueError(f"`order` names no layer of `shaders`: {unknown}")
+        return self
+
+
+class ViewerLayer(ViewerShader):
+    """One layer of a `group` shader; the case browser connects it to the output's data.
+
+    Attributes:
+        name: The layer's name shown to the user.
+        visible: Whether the layer is on when the overlay is first shown.
+    """
+
+    name: str | None = Field(
+        None, min_length=1, description="The layer's name shown to the user."
+    )
+    visible: bool | None = Field(
+        None, description="Whether the layer is on when the overlay is first shown."
+    )
+
+
+# `shaders` names a class defined after ViewerShader.
+ViewerShader.model_rebuild()
 
 
 class ViewerInput(_ViewerEntry):

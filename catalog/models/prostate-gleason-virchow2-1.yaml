@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=../.schemas/models.schema.json
+# Prostate carcinoma Gleason pattern classification head on top of Virchow2 embeddings
+# Each patch is classified either as benign, Gleason pattern 3, or Gleason pattern 4+
+
+loader: {use: mlflow, uri: "mlflow-artifacts:/173/5a3116082e7e436b84e2ce94304708ee/artifacts/model/Virchow2LinearProbeMMCI2k", sha256: 3c67b499e0a8fa26e4a1964040eabb6ed650e500cf40b5f24232d9feb8fa89a3}
+runtime: {use: onnx}
+post: [{use: class_scores}]
+input: {type: embedding, shape: [2, 1280]}
+output: {type: scores, shape: [3, 1, 1], range: [0, 1]}
+batching: {max_size: 256, wait_s: 0.05}
+resources: {cpus: 1, memory_gib: 1}

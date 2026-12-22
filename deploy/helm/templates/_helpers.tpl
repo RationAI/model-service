@@ -20,39 +20,95 @@ The EMPAIA helpers render nothing while empaia.apiUrls is empty.
   value: {{ .Values.empaia.apiUrls | toJson | quote }}
 - name: EMPAIA_WORKSPACE_ROOT
   value: {{ .Values.empaia.workspaceRoot | quote }}
-{{- with .Values.empaia.slideVolume }}
-{{- if .existingClaim }}
+{{- with include "model-service.slideRoot" . }}
 - name: EMPAIA_SLIDE_ROOT
-  value: {{ .mountPath | quote }}
-{{- end }}
+  value: {{ . | quote }}
 {{- end }}
 {{- end }}
 {{- end }}
 
 {{/*
-The installation's slide volume, where direct access links slides from. It is
-read-only at the volume, not only the mount, so kubelet never re-owns the
-EMPAIA files to this pod's fsGroup. With empaia.pixelmapDirectWrite the control
-plane mounts the claim read-write instead and has no fsGroup.
+The installation's slide volumes, where direct access links slides from: the
+claims mounted where its CDS plugins mount them, since model-service links the
+absolute path CDS answers. empaia.slideVolumes lists any number of them (an
+installation may keep slides on several claims); the single empaia.slideVolume
+is still read and listed first. As JSON: [{name, existingClaim, mountPath, subPath}].
+Empty while empaia.apiUrls is empty.
+*/}}
+{{- define "model-service.slideVolumeList" -}}
+{{- $volumes := list }}
+{{- if .Values.empaia.apiUrls }}
+{{- with .Values.empaia.slideVolume }}
+{{- if .existingClaim }}
+{{- $volumes = append $volumes (dict "name" "empaia-slides" "existingClaim" .existingClaim "mountPath" (required "empaia.slideVolume.mountPath is required with a claim" .mountPath) "subPath" "") }}
+{{- end }}
+{{- end }}
+{{- range $index, $volume := .Values.empaia.slideVolumes }}
+{{- $claim := required (printf "empaia.slideVolumes[%d].existingClaim is required" $index) $volume.existingClaim }}
+{{- $path := required (printf "empaia.slideVolumes[%d].mountPath is required" $index) $volume.mountPath }}
+{{- $name := printf "empaia-slides-%s" ($volume.name | default (toString $index)) }}
+{{- if not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" $name) }}
+{{- fail (printf "empaia.slideVolumes[%d].name gives volume name %q, not a DNS label" $index $name) }}
+{{- end }}
+{{- $volumes = append $volumes (dict "name" $name "existingClaim" $claim "mountPath" $path "subPath" ($volume.subPath | default "")) }}
+{{- end }}
+{{- end }}
+{{- toJson $volumes }}
+{{- end }}
+
+{{/*
+EMPAIA_SLIDE_ROOT: a slide path outside it is refused (direct access only; the
+job then reads the slide through the App Service). empaia.slideRoot, else the
+mountPath of the only slide volume; with several volumes it is required, a
+common parent of their mount paths.
+*/}}
+{{- define "model-service.slideRoot" -}}
+{{- $volumes := include "model-service.slideVolumeList" . | fromJsonArray }}
+{{- if .Values.empaia.slideRoot }}
+{{- range $volumes }}
+{{- if not (hasPrefix (printf "%s/" (trimSuffix "/" $.Values.empaia.slideRoot)) (printf "%s/" .mountPath)) }}
+{{- fail (printf "empaia.slideRoot %q does not contain slide volume mount %q" $.Values.empaia.slideRoot .mountPath) }}
+{{- end }}
+{{- end }}
+{{- .Values.empaia.slideRoot }}
+{{- else if eq (len $volumes) 1 }}
+{{- (index $volumes 0).mountPath }}
+{{- else if $volumes }}
+{{- fail "empaia.slideRoot is required with several slide volumes: a common parent of their mount paths" }}
+{{- end }}
+{{- end }}
+
+{{/*
+The slide mounts, read-only. The volumes are read-only at the volume too, not
+only the mount, so kubelet never re-owns the EMPAIA files to the pod's fsGroup;
+pass "writable" the name of the one the pixelmap mount shares (the control plane
+with empaia.pixelmapDirectWrite, which has no fsGroup) to have it read-write.
 */}}
 {{- define "model-service.slideVolumeMount" -}}
-{{- with .Values.empaia.slideVolume }}
-{{- if and $.Values.empaia.apiUrls .existingClaim }}
-- name: empaia-slides
-  mountPath: {{ required "empaia.slideVolume.mountPath is required with a claim" .mountPath | quote }}
+{{- range include "model-service.slideVolumeList" . | fromJsonArray }}
+- name: {{ .name }}
+  mountPath: {{ .mountPath | quote }}
+  {{- with .subPath }}
+  subPath: {{ . | quote }}
+  {{- end }}
   readOnly: true
-{{- end }}
 {{- end }}
 {{- end }}
 
 {{- define "model-service.slideVolume" -}}
-{{- with .Values.empaia.slideVolume }}
-{{- if and $.Values.empaia.apiUrls .existingClaim }}
-- name: empaia-slides
+{{- $writable := "" }}
+{{- $root := . }}
+{{- if kindIs "map" . }}{{- if hasKey . "root" }}
+{{- $writable = .writable }}
+{{- $root = .root }}
+{{- end }}{{- end }}
+{{- range include "model-service.slideVolumeList" $root | fromJsonArray }}
+- name: {{ .name }}
   persistentVolumeClaim:
     claimName: {{ .existingClaim | quote }}
+    {{- if ne .name $writable }}
     readOnly: true
-{{- end }}
+    {{- end }}
 {{- end }}
 {{- end }}
 

@@ -446,6 +446,113 @@ def test_the_control_plane_writes_pixelmaps_without_re_owning_the_claim() -> Non
     assert env["PIXELMAP_DIRECT_WRITE_DATA_PATH"] == "/mnt/empaia-pixelmaps"
 
 
+# An installation with slides on two claims, and pixelmapd's store in one of them.
+TWO_SLIDE_CLAIMS: dict[str, Any] = {
+    "empaia.slideVolume": {"existingClaim": "", "mountPath": ""},
+    "empaia.slideVolumes": [
+        {
+            "name": "projects",
+            "existingClaim": "projects-rw",
+            "mountPath": "/data/Projects",
+        },
+        {"name": "data", "existingClaim": "data-ro", "mountPath": "/data/Data"},
+    ],
+    "empaia.slideRoot": "/data",
+    "empaia.pixelmapDirectWrite": {
+        "enabled": True,
+        "existingClaim": "projects-rw",
+        "subPath": "empaia/pixelmaps",
+    },
+}
+
+
+def test_slides_on_several_claims_are_mounted_under_one_root() -> None:
+    objects = render(TEST_VALUES, **TWO_SLIDE_CLAIMS)
+    pod = objects[("Deployment", "model-service-control-plane")]["spec"]["template"][
+        "spec"
+    ]
+    container = pod["containers"][0]
+    env = {e["name"]: e.get("value") for e in container["env"]}
+    volumes = {v["name"]: v for v in pod["volumes"]}
+    mounts = [m for m in container["volumeMounts"] if m["name"].startswith("empaia-")]
+
+    assert env["EMPAIA_SLIDE_ROOT"] == "/data"
+    assert volumes["empaia-slides-projects"]["persistentVolumeClaim"] == {
+        "claimName": "projects-rw"
+    }
+    assert volumes["empaia-slides-data"]["persistentVolumeClaim"] == {
+        "claimName": "data-ro",
+        "readOnly": True,
+    }
+    assert {
+        "name": "empaia-slides-projects",
+        "mountPath": "/data/Projects",
+        "readOnly": True,
+    } in mounts
+    assert {
+        "name": "empaia-slides-data",
+        "mountPath": "/data/Data",
+        "readOnly": True,
+    } in mounts
+    # pixelmapd's claim is a slide volume already: the pixelmap mount shares it.
+    assert {
+        "name": "empaia-slides-projects",
+        "mountPath": "/mnt/empaia-pixelmaps",
+        "subPath": "empaia/pixelmaps",
+    } in mounts
+    assert "empaia-pixelmaps" not in volumes
+    for group in objects[("RayService", "model-service")]["spec"]["rayClusterConfig"][
+        "workerGroupSpecs"
+    ]:
+        spec = group["template"]["spec"]
+        worker = {v["name"]: v for v in spec["volumes"]}
+        assert worker["empaia-slides-data"]["persistentVolumeClaim"]["readOnly"]
+        assert {e["name"]: e.get("value") for e in spec["containers"][0]["env"]}[
+            "EMPAIA_SLIDE_ROOT"
+        ] == "/data"
+
+
+def test_pixelmaps_on_a_claim_without_slides_get_their_own_volume() -> None:
+    settings = dict(TWO_SLIDE_CLAIMS)
+    settings["empaia.pixelmapDirectWrite"] = {
+        "enabled": True,
+        "existingClaim": "pixelmaps",
+        "subPath": "store",
+    }
+    pod = render(TEST_VALUES, **settings)[
+        ("Deployment", "model-service-control-plane")
+    ]["spec"]["template"]["spec"]
+
+    assert {
+        "name": "empaia-pixelmaps",
+        "persistentVolumeClaim": {"claimName": "pixelmaps"},
+    } in pod["volumes"]
+    assert {
+        "name": "empaia-slides-projects",
+        "persistentVolumeClaim": {"claimName": "projects-rw", "readOnly": True},
+    } in pod["volumes"]
+    assert {
+        "name": "empaia-pixelmaps",
+        "mountPath": "/mnt/empaia-pixelmaps",
+        "subPath": "store",
+    } in pod["containers"][0]["volumeMounts"]
+
+
+@pytest.mark.parametrize(
+    ("root", "message"),
+    [("", "slideRoot is required"), ("/srv", "does not contain slide volume mount")],
+)
+def test_several_slide_claims_need_a_root_containing_them(
+    root: str, message: str
+) -> None:
+    settings = dict(TWO_SLIDE_CLAIMS)
+    settings["empaia.slideRoot"] = root
+    with pytest.raises(subprocess.CalledProcessError) as failed:
+        render(TEST_VALUES, **settings)
+
+    assert message in failed.value.stderr
+
+
 def test_the_proxy_comes_from_values() -> None:
     def proxy_env(objects: dict[tuple[str, str], Any]) -> list[dict[str, str]]:
         spec = objects[("RayService", "model-service")]["spec"]["rayClusterConfig"]

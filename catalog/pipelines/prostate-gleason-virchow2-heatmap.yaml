@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=../.schemas/pipelines.schema.json
+summary: Classifies each patch in prostate slide as Benign, Gleason pattern 3, or Gleason pattern 4+ and generates a spatial heatmap.
+inputs:
+  slide: {type: slide}
+  region_of_interest: {type: regions, required: false}
+parameters:
+  stride_fraction: {default: 0.5}
+  min_valid_fraction: {default: 0.0}
+steps:
+  - {step: tissue_otsu, from: {slide: slide}, keep_as: tissue}
+  - foreach:
+      step: tiles
+      from: {slide: slide, masks: [tissue], regions: region_of_interest}
+      tile_size: 224
+      mpp: 0.5
+      stride_fraction: {parameter: stride_fraction}
+      min_valid_fraction: {parameter: min_valid_fraction}
+    do:
+      - {model: virchow2}
+      - {model: prostate-gleason-virchow2-1}
+    combine: {step: stitch}
+    publish: heatmap
+providers:
+  empaia:
+    name: Prostate Gleason - Virchow2
+    name_short: ProsGV2
+    description: Classifies each patch in prostate slide as Benign, Gleason pattern 3, or Gleason pattern 4+ and generates a spatial heatmap.
+    modes:
+      standalone:
+    inputs:
+      region_of_interest: {type: collection, items: polygon}
+    outputs:
+      heatmap: {type: continuous_pixelmap, channels: [Benign, GP3, GP4_plus]}
+    viewer:
+      outputs:
+        heatmap:
+          render: shader
+          label: Gleason patterns
+          visible: true
+          shader:
+            type: group
+            order: [gp3, gp4]
+            shaders:
+              gp3: {type: heatmap, name: GP3, params: {opacity: 0.5, use_channel0: g, color: "#009E73"}}
+              gp4: {type: heatmap, name: GP4+, params: {opacity: 0.5, use_channel0: b, color: "#EA580C"}}

@@ -289,6 +289,40 @@ def test_viewer_entries_for_io_an_app_lacks_are_left_out(tmp_path: Path) -> None
     }
 
 
+def test_a_group_shader_draws_one_output_as_several_layers(tmp_path: Path) -> None:
+    app = tmp_app(
+        tmp_path,
+        "modes: {standalone: }\n"
+        "viewer:\n"
+        "  outputs:\n"
+        "    heatmap:\n"
+        "      shader:\n"
+        "        type: group\n"
+        "        order: [over_50, over_95]\n"
+        "        shaders:\n"
+        "          over_95: {type: heatmap, visible: false, params: {threshold: 95}}\n"
+        "          over_50: {type: heatmap, name: Over 50, params: {threshold: 50}}",
+    )
+
+    viewer = json.loads(app.global_configuration[VIEWER_CONFIG_KEY])
+    assert viewer["outputs"]["heatmap"]["pixelmap"]["shader"] == {
+        "type": "group",
+        "order": ["over_50", "over_95"],
+        "shaders": {
+            "over_95": {
+                "type": "heatmap",
+                "visible": False,
+                "params": {"threshold": 95},
+            },
+            "over_50": {
+                "type": "heatmap",
+                "name": "Over 50",
+                "params": {"threshold": 50},
+            },
+        },
+    }
+
+
 def token(lifetime: float) -> str:
     now = time.time()
     return jwt.encode(

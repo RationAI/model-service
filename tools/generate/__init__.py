@@ -85,7 +85,7 @@ def _put(repo: Path, files: dict[Path, str], changed: list[Path]) -> None:
         target = repo / path
         if path in files:
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(files[path])
+            target.write_text(files[path], newline="\n")
         else:
             target.unlink()
 

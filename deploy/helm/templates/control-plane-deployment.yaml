@@ -7,7 +7,21 @@
 {{- $workspaceClaim = required "empaia.workspaceClaim is required with apiUrls: the control plane publishes EMPAIA results the pipeline runner wrote there" .Values.empaia.workspaceClaim }}
 {{- end }}
 {{- $pixelmaps := .Values.empaia.pixelmapDirectWrite }}
-{{- $directWrite := and $empaia .Values.empaia.slideVolume.existingClaim $pixelmaps.enabled }}
+{{- $directWrite := and $empaia $pixelmaps.enabled }}
+{{- /* pixelmapd's claim: pixelmapDirectWrite.existingClaim, else the single slideVolume's. A slide
+volume of the same claim (whole, no subPath) carries the pixelmap mount too; else it gets its own volume. */}}
+{{- $pixelmapClaim := "" }}
+{{- $pixelmapVolume := "empaia-pixelmaps" }}
+{{- $pixelmapOwnVolume := true }}
+{{- if $directWrite }}
+{{- $pixelmapClaim = required "empaia.pixelmapDirectWrite.existingClaim is required (or empaia.slideVolume.existingClaim): pixelmapd's claim" ($pixelmaps.existingClaim | default .Values.empaia.slideVolume.existingClaim) }}
+{{- range include "model-service.slideVolumeList" . | fromJsonArray }}
+{{- if and $pixelmapOwnVolume (eq .existingClaim $pixelmapClaim) (not .subPath) }}
+{{- $pixelmapVolume = .name }}
+{{- $pixelmapOwnVolume = false }}
+{{- end }}
+{{- end }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -167,7 +181,7 @@ spec:
             {{- end }}
 {{- include "model-service.slideVolumeMount" . | nindent 12 }}
             {{- if $directWrite }}
-            - name: empaia-slides
+            - name: {{ $pixelmapVolume }}
               mountPath: /mnt/empaia-pixelmaps
               subPath: {{ required "empaia.pixelmapDirectWrite.subPath is required: pixelmapd's data directory in the claim" $pixelmaps.subPath | quote }}
             {{- end }}
@@ -186,10 +200,13 @@ spec:
             claimName: {{ $workspaceClaim | quote }}
         {{- end }}
         {{- if $directWrite }}
-        # Read-write at the volume for the pixelmap mount; the slides mount stays read-only.
-        - name: empaia-slides
+        # Read-write at the volume the pixelmap mount uses; the slide mounts stay read-only.
+{{- include "model-service.slideVolume" (dict "root" . "writable" $pixelmapVolume) | trim | nindent 8 }}
+        {{- if $pixelmapOwnVolume }}
+        - name: {{ $pixelmapVolume }}
           persistentVolumeClaim:
-            claimName: {{ .Values.empaia.slideVolume.existingClaim | quote }}
+            claimName: {{ $pixelmapClaim | quote }}
+        {{- end }}
         {{- else }}
 {{- include "model-service.slideVolume" . | nindent 8 }}
         {{- end }}

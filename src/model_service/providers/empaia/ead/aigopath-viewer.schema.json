@@ -275,12 +275,29 @@
       "required": ["type"],
       "properties": {
         "type": { "type": "string", "minLength": 1, "description": "xOpat shader id, for example `heatmap`, `colormap` or `identity`.", "examples": ["heatmap"] },
-        "params": { "type": "object", "description": "Parameters of that shader, as xOpat defines them.", "examples": [{ "opacity": 0.5 }] }
+        "params": { "type": "object", "description": "Parameters of that shader, as xOpat defines them.", "examples": [{ "opacity": 0.5 }] },
+        "shaders": { "type": "object", "additionalProperties": { "$ref": "#/definitions/shaderLayer" }, "description": "Layers of a `group` shader, keyed by a name of your choice. All of them draw this output." },
+        "order": { "type": "array", "items": { "type": "string" }, "description": "Keys of `shaders` in drawing order. Only the listed layers are drawn. Defaults to the order they are written in." }
+      }
+    },
+    "shaderLayer": {
+      "title": "shader layer",
+      "description": "One layer of a `group` shader. The viewer connects it to the data of the output, so it takes no `dataReferences`.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": { "type": "string", "minLength": 1, "description": "xOpat shader id, for example `heatmap`.", "examples": ["heatmap"] },
+        "name": { "type": "string", "minLength": 1, "description": "Name of the layer shown to the user." },
+        "visible": { "type": "boolean", "default": true, "description": "Whether the layer is switched on when the overlay is first shown." },
+        "params": { "type": "object", "description": "Parameters of that shader, as xOpat defines them. `use_channel0` picks the channel: `r`, `g`, `b`, `a` are channels 0 to 3. `use_channel_base0` is added to it for higher ones: `\"r\"` with base 4 reads channel 4.", "examples": [{ "use_channel0": "b" }] },
+        "shaders": { "type": "object", "additionalProperties": { "$ref": "#/definitions/shaderLayer" }, "description": "Layers of a nested `group` shader." },
+        "order": { "type": "array", "items": { "type": "string" }, "description": "Keys of `shaders` in drawing order. Only the listed layers are drawn. Defaults to the order they are written in." }
       }
     },
     "pixelmapOutput": {
       "title": "pixelmap (output)",
-      "description": "A pixel map result drawn over the slide. Class colours of a nominal pixel map come from the EAD.",
+      "description": "A pixel map result drawn over the slide. A `shader` set here always wins. It gets the map as data: every channel, integers scaled to 0-1 by `min_value`/`max_value`; in a nominal map a channel tied to a class is 1 where the class is marked, and other channels hold the class number divided by the highest one mapped. The shader picks channels as xOpat does (`\"use_channel0\": \"b\"` reads channel 2, `use_channel_base0` reaches channels past the fourth), and a `group` shader draws one map as several layers, for example one per channel. Without a `shader` the viewer draws a nominal map in the class colours of the EAD (as `identity` does too) and other maps as a heatmap of channel 0.",
       "x-eadTypes": ["continuous_pixelmap", "discrete_pixelmap", "nominal_pixelmap"],
       "type": "object",
       "additionalProperties": false,

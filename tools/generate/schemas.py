@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 import os
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from model_service.catalog import models, pipelines
@@ -80,9 +80,9 @@ def linked_files(repo: Path, catalog: Path, envs: Path) -> dict[Path, str]:
             ]
     files = {}
     for path, schema in found:
-        up = PurePosixPath(os.path.relpath(repo / catalog / SCHEMAS, path.parent))
+        up = Path(os.path.relpath(repo / catalog / SCHEMAS, path.parent))
         files[path.relative_to(repo)] = with_modeline(
-            path.read_text(), f"{MODELINE}{up / schema}"
+            path.read_text(), f"{MODELINE}{(up / schema).as_posix()}"
         )
     return files
 

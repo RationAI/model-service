@@ -201,7 +201,9 @@ Everything in the chart's `empaia` block is ignored while `empaia.apiUrls` is em
 | `workspaceRoot` | Where the control plane and the pipeline runner mount the workspace claim. |
 | `workspaceClaim` | The claim the runner writes job outputs to and the control plane publishes from. Required with `apiUrls`. |
 | `slideVolume.existingClaim`, `slideVolume.mountPath` | The installation's slide claim, mounted read-only where its slide service mounts it. A slide outside `mountPath` is refused. |
-| `pixelmapDirectWrite.enabled`, `pixelmapDirectWrite.subPath` | Write pixelmap tiles straight into pixelmapd's store, a `subPath` of the slide claim, instead of uploading them. |
+| `slideVolumes` | More slide claims, for an installation that keeps slides on several: a list of `name`, `existingClaim`, `mountPath` and optional `subPath`, each mounted read-only (volume `empaia-slides-<name>`) in the control plane and the workers. |
+| `slideRoot` | `EMPAIA_SLIDE_ROOT`, a parent of every slide mount: a slide outside it gets no direct access. Required with several slide volumes; default the only one's `mountPath`. |
+| `pixelmapDirectWrite.enabled`, `pixelmapDirectWrite.existingClaim`, `pixelmapDirectWrite.subPath` | Write pixelmap tiles straight into pixelmapd's store, a `subPath` of `existingClaim` (default `slideVolume.existingClaim`), instead of uploading them. |
 | `dnsSearches` | Extra DNS search domains, for short App Service host names from another namespace. |
 | `marketplace.url` | The marketplace the apps are registered in. Empty: no registration. |
 | `marketplace.organizationId` | The organization that owns the apps. |

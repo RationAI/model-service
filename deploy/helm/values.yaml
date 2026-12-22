@@ -178,11 +178,23 @@ empaia:
   slideVolume:
     existingClaim: ""
     mountPath: ""
+  # More slide claims, for an installation that keeps slides on several (each
+  # mounted read-only where its CDS plugins mount it), listed after slideVolume:
+  #   - name: projects          # volume name empaia-slides-<name>; default the index
+  #     existingClaim: projects-rw
+  #     mountPath: /data/Projects
+  #     subPath: ""             # optional
+  slideVolumes: []
+  # EMPAIA_SLIDE_ROOT: required with several slide volumes, a common parent of
+  # their mount paths (e.g. /data); default the only volume's mountPath.
+  slideRoot: ""
   # The SDK's direct pixelmap write: the control plane writes pixelmap tiles
-  # into pixelmapd's HDF5 store (subPath of slideVolume's claim, mounted
-  # read-write) instead of uploading them. The pod then runs as UID 1000 with no fsGroup.
+  # into pixelmapd's HDF5 store (subPath of existingClaim, mounted read-write)
+  # instead of uploading them. The pod then runs as UID 1000 with no fsGroup.
   pixelmapDirectWrite:
     enabled: false
+    # pixelmapd's claim; default slideVolume.existingClaim.
+    existingClaim: ""
     subPath: ""
   # Extra DNS search domains for pods that call AppService, when the
   # installation hands out short host names from another namespace.
