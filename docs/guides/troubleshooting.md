@@ -176,7 +176,7 @@ rayClusterConfig:
     idleTimeoutSeconds: 60
 ```
 
-Also ensure `minReplicas`/`maxReplicas` in the worker files allow scaling, and that every CPU worker group advertises the CPU marker resource (`cpuWorkerResource`). The pipeline runner and models without a GPU wait for a worker that advertises it.
+Also ensure `minReplicas`/`maxReplicas` in the worker files allow scaling, and that the groups without a GPU name what they run with `model-service.workerResource`. The pipeline runner waits for a worker with `pipeline_runner`, a model without a GPU for one with `cpu_model`.
 
 ## Not Enough CPU / Memory (Pods Pending)
 
@@ -189,7 +189,7 @@ Also ensure `minReplicas`/`maxReplicas` in the worker files allow scaling, and t
 
 1.  **Check Physical vs Logical**:
     - _Physical_: Can K8s schedule the pod? `kubectl describe pod` will show if nodes are full or a namespace quota is reached. During a Ray image or worker file change, two Ray clusters count against it.
-    - _Logical_: Can Ray schedule the replica? Check `ray status` or the dashboard. Ray might say "0/X CPUs available" even if the pod exists, because other replicas consumed the slots. CPU-only models and the pipeline runner share the CPU workers.
+    - _Logical_: Can Ray schedule the replica? Check `ray status` or the dashboard. Ray might say "0/X CPUs available" even if the pod exists, because other replicas consumed the slots. Models without a GPU share the `cpu-model-workers`.
 
 2.  **Adjust Resources**:
     - Reduce per-replica requirements (`resources.cpus`, `resources.memory_gib` in the model file).

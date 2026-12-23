@@ -13,7 +13,7 @@ modelSettings:
 
 sharedStorageRoots: [/mnt/data, /mnt/projects]
 
-# The only CPU worker group fits two runner replicas of 8 CPUs (maxReplicas 2),
+# The runner's worker group fits two replicas of 8 CPUs (maxReplicas 2),
 # so the runner has 8 seats, all of which its queue holds.
 pipelineRunner:
   deployment:
@@ -24,7 +24,7 @@ pipelineRunner:
 storage:
   storageClassName: nfs-csi
 
-workers: [cpu, gpu]
+workers: [runner, cpu-models, gpu]
 
 # Always, so a rebuilt tag is pulled again.
 rayImage:

@@ -74,11 +74,6 @@ def applications(objects: dict[tuple[str, str], Any]) -> dict[str, Any]:
     return {app["name"]: app for app in config["applications"]}
 
 
-def cpu_worker_resource() -> dict[str, Any]:
-    """The base values' `cpuWorkerResource`: the custom resource keeping CPU-only apps off GPU workers."""
-    return yaml.safe_load(BASE_VALUES.read_text(encoding="utf-8"))["cpuWorkerResource"]
-
-
 def catalog_data(objects: dict[tuple[str, str], Any]) -> dict[str, Any]:
     """The control plane's catalog ConfigMap, each key decoded from JSON."""
     data = objects[("ConfigMap", "model-service-model-catalog")]["data"]
@@ -100,7 +95,7 @@ def test_sensitive_cluster_names_each_placeholder_it_needs() -> None:
 
 def test_a_release_needs_an_environment() -> None:
     with pytest.raises(subprocess.CalledProcessError) as failed:
-        render(workers=["cpu"])
+        render(workers=["runner"])
 
     assert "environment is required" in failed.value.stderr
 
@@ -189,10 +184,9 @@ def test_one_pipeline_runner_serves_the_deployed_pipelines() -> None:
     # The environment's userConfig merges over the chart's.
     base = yaml.safe_load(BASE_VALUES.read_text(encoding="utf-8"))
     user_config = {**base["pipelineRunner"]["userConfig"], **sizing["userConfig"]}
-    marker = cpu_worker_resource()
     actor = {
         **sizing["deployment"]["ray_actor_options"],
-        "resources": {marker["name"]: marker["perReplica"]},
+        "resources": {"pipeline_runner": 1},
     }
 
     runner = applications(render(TEST_VALUES))["pipeline-runner"]
@@ -256,61 +250,57 @@ def test_a_named_pipeline_without_a_file_fails_the_render() -> None:
 
 
 @pytest.mark.parametrize("environment", ["rationai-test", "sensitive-cluster"])
-def test_cpu_only_apps_can_only_be_placed_on_cpu_workers(environment: str) -> None:
+def test_each_app_fits_only_the_worker_group_meant_for_it(environment: str) -> None:
     # The autoscaler's own reading of each worker group, rayStartParams quoting included.
     kuberay = pytest.importorskip("ray.autoscaler._private.kuberay.autoscaling_config")
-    name = cpu_worker_resource()["name"]
     objects = render(TEST_VALUES) if environment == "rationai-test" else sensitive()
     service = objects[("RayService", "model-service")]
     groups = {
         group["groupName"]: kuberay._get_ray_resources_from_group_spec(group, False)
         for group in service["spec"]["rayClusterConfig"]["workerGroupSpecs"]
     }
-    apps = applications(objects)
-    deployments = [d for app in apps.values() for d in app["deployments"]]
-    cpu_only = [d for d in deployments if not d["ray_actor_options"].get("num_gpus")]
-    on_gpus = [d for d in deployments if d["ray_actor_options"].get("num_gpus")]
-    requested = [
-        d["ray_actor_options"].get("resources", {}).get(name, 0) for d in cpu_only
-    ]
-    co_located = sum(
-        amount * d["autoscaling_config"]["max_replicas"]
-        for amount, d in zip(requested, cpu_only, strict=True)
-    )
-    cpu_groups = {g: r for g, r in groups.items() if not r.get("GPU")}
-    gpu_groups = {g: r for g, r in groups.items() if r.get("GPU")}
+    [gpu_group] = [name for name, resources in groups.items() if resources.get("GPU")]
 
-    assert "pipeline-runner" in apps
-    assert cpu_groups and gpu_groups
-    assert all(amount > 0 for amount in requested)
-    assert all(
-        resources.get(name, 0) >= co_located for resources in cpu_groups.values()
-    )
-    assert not any(name in resources for resources in gpu_groups.values())
-    assert not any(name in d["ray_actor_options"].get("resources", {}) for d in on_gpus)
+    for app in applications(objects).values():
+        [deployment] = app["deployments"]
+        actor = deployment["ray_actor_options"]
+        needs = {
+            "CPU": actor["num_cpus"],
+            "GPU": actor.get("num_gpus", 0),
+            "memory": actor["memory"],
+            **actor.get("resources", {}),
+        }
+        fits = {
+            name
+            for name, resources in groups.items()
+            if all(resources.get(key, 0) >= amount for key, amount in needs.items())
+        }
+        if app["name"] == "pipeline-runner":
+            assert fits == {"runner-workers"}
+        elif needs["GPU"]:
+            assert fits == {gpu_group}, app["name"]
+        else:
+            assert fits == {"cpu-model-workers"}, app["name"]
 
 
 @pytest.mark.parametrize("environment", ["rationai-test", "sensitive-cluster"])
-def test_every_cpu_worker_group_keeps_tmpdir_on_an_empty_dir(environment: str) -> None:
+def test_the_runner_workers_keep_tmpdir_on_an_empty_dir(environment: str) -> None:
     # Stitched maps live in TMPDIR; on the container's own layer they'd fill the node.
-    name = cpu_worker_resource()["name"]
     objects = render(TEST_VALUES) if environment == "rationai-test" else sensitive()
     groups = objects[("RayService", "model-service")]["spec"]["rayClusterConfig"][
         "workerGroupSpecs"
     ]
-    cpu_groups = [g for g in groups if name in g["rayStartParams"].get("resources", "")]
+    [group] = [g for g in groups if g["groupName"] == "runner-workers"]
+    spec = group["template"]["spec"]
+    [container] = spec["containers"]
+    [tmpdir] = [e["value"] for e in container["env"] if e["name"] == "TMPDIR"]
+    [mount] = [m for m in container["volumeMounts"] if m["mountPath"] == tmpdir]
+    [volume] = [v for v in spec["volumes"] if v["name"] == mount["name"]]
 
-    assert cpu_groups
-    for group in cpu_groups:
-        spec = group["template"]["spec"]
-        [container] = spec["containers"]
-        [tmpdir] = [e["value"] for e in container["env"] if e["name"] == "TMPDIR"]
-        [mount] = [m for m in container["volumeMounts"] if m["mountPath"] == tmpdir]
-        [volume] = [v for v in spec["volumes"] if v["name"] == mount["name"]]
-        assert "emptyDir" in volume, group["groupName"]
+    assert "emptyDir" in volume
 
 
-def test_a_model_without_a_gpu_is_placed_on_cpu_workers(tmp_path: Path) -> None:
+def test_a_model_without_a_gpu_is_placed_on_cpu_model_workers(tmp_path: Path) -> None:
     chart = tmp_path / "helm"
     shutil.copytree(CHART, chart)
     (chart / "catalog" / "models" / "cpu-head.yaml").write_text(
@@ -322,7 +312,6 @@ def test_a_model_without_a_gpu_is_placed_on_cpu_workers(tmp_path: Path) -> None:
         "resources: {cpus: 1, memory_gib: 1}\n",
         encoding="utf-8",
     )
-    marker = cpu_worker_resource()
 
     apps = applications(
         render(
@@ -338,7 +327,7 @@ def test_a_model_without_a_gpu_is_placed_on_cpu_workers(tmp_path: Path) -> None:
         options = apps[model_id]["deployments"][0]["ray_actor_options"]
         return dict(options.get("resources", {}))
 
-    assert resources("cpu-head") == {marker["name"]: marker["perReplica"]}
+    assert resources("cpu-head") == {"cpu_model": 1}
     assert resources("virchow2") == {}
 
 
@@ -501,15 +490,21 @@ def test_slides_on_several_claims_are_mounted_under_one_root() -> None:
         "subPath": "empaia/pixelmaps",
     } in mounts
     assert "empaia-pixelmaps" not in volumes
-    for group in objects[("RayService", "model-service")]["spec"]["rayClusterConfig"][
+    groups = objects[("RayService", "model-service")]["spec"]["rayClusterConfig"][
         "workerGroupSpecs"
-    ]:
-        spec = group["template"]["spec"]
-        worker = {v["name"]: v for v in spec["volumes"]}
-        assert worker["empaia-slides-data"]["persistentVolumeClaim"]["readOnly"]
-        assert {e["name"]: e.get("value") for e in spec["containers"][0]["env"]}[
-            "EMPAIA_SLIDE_ROOT"
-        ] == "/data"
+    ]
+    # The runner alone reads slides.
+    [spec] = [
+        group["template"]["spec"]
+        for group in groups
+        if "empaia-slides-data"
+        in {v["name"] for v in group["template"]["spec"].get("volumes", [])}
+    ]
+    worker = {v["name"]: v for v in spec["volumes"]}
+    assert worker["empaia-slides-data"]["persistentVolumeClaim"]["readOnly"]
+    assert {e["name"]: e.get("value") for e in spec["containers"][0]["env"]}[
+        "EMPAIA_SLIDE_ROOT"
+    ] == "/data"
 
 
 def test_pixelmaps_on_a_claim_without_slides_get_their_own_volume() -> None:

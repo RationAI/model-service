@@ -114,16 +114,16 @@ Notes:
 
 ### Worker Groups
 
-Each file in `workers/` is one entry of the RayService's `workerGroupSpecs`, rendered as a Helm template. A minimal CPU worker group:
+Each file in `workers/` is one entry of the RayService's `workerGroupSpecs`, rendered as a Helm template. A minimal group for the pipeline runner:
 
 ```yaml
-groupName: cpu-workers
+groupName: runner-workers
 replicas: 0
 minReplicas: 0
 maxReplicas: <n>
 rayStartParams:
   num-cpus: "<cpus>"
-  resources: {{ include "model-service.cpuWorkerRayResources" . }}
+  resources: {{ include "model-service.workerResource" "pipeline_runner" }}
 template:
   spec:
     securityContext: {fsGroup: 1000, runAsUser: 1000}
@@ -142,11 +142,12 @@ template:
 {{- include "model-service.tmpDirVolume" . | nindent 6 }}
 ```
 
-- Only CPU worker groups advertise the CPU marker resource (`model-service.cpuWorkerRayResources`). The pipeline runner and every model without a GPU run only there.
-- A CPU worker group includes the three `model-service.tmpDir*` helpers ([Local disk for stitched maps](#local-disk-for-stitched-maps)).
-- Every group mounts the shared volume at the control plane's `mountPath`.
-- A group that runs models mounts `<release>-trt-cache` at `/mnt/cache` and `<release>-hf-cache` at `/mnt/huggingface_cache`, and takes `HF_TOKEN` from the Secret `<release>-huggingface` and the MLflow credentials from `<release>-mlflow` where its loaders need them.
-- A GPU group runs `rayGpuImage`, requests the GPU in `rayStartParams` (`num-gpus`) and in its resources, and does not advertise the CPU marker resource.
+- `model-service.workerResource` says what a group without a GPU runs: `pipeline_runner` for the pipeline runner, `cpu_model` for models without a GPU. Each runs only in a group with its resource, so a release needs a group for each kind it deploys.
+- The runner's group includes the three `model-service.tmpDir*` helpers ([Local disk for stitched maps](#local-disk-for-stitched-maps)).
+- The runner's group mounts the shared volume at the control plane's `mountPath`, and with EMPAIA the workspace and the slides. Groups that run models don't need them.
+- A GPU group mounts `<release>-trt-cache` at `/mnt/cache` and `<release>-hf-cache` at `/mnt/huggingface_cache`.
+- A group that runs models takes `HF_TOKEN` from the Secret `<release>-huggingface` and the MLflow credentials from `<release>-mlflow` where its loaders need them.
+- A GPU group runs `rayGpuImage`, requests the GPU in `rayStartParams` (`num-gpus`) and in its resources, and has no `model-service.workerResource`.
 
 Some example worker files `required` `secrets.mlflow.*`. If you copy one, remove that unless your cluster needs it.
 
@@ -314,7 +315,7 @@ kubectl logs -n <namespace> -l ray.io/node-type=head --tail=200
 
 ### Pod resources vs replica resources
 
-A model with `resources: {cpus: 4}` cannot schedule onto workers that expose fewer allocatable CPUs. If replicas remain pending, verify worker pod requests/limits and the `resources` of the models and the pipeline runner match. A model without a GPU runs on the CPU workers beside the pipeline runner and is called while a run holds the runner's CPUs. If the runner fills a worker, let the CPU worker group scale out (`maxReplicas`): with no free CPU, the run waits for a replica that never starts. Ray does not enforce `memory_gib`: the pod's memory limit must exceed the sum of the replicas Ray may place on it plus Ray's overhead.
+A model with `resources: {cpus: 4}` cannot schedule onto workers that expose fewer allocatable CPUs. If replicas remain pending, verify worker pod requests/limits and the `resources` of the models and the pipeline runner match. Models without a GPU share their workers: with no free CPU there, a run waits until another model scales down, so give the group room (`maxReplicas`) for the models that run at once. Ray does not enforce `memory_gib`: the pod's memory limit must exceed the sum of the replicas Ray may place on it plus Ray's overhead.
 
 ### The caches only grow
 

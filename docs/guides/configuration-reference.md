@@ -117,20 +117,21 @@ Worker groups are defined under `deploy/helm/environments/<environment>/workers/
 
 The chart has no default workers: each environment brings its own files. The example environments define two profiles:
 
-- `cpu-workers`: CPU worker profile for the pipeline runner and CPU-only models.
-- `gpu-workers`: GPU worker profile (one GPU per worker).
+- `runner-workers`: The pipeline runner alone, with the shared volumes, slides and `TMPDIR`.
+- `cpu-model-workers`: Models without a GPU. They fetch their weights and mount no volumes.
+- `gpu-workers` (`mig20-gpu-workers` on sensitive-cluster): Models with a GPU, one GPU per worker, with the model caches.
 
 Write your own files for the resources and scheduling behavior you need (for example GPU class, memory envelope, node selectors, tolerations, or custom network/proxy constraints). The [Deployment Guide](deployment-guide.md#worker-groups) lists what each file must contain.
 
 Example worker group:
 
 ```yaml
-groupName: cpu-workers
+groupName: cpu-model-workers
 replicas: 0
 minReplicas: 0
 maxReplicas: 10
 rayStartParams:
-  resources: {{ include "model-service.cpuWorkerRayResources" . }}
+  resources: {{ include "model-service.workerResource" "cpu_model" }}
 template:
   spec:
     containers:
@@ -147,16 +148,17 @@ template:
 Sizing rule of thumb:
 
 - Physical pod limits in Kubernetes must exceed total logical actor reservations plus Ray overhead.
+- Requests may be lower than limits: they are what a namespace quota and the node reserve, while Ray sizes a worker by its limits.
 
 Placement and storage values:
 
-- `cpuWorkerResource.name` (`cpu_worker`), `perWorker` (`100`), `perReplica` (`1`): The Ray resource only CPU workers advertise, which keeps the pipeline runner and CPU-only models off GPU workers. Keep `perWorker / perReplica` above the sum of those replicas' `max_replicas`.
+- `model-service.workerResource` in a worker file's `rayStartParams.resources`: The Ray resource that keeps apps without a GPU on their own workers and off GPU workers. The pipeline runner needs `pipeline_runner`, a model without a GPU `cpu_model`.
 - `sharedStorageRoots` (`[]`): Directories a shared-storage request may name as its root. Empty refuses every such request.
-- `tmpDir.size` (`32Gi`, required): Size of every CPU worker's `TMPDIR`, which holds stitched maps ([Deployment Guide](deployment-guide.md#local-disk-for-stitched-maps)).
+- `tmpDir.size` (`32Gi`, required): Size of every runner worker's `TMPDIR`, which holds stitched maps ([Deployment Guide](deployment-guide.md#local-disk-for-stitched-maps)).
 - `storage.storageClassName` (required), `storage.tensorrtCacheSize` (`20Gi`), `storage.huggingfaceCacheSize` (`15Gi`): The claims' storage class and the two cache sizes.
 - `storage.outputSize`, `storage.scratchSize` (unset): Set both to have the chart create the shared volume ([Deployment Guide](deployment-guide.md#step-2-create-or-update-the-environment)).
 
-Images: `rayImage` (required, head and CPU workers) and `rayGpuImage` (GPU workers), each with `repository`, `tag` and `pullPolicy` (`IfNotPresent`).
+Images: `rayImage` (required, head, runner and CPU-model workers) and `rayGpuImage` (GPU workers), each with `repository`, `tag` and `pullPolicy` (`IfNotPresent`).
 
 ## 5. Control Plane and Scheduler
 

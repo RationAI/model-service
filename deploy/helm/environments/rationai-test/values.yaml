@@ -11,7 +11,7 @@ modelSettings:
     MLFLOW_TRACKING_URI: https://mlflow.rationai.cloud.e-infra.cz
 
 pipelines: [prostate-cancer, prostate-heatmap-mask, virchow2-embeddings, prov-gigapath-embeddings, episeg-heatmap, prostate-carcinoma-heatmap, breast-carcinoma-heatmap, colorectal-carcinoma-heatmap, prostate-gleason-virchow2-heatmap]
-# One replica on the whole 4-CPU worker, running two runs at once: two seats,
+# One replica on the whole runner worker, running two runs at once: two seats,
 # so the control plane starts two scheduled runs at once. It scales to zero
 # when idle.
 # The models share one MIG slice, so more runs would only queue on it.
@@ -36,7 +36,7 @@ pipelineRunner:
 
 sharedStorageRoots: [/mnt/shared]
 
-workers: [cpu, gpu]
+workers: [runner, cpu-models, gpu]
 
 rayImage:
   repository: cerit.io/stefanpeknik/model-service-ray-cpu

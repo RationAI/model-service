@@ -88,7 +88,7 @@ spec:
     {{- /* Serve needs a list, even an empty one. */}}
     applications:{{ if not (or $served $pipelines) }} []{{ end }}
 {{- range $id, $document := $served }}
-      - {{ include "model-service.modelApplication" (dict "id" $id "document" $document "settings" $.Values.modelSettings "cpuWorkerResource" $.Values.cpuWorkerResource) | nindent 8 | trim }}
+      - {{ include "model-service.modelApplication" (dict "id" $id "document" $document "settings" $.Values.modelSettings) | nindent 8 | trim }}
 {{- end }}
 {{- /* One pipeline runner executes every deployed pipeline; none without pipelines. */}}
 {{- if $pipelines }}
@@ -97,7 +97,9 @@ spec:
         import_path: model_service.composition.pipeline_runner:app
         deployments:
           - name: PipelineRunner
-            {{- include "model-service.cpuOnlyDeployment" (dict "root" $ "deployment" .Values.pipelineRunner.deployment) | nindent 12 }}
+            {{- $runner := deepCopy .Values.pipelineRunner.deployment }}
+            {{- $_ := set $runner.ray_actor_options "resources" (dict "pipeline_runner" 1) }}
+            {{- toYaml $runner | nindent 12 }}
             user_config:
               shared_storage_roots: {{ toJson .Values.sharedStorageRoots }}
               {{- with .Values.pipelineRunner.userConfig }}

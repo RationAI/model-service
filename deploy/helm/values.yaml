@@ -52,19 +52,6 @@ pipelineRunner:
     num_threads: 8
     max_concurrent_tasks: 16
 
-# Keeps CPU-only Serve apps off GPU workers. The pipeline runner and every model
-# without a GPU request
-# `perReplica` of this Ray custom resource, and only the CPU worker groups
-# advertise it (`perWorker` each, in rayStartParams). Without it, Ray may place
-# the runner on a GPU worker's free CPUs, and the model that needs them
-# can't start. perWorker / perReplica caps the CPU-only
-# replicas on one worker; keep it above their max_replicas summed (CPUs are
-# the real limit).
-cpuWorkerResource:
-  name: cpu_worker
-  perWorker: 100
-  perReplica: 1
-
 # Roots callers may name in shared-storage requests (control plane and
 # pipeline runner); each environment lists its own.
 sharedStorageRoots: []
@@ -72,7 +59,7 @@ sharedStorageRoots: []
 # Worker groups: file names in environments/<environment>/workers/.
 workers: []
 
-# Every CPU worker's TMPDIR, an emptyDir of this size: it must hold the largest
+# Every runner worker's TMPDIR, an emptyDir of this size: it must hold the largest
 # stitched maps of the runs one worker stitches at once. Kubernetes evicts a pod
 # whose emptyDir passes it.
 tmpDir:

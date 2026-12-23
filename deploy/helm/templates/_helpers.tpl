@@ -123,9 +123,9 @@ dnsConfig:
 {{- end }}
 
 {{/*
-Every CPU worker group's temp folder: TMPDIR on an emptyDir of tmpDir.size, on
+Every runner worker group's temp folder: TMPDIR on an emptyDir of tmpDir.size, on
 the node's disk. A stitch gather keeps its map there; libvips spills there.
-Each CPU worker file includes all three.
+Each runner worker file includes all three.
 */}}
 {{- define "model-service.tmpDirEnv" -}}
 - name: TMPDIR
@@ -196,23 +196,6 @@ off to once a day. Not -1: Ray 2.58's GCS then dumps in a tight loop
 {{- end -}}
 
 {{/*
-A CPU-only Serve deployment (the pipeline runner): `deployment`
-with cpuWorkerResource.perReplica of the cpuWorkerResource.name Ray resource
-added to its ray_actor_options.resources, so Ray places its replicas only on
-CPU worker groups. Takes dict "root" ($) and "deployment". Renders YAML.
-*/}}
-{{- define "model-service.cpuOnlyDeployment" -}}
-{{- $marker := required "cpuWorkerResource is required" .root.Values.cpuWorkerResource }}
-{{- $deployment := deepCopy (.deployment | default dict) }}
-{{- $actor := get $deployment "ray_actor_options" | default dict }}
-{{- $resources := get $actor "resources" | default dict }}
-{{- $_ := set $resources $marker.name $marker.perReplica }}
-{{- $_ := set $actor "resources" $resources }}
-{{- $_ := set $deployment "ray_actor_options" $actor }}
-{{- toYaml $deployment }}
-{{- end }}
-
-{{/*
 The pipeline runner's seats over the whole cluster: runs one replica takes at
 once times its most replicas. The control plane claims no more runs than this,
 so a claimed run never bounces off a full runner and loses its place in the
@@ -227,13 +210,15 @@ queue, so the queue must hold them all.
 {{- end -}}
 
 {{/*
-The rayStartParams `resources` value of a CPU worker group: perWorker of the
-cpuWorkerResource.name Ray resource, quoted the way KubeRay and Ray's
-autoscaler expect ('"{\"cpu_worker\":100}"').
+The rayStartParams `resources` value of a worker group that runs one kind of
+app without a GPU: 100 of the named Ray resource, `pipeline_runner` or
+`cpu_model`. The pipeline runner and each model without a GPU ask for 1 of
+theirs, so Ray places them only there, never on a GPU worker's free CPUs.
+100 is only more than CPUs allow. Quoted the way KubeRay and Ray's autoscaler
+expect ('"{\"cpu_model\":100}"').
 */}}
-{{- define "model-service.cpuWorkerRayResources" -}}
-{{- $marker := required "cpuWorkerResource is required" .Values.cpuWorkerResource }}
-{{- dict $marker.name $marker.perWorker | toJson | replace "\"" "\\\"" | printf "\"%s\"" | squote }}
+{{- define "model-service.workerResource" -}}
+{{- dict . 100 | toJson | replace "\"" "\\\"" | printf "\"%s\"" | squote }}
 {{- end }}
 
 {{/*
@@ -327,8 +312,7 @@ names a model this release does not deploy fails the render, naming both.
 One model's Serve application (the contract in
 model_service/model_host/__init__.py), plus the environment's env vars (modelSettings.env) as the replica's runtime_env.
 modelSettings.setupTimeoutSeconds, when set, goes to the application's
-runtime_env.config. A model without a GPU requests cpuWorkerResource.
-Takes dict "id", "document", "settings" and "cpuWorkerResource".
+runtime_env.config. Takes dict "id", "document" and "settings".
 */}}
 {{- define "model-service.modelApplication" -}}
 {{- $id := .id }}
@@ -338,10 +322,8 @@ Takes dict "id", "document", "settings" and "cpuWorkerResource".
 {{- $resources := $model.resources | default dict }}
 {{- $memory := required (printf "model %s needs resources.memory_gib" $id) $resources.memory_gib }}
 {{- $actor := dict "num_cpus" ($resources.cpus | default 1) "num_gpus" ($resources.gpus | default 0) "memory" (mulf $memory 1073741824 | int64) }}
-{{- /* Without a GPU, the replica stays off GPU workers, like the pipeline runner. */}}
 {{- if not ($resources.gpus | default 0) }}
-{{- $marker := required "cpuWorkerResource is required" .cpuWorkerResource }}
-{{- $_ := set $actor "resources" (dict $marker.name $marker.perReplica) }}
+{{- $_ := set $actor "resources" (dict "cpu_model" 1) }}
 {{- end }}
 {{- with .settings.env }}
 {{- $_ := set $actor "runtime_env" (dict "env_vars" .) }}

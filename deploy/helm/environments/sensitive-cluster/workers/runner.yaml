@@ -1,9 +1,10 @@
-groupName: cpu-workers
+# The pipeline runner alone; one replica fills a worker.
+groupName: runner-workers
 replicas: 0
 minReplicas: 0
 maxReplicas: 2
 rayStartParams:
-  resources: {{ include "model-service.cpuWorkerRayResources" . }}
+  resources: {{ include "model-service.workerResource" "pipeline_runner" }}
 template:
   spec:
 {{- include "model-service.empaiaDns" . | nindent 4 }}
@@ -27,7 +28,6 @@ template:
             memory: 16Gi
         env:
           {{- include "model-service.rayEnv" . | nindent 10 }}
-          {{- include "model-service.proxyEnv" .Values.proxy.workers | trim | nindent 10 }}
 {{- include "model-service.tmpDirEnv" . | nindent 10 }}
 {{- include "model-service.empaiaEnv" . | nindent 10 }}
         securityContext:
@@ -48,10 +48,6 @@ template:
             mountPath: /mnt/projects
           - name: bioptic-tree
             mountPath: /mnt/bioptic_tree
-          - name: trt-cache-volume
-            mountPath: /mnt/cache
-          - name: huggingface-cache
-            mountPath: /mnt/huggingface_cache
 {{- include "model-service.tmpDirVolumeMount" . | nindent 10 }}
 {{- if and .Values.empaia.apiUrls .Values.empaia.workspaceClaim }}
           - name: empaia-workspace
@@ -71,12 +67,6 @@ template:
       - name: bioptic-tree
         persistentVolumeClaim:
           claimName: bioptictree-ro
-      - name: trt-cache-volume
-        persistentVolumeClaim:
-          claimName: {{ .Release.Name }}-trt-cache
-      - name: huggingface-cache
-        persistentVolumeClaim:
-          claimName: {{ .Release.Name }}-hf-cache
 {{- include "model-service.tmpDirVolume" . | nindent 6 }}
 {{- if and .Values.empaia.apiUrls .Values.empaia.workspaceClaim }}
       - name: empaia-workspace

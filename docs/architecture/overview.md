@@ -117,10 +117,12 @@ Replica bounds come from `serving.min_replicas` (0 by default) and `serving.max_
 Ray cluster scales by adding/removing worker pods. Each worker group is a file in `deploy/helm/environments/<environment>/workers/`, listed in the environment's `workers` value:
 
 ```yaml
-groupName: cpu-workers
+groupName: cpu-model-workers
 minReplicas: 0
 maxReplicas: 4
 ```
+
+The pipeline runner, models without a GPU and models with one each run on their own worker group, sized for them and with only the volumes and credentials they need.
 
 ### Resource Sizing (Pods vs Replicas)
 
