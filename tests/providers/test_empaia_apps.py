@@ -28,7 +28,11 @@ from model_service.providers.empaia.ead.apps import (
     pipeline_app,
     pipeline_apps,
 )
-from model_service.providers.empaia.ead.vocabulary import VIEWER_CONFIG_KEY, AppMode
+from model_service.providers.empaia.ead.vocabulary import (
+    VIEWER_CONFIG_KEY,
+    AppMode,
+    ViewerConfig,
+)
 from model_service.providers.empaia.registration import (
     Marketplace,
     register_as_apps_change,
@@ -292,6 +296,14 @@ def test_viewer_entries_for_io_an_app_lacks_are_left_out(tmp_path: Path) -> None
         "inputs": {},
         "outputs": {"heatmap": {"pixelmap": {"render": "shader"}}},
     }
+
+
+def test_viewer_outputs_are_layered_as_ordered_and_the_rest_follow() -> None:
+    viewer = ViewerConfig.model_validate(
+        {"order": ["map", "mask"], "outputs": {"extra": {}, "mask": {}, "map": {}}}
+    )
+
+    assert list(viewer.layers()) == ["map", "mask", "extra"]
 
 
 def test_a_group_shader_draws_one_output_as_several_layers(tmp_path: Path) -> None:

@@ -125,6 +125,18 @@ FILE = "catalog/pipelines/a1.yaml"
             (
                 "        outputs:\n",
                 (
+                    "        viewer: {order: [heatmp], outputs: {heatmap: {render: shader}}}\n"
+                    "        outputs:\n"
+                ),
+            ),
+            "viewer",
+            "heatmp",
+            id="a layer order naming no viewer entry",
+        ),
+        pytest.param(
+            (
+                "        outputs:\n",
+                (
                     "        viewer: {outputs: {heatmap: {shader: {type: heatmap, params: "
                     "{color: {r: 1}}}}}}\n        outputs:\n"
                 ),

@@ -333,7 +333,7 @@
     },
     "ViewerConfig": {
       "additionalProperties": false,
-      "description": "How the AigoPath case browser shows an app's inputs and outputs, by io key.\n\nOutputs are layered in the order written, the first at the bottom.",
+      "description": "How the AigoPath case browser shows an app's inputs and outputs, by io key.",
       "properties": {
         "inputs": {
           "additionalProperties": {
@@ -350,6 +350,22 @@
           "description": "How each app output is shown, by EAD output key.",
           "title": "Outputs",
           "type": "object"
+        },
+        "order": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Keys of `outputs` in layer order, the bottom layer first; those left out come after. Without it a deployed app's layers are in key order.",
+          "title": "Order"
         }
       },
       "title": "ViewerConfig",

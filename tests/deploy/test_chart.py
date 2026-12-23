@@ -14,6 +14,8 @@ import yaml
 
 from model_service.composition.catalog import SECTIONS
 from model_service.control_plane.catalog_mount import MountedCatalog
+from model_service.providers.empaia.ead.apps import pipeline_app
+from model_service.providers.empaia.ead.vocabulary import VIEWER_CONFIG_KEY
 from model_service.providers.empaia.section import EMPAIA
 from tests.support.catalogs import load_catalog
 from tests.support.paths import RATIONAI_TEST
@@ -142,6 +144,19 @@ def test_the_control_plane_reads_the_rendered_catalog(tmp_path: Path) -> None:
     assert sorted(catalog.resolved.models) == sorted(rendered["models"])
     assert sorted(catalog.resolved.pipelines) == sorted(rendered["pipelines"])
     assert catalog.resolved.pipelines["prostate-cancer"].offer(EMPAIA) is not None
+
+
+def test_the_rendered_catalog_keeps_the_order_of_viewer_layers(tmp_path: Path) -> None:
+    # Helm sorts mapping keys, so only a list carries the order. A mask that
+    # clips the heatmap does so only above it.
+    data = render(TEST_VALUES)[("ConfigMap", "model-service-model-catalog")]["data"]
+    (tmp_path / "catalog.json").write_text(data["catalog.json"], encoding="utf-8")
+    pipelines = MountedCatalog(tmp_path, SECTIONS).resolved.pipelines
+
+    app = pipeline_app(pipelines["prostate-cancer"])
+
+    viewer = json.loads(app.global_configuration[VIEWER_CONFIG_KEY])
+    assert list(viewer["outputs"]) == ["probability_mask", "background_mask"]
 
 
 def test_an_environment_deploys_a_named_subset_or_none() -> None:
