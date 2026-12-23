@@ -49,6 +49,8 @@ providers:
       positivity_coverage: {type: float}
     # The AigoPath case browser's display settings (xOpat shader and its params).
     viewer:
+      # The mask clips the layer below it, so the heatmap shows on tissue only.
+      order: [probability_mask, background_mask]
       outputs:
         probability_mask:
           render: shader
@@ -57,3 +59,10 @@ providers:
           shader:
             type: heatmap
             params: {threshold: 65, opacity: 0.5, color: "#ffff00"}
+        background_mask:
+          render: shader
+          label: Tissue mask
+          visible: true
+          shader:
+            type: heatmap
+            params: {threshold: 50, use_mode: clip, use_blend: mask}

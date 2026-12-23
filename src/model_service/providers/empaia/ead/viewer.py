@@ -132,7 +132,7 @@ def viewer_config(
     """Build the case browser's settings for an app.
 
     Inputs get an entry when the pipeline file writes one or when they are
-    parameters; outputs when the file writes one, in its order. Entries for
+    parameters; outputs when the file writes one, in layer order. Entries for
     io keys the app lacks are left out, e.g. the region of interest of an app
     that only preprocesses.
 
@@ -154,7 +154,7 @@ def viewer_config(
         inputs[key] = _entry(viewer.inputs.get(key), kind, block)
     outputs = {
         key: _entry(entry, _kind(OUTPUT_KINDS, io[key]), {})
-        for key, entry in viewer.outputs.items()
+        for key, entry in viewer.layers().items()
         if key in io
     }
     return {"version": VERSION, "inputs": inputs, "outputs": outputs}

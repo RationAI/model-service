@@ -193,6 +193,7 @@ providers:
       average_prediction: {type: float}
       positivity_coverage: {type: float}
     viewer:
+      order: [probability_mask, background_mask]
       outputs:
         probability_mask:
           render: shader
@@ -201,6 +202,13 @@ providers:
           shader:
             type: heatmap
             params: {threshold: 65, opacity: 0.5, color: "#ffff00"}
+        background_mask:
+          render: shader
+          label: Tissue mask
+          visible: true
+          shader:
+            type: heatmap
+            params: {threshold: 50, use_mode: clip, use_blend: mask}
 ```
 
 | Key | Required | What it says |
@@ -217,6 +225,7 @@ providers:
 - **Inputs.** Each input's `type` picks a [converter](../reference/components.md#converters). Without an entry, an input of type `slide` is a `wsi` and one of type `regions` is a `rectangle`. For one or more drawn polygons, write `region_of_interest: {type: collection, items: polygon}`.
 - **Outputs.** Each key is the name of a published value and `type` picks a [publisher](../reference/components.md#publishers). The app description keeps published values, inputs and parameters in one dictionary, hence the rule on published names. `continuous_pixelmap` publishes a `score_grid`; scores with several channels, such as one probability per class, need `channels` naming the class of each in channel order (`{type: continuous_pixelmap, channels: [Tumor, Stroma, Other]}`); each name, 3 to 30 letters, digits or `_`, is the key and the name of an EAD class the app declares. No publisher takes an `embedding_table` yet, so an embeddings pipeline can't be an app.
 - **Viewer.** An output takes `render` (`shader`, `background`, `metric` or `none`), `visible` and `shader`. Which keys fit which EAD type is the case browser's schema, `src/model_service/providers/empaia/ead/aigopath-viewer.schema.json`, checked when the control plane builds the app.
+- **Layer order.** `viewer.order` lists keys of `viewer.outputs`, the bottom layer first; outputs it leaves out come after. Write it when an app shows more than one map: the chart sorts mapping keys by name, so the order `outputs` is written in does not reach a deployment. An output with `use_mode: clip` and `use_blend: mask` in its shader's `params` is not drawn itself. It hides the layer below it wherever its own value is under its `threshold`, so it goes right after the layer it clips. The case browser has to follow the configured order; one that doesn't may leave the layer unclipped.
 - **Several layers from one output.** A `group` shader draws the same output as several layers, for example one per threshold or one per channel. Every layer reads the output's data, so nothing is published twice:
 
   ```yaml

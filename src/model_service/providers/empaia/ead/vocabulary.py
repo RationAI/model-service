@@ -227,7 +227,11 @@ class ViewerOutput(_ViewerEntry):
 class ViewerConfig(BaseModel):
     """How the AigoPath case browser shows an app's inputs and outputs, by io key.
 
-    Outputs are layered in the order written, the first at the bottom.
+    Attributes:
+        inputs: The settings of each input.
+        outputs: The settings of each output.
+        order: Outputs in layer order, the bottom layer first. A list, because
+            the chart sorts the keys of `outputs` when it renders the catalog.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -240,6 +244,37 @@ class ViewerConfig(BaseModel):
         default_factory=dict,
         description="How each app output is shown, by EAD output key.",
     )
+    order: list[str] | None = Field(
+        None,
+        description=(
+            "Keys of `outputs` in layer order, the bottom layer first; those left "
+            "out come after. Without it a deployed app's layers are in key order."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _known_outputs(self) -> Self:
+        """Refuse an order of outputs that have no settings here.
+
+        Returns:
+            The settings.
+
+        Raises:
+            ValueError: If `order` names an output `outputs` lacks.
+        """
+        unknown = sorted(set(self.order or ()) - set(self.outputs))
+        if unknown:
+            raise ValueError(f"`order` names no output of `outputs`: {unknown}")
+        return self
+
+    def layers(self) -> dict[str, ViewerOutput]:
+        """Give the outputs' settings in layer order.
+
+        Returns:
+            `outputs`, those `order` names first.
+        """
+        ordered = {key: self.outputs[key] for key in self.order or ()}
+        return {**ordered, **self.outputs}
 
 
 class Trigger(BaseModel):
