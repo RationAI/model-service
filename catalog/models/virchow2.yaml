@@ -1,0 +1,15 @@
+# yaml-language-server: $schema=../.schemas/models.schema.json
+# Virchow2 (Paige), a ViT-H/14 tile encoder with 4 register tokens. Per 224 px
+# tile at 0.5 mpp (20x, a resolution within its mixed-magnification training):
+# the class token and the mean of the patch tokens, 1280 values each.
+# The revision pins one `main` commit.
+loader: {use: huggingface, repo: paige-ai/Virchow2, revision: 3158645804b69e3f3bc4439d4116edddf0840a72, files: [config.json, model.safetensors]}
+runtime: {use: timm, num_classes: 0, mlp_layer: swiglu_packed, act_layer: silu, autocast: fp16}
+# timm's pretrained transform for this revision (input_size 224, crop_pct 1.0,
+# bicubic, ImageNet mean and std): resize to 224, centre crop 224, normalise.
+pre: [{use: resize, size: 224, interpolation: bicubic}, {use: center_crop, size: 224}, {use: normalize, preset: imagenet}]
+post: [{use: cls_mean_pool, registers: 4}]
+input: {type: image, shape: [3, 224, 224], mpp: 0.5}
+output: {type: embedding, summaries: [global, local_mean], shape: [2, 1280]}
+batching: {max_size: 512, wait_s: 0.1}
+resources: {gpus: 1, cpus: 4, memory_gib: 8}

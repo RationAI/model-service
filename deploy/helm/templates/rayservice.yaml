@@ -1,0 +1,108 @@
+{{- $environment := include "model-service.environment" . }}
+apiVersion: ray.io/v1
+kind: RayService
+metadata:
+  name: {{ .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  rayClusterConfig:
+    rayVersion: 2.58.0
+    enableInTreeAutoscaling: true
+    autoscalerOptions:
+      idleTimeoutSeconds: 60
+      # The autoscaler sidecar writes monitor.log; keep it small.
+      env:
+        {{- include "model-service.rayLogRotationEnv" . | nindent 8 }}
+      securityContext:
+        runAsUser: 1000
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: ["ALL"]
+    headGroupSpec:
+      rayStartParams:
+        num-cpus: "0"
+        dashboard-host: "0.0.0.0"
+      template:
+        spec:
+          securityContext:
+            fsGroupChangePolicy: OnRootMismatch
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: ray-head
+              image: "{{ required "rayImage.repository is required" .Values.rayImage.repository }}:{{ required "rayImage.tag is required" .Values.rayImage.tag }}"
+              imagePullPolicy: {{ .Values.rayImage.pullPolicy }}
+              # With a CPU limit the head's libraries size their thread pools
+              # to the pod instead of the node.
+              resources:
+                limits:
+                  cpu: 1
+                  memory: 4Gi
+                requests:
+                  cpu: 1
+                  memory: 4Gi
+              env:
+                {{- include "model-service.proxyEnv" .Values.proxy.head | trim | nindent 16 }}
+                # The head runs no tasks; numpy in its processes needs no BLAS pool.
+                - name: OPENBLAS_NUM_THREADS
+                  value: "1"
+                - name: OMP_NUM_THREADS
+                  value: "1"
+                # GCS sizes its RPC pools to the node's CPUs: 145 threads on
+                # 192 CPUs. A cluster of a few nodes needs a handful.
+                - name: RAY_gcs_server_rpc_server_thread_num
+                  value: "4"
+                - name: RAY_gcs_server_rpc_client_thread_num
+                  value: "4"
+                {{- include "model-service.rayEnv" . | nindent 16 }}
+              ports:
+                - containerPort: 6379
+                  name: gcs-server
+                - containerPort: 8265
+                  name: dashboard
+                - containerPort: 10001
+                  name: client
+                - containerPort: 8000
+                  name: serve
+              securityContext:
+                runAsUser: 1000
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+    workerGroupSpecs:
+{{- range $workerName := .Values.workers }}
+{{- $workerPath := printf "environments/%s/workers/%s.yaml" $environment $workerName }}
+{{- $workerFile := $.Files.Get $workerPath }}
+{{- if not $workerFile }}{{ fail (printf "workers names %s, but %s does not exist" $workerName $workerPath) }}{{ end }}
+{{- $workerContent := tpl $workerFile $ | fromYaml }}
+      - {{ toYaml $workerContent | nindent 8 | trim }}
+{{- end }}
+  serveConfigV2: |
+    # JSON for Serve's files; no access line per request (each tile is one).
+    logging_config:
+      encoding: JSON
+      enable_access_log: false
+{{- $served := include "model-service.models" . | fromJson }}
+{{- $pipelines := include "model-service.pipelines" . | fromJson }}
+    {{- /* Serve needs a list, even an empty one. */}}
+    applications:{{ if not (or $served $pipelines) }} []{{ end }}
+{{- range $id, $document := $served }}
+      - {{ include "model-service.modelApplication" (dict "id" $id "document" $document "settings" $.Values.modelSettings) | nindent 8 | trim }}
+{{- end }}
+{{- /* One pipeline runner executes every deployed pipeline; none without pipelines. */}}
+{{- if $pipelines }}
+      - name: pipeline-runner
+        route_prefix: /pipelines
+        import_path: model_service.composition.pipeline_runner:app
+        deployments:
+          - name: PipelineRunner
+            {{- $runner := deepCopy .Values.pipelineRunner.deployment }}
+            {{- $_ := set $runner.ray_actor_options "resources" (dict "pipeline_runner" 1) }}
+            {{- toYaml $runner | nindent 12 }}
+            user_config:
+              shared_storage_roots: {{ toJson .Values.sharedStorageRoots }}
+              {{- with .Values.pipelineRunner.userConfig }}
+              {{- toYaml . | nindent 14 }}
+              {{- end }}
+{{- end }}

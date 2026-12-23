@@ -1,0 +1,5 @@
+# yaml-language-server: $schema=../../../../../catalog/.schemas/models.patch.schema.json
+# The test cluster reaches only the public MLflow, where experiment 215 copies 10.
+loader: {uri: "mlflow-artifacts:/215/da00b23c2bf843a3a37fc17dd714a760/artifacts/checkpoints/epoch=19-step=32020/model.onnx/model.onnx"}
+# One MIG slice holds one replica; free it after 300 s idle, as the others do.
+serving: {max_replicas: 1, downscale_delay_s: 300}

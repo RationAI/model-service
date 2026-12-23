@@ -1,0 +1,351 @@
+{{/*
+Proxy environment variables from a map of name to value (proxy.head or
+proxy.workers), sorted by name; nothing for an empty map.
+*/}}
+{{- define "model-service.proxyEnv" -}}
+{{- range $name, $value := . }}
+- name: {{ $name }}
+  value: {{ $value | quote }}
+{{- end }}
+{{- end }}
+
+
+{{/*
+EMPAIA settings (EmpaiaSettings) for every process that talks to App Service.
+The EMPAIA helpers render nothing while empaia.apiUrls is empty.
+*/}}
+{{- define "model-service.empaiaEnv" -}}
+{{- if .Values.empaia.apiUrls -}}
+- name: EMPAIA_API_URLS
+  value: {{ .Values.empaia.apiUrls | toJson | quote }}
+- name: EMPAIA_WORKSPACE_ROOT
+  value: {{ .Values.empaia.workspaceRoot | quote }}
+{{- with include "model-service.slideRoot" . }}
+- name: EMPAIA_SLIDE_ROOT
+  value: {{ . | quote }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
+The installation's slide volumes, where direct access links slides from: the
+claims mounted where its CDS plugins mount them, since model-service links the
+absolute path CDS answers. empaia.slideVolumes lists any number of them (an
+installation may keep slides on several claims); the single empaia.slideVolume
+is still read and listed first. As JSON: [{name, existingClaim, mountPath, subPath}].
+Empty while empaia.apiUrls is empty.
+*/}}
+{{- define "model-service.slideVolumeList" -}}
+{{- $volumes := list }}
+{{- if .Values.empaia.apiUrls }}
+{{- with .Values.empaia.slideVolume }}
+{{- if .existingClaim }}
+{{- $volumes = append $volumes (dict "name" "empaia-slides" "existingClaim" .existingClaim "mountPath" (required "empaia.slideVolume.mountPath is required with a claim" .mountPath) "subPath" "") }}
+{{- end }}
+{{- end }}
+{{- range $index, $volume := .Values.empaia.slideVolumes }}
+{{- $claim := required (printf "empaia.slideVolumes[%d].existingClaim is required" $index) $volume.existingClaim }}
+{{- $path := required (printf "empaia.slideVolumes[%d].mountPath is required" $index) $volume.mountPath }}
+{{- $name := printf "empaia-slides-%s" ($volume.name | default (toString $index)) }}
+{{- if not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" $name) }}
+{{- fail (printf "empaia.slideVolumes[%d].name gives volume name %q, not a DNS label" $index $name) }}
+{{- end }}
+{{- $volumes = append $volumes (dict "name" $name "existingClaim" $claim "mountPath" $path "subPath" ($volume.subPath | default "")) }}
+{{- end }}
+{{- end }}
+{{- toJson $volumes }}
+{{- end }}
+
+{{/*
+EMPAIA_SLIDE_ROOT: a slide path outside it is refused (direct access only; the
+job then reads the slide through the App Service). empaia.slideRoot, else the
+mountPath of the only slide volume; with several volumes it is required, a
+common parent of their mount paths.
+*/}}
+{{- define "model-service.slideRoot" -}}
+{{- $volumes := include "model-service.slideVolumeList" . | fromJsonArray }}
+{{- if .Values.empaia.slideRoot }}
+{{- range $volumes }}
+{{- if not (hasPrefix (printf "%s/" (trimSuffix "/" $.Values.empaia.slideRoot)) (printf "%s/" .mountPath)) }}
+{{- fail (printf "empaia.slideRoot %q does not contain slide volume mount %q" $.Values.empaia.slideRoot .mountPath) }}
+{{- end }}
+{{- end }}
+{{- .Values.empaia.slideRoot }}
+{{- else if eq (len $volumes) 1 }}
+{{- (index $volumes 0).mountPath }}
+{{- else if $volumes }}
+{{- fail "empaia.slideRoot is required with several slide volumes: a common parent of their mount paths" }}
+{{- end }}
+{{- end }}
+
+{{/*
+The slide mounts, read-only. The volumes are read-only at the volume too, not
+only the mount, so kubelet never re-owns the EMPAIA files to the pod's fsGroup;
+pass "writable" the name of the one the pixelmap mount shares (the control plane
+with empaia.pixelmapDirectWrite, which has no fsGroup) to have it read-write.
+*/}}
+{{- define "model-service.slideVolumeMount" -}}
+{{- range include "model-service.slideVolumeList" . | fromJsonArray }}
+- name: {{ .name }}
+  mountPath: {{ .mountPath | quote }}
+  {{- with .subPath }}
+  subPath: {{ . | quote }}
+  {{- end }}
+  readOnly: true
+{{- end }}
+{{- end }}
+
+{{- define "model-service.slideVolume" -}}
+{{- $writable := "" }}
+{{- $root := . }}
+{{- if kindIs "map" . }}{{- if hasKey . "root" }}
+{{- $writable = .writable }}
+{{- $root = .root }}
+{{- end }}{{- end }}
+{{- range include "model-service.slideVolumeList" $root | fromJsonArray }}
+- name: {{ .name }}
+  persistentVolumeClaim:
+    claimName: {{ .existingClaim | quote }}
+    {{- if ne .name $writable }}
+    readOnly: true
+    {{- end }}
+{{- end }}
+{{- end }}
+
+{{/* Extra DNS search domains, for installations that hand out short App Service names. */}}
+{{- define "model-service.empaiaDns" -}}
+{{- if .Values.empaia.apiUrls }}
+{{- with .Values.empaia.dnsSearches }}
+dnsConfig:
+  searches: {{ toJson . }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
+Every runner worker group's temp folder: TMPDIR on an emptyDir of tmpDir.size, on
+the node's disk. A stitch gather keeps its map there; libvips spills there.
+Each runner worker file includes all three.
+*/}}
+{{- define "model-service.tmpDirEnv" -}}
+- name: TMPDIR
+  value: /mnt/tmp
+{{- end }}
+
+{{- define "model-service.tmpDirVolumeMount" -}}
+- name: tmp
+  mountPath: /mnt/tmp
+{{- end }}
+
+{{- define "model-service.tmpDirVolume" -}}
+- name: tmp
+  emptyDir:
+    sizeLimit: {{ required "tmpDir.size is required" .Values.tmpDir.size }}
+{{- end }}
+
+{{/*
+The environment of every Ray container: thread limits and log settings.
+*/}}
+{{- define "model-service.rayEnv" -}}
+{{ include "model-service.rayThreadEnv" . }}
+{{ include "model-service.rayLogEnv" . }}
+{{- end -}}
+
+{{/*
+Ray's gRPC pools otherwise size themselves to the node's CPUs, not the pod's:
+on 192-CPU nodes a Ray head then needs about 1,500 threads, over the cluster's
+1024 PIDs per pod.
+RAY_worker_num_grpc_internal_threads reaches only the workers the raylet starts;
+RAY_num_grpc_internal_threads covers what `ray start` runs itself (GCS, raylet,
+dashboard modules, agents).
+*/}}
+{{- define "model-service.rayThreadEnv" -}}
+- name: RAY_num_grpc_internal_threads
+  value: "1"
+- name: RAY_worker_num_grpc_internal_threads
+  value: "1"
+- name: RAY_num_server_call_thread
+  value: "1"
+- name: RAY_core_worker_num_server_call_thread
+  value: "1"
+{{- end -}}
+
+{{/*
+Ray logs go to the container's stdout/stderr, where the cluster's log collector
+picks them up, instead of files under /tmp/ray. Serve still writes its own
+rotating JSON files; the rotation settings bound those. The event-stats and
+GCS debug-state dumps would otherwise fill stdout every minute; they are put
+off to once a day. Not -1: Ray 2.58's GCS then dumps in a tight loop
+(gcs_server.cc schedules it without the -1 check the raylet has).
+*/}}
+{{- define "model-service.rayLogEnv" -}}
+- name: RAY_LOG_TO_STDERR
+  value: "1"
+- name: RAY_SERVE_LOG_TO_STDERR
+  value: "1"
+- name: RAY_event_stats_print_interval_ms
+  value: "86400000"
+{{ include "model-service.rayLogRotationEnv" . }}
+{{- end -}}
+
+{{- define "model-service.rayLogRotationEnv" -}}
+- name: RAY_ROTATION_MAX_BYTES
+  value: "10485760"
+- name: RAY_ROTATION_BACKUP_COUNT
+  value: "1"
+{{- end -}}
+
+{{/*
+The pipeline runner's seats over the whole cluster: runs one replica takes at
+once times its most replicas. The control plane claims no more runs than this,
+so a claimed run never bounces off a full runner and loses its place in the
+queue's priority order. While the runner scales up, claimed runs wait in its
+queue, so the queue must hold them all.
+*/}}
+{{- define "model-service.runnerSeats" -}}
+{{- $deployment := .Values.pipelineRunner.deployment -}}
+{{- $seats := mul $deployment.max_ongoing_requests $deployment.autoscaling_config.max_replicas -}}
+{{- if lt (int $deployment.max_queued_requests) (int $seats) }}{{ fail (printf "pipelineRunner.deployment.max_queued_requests is %v, below the runner's %v seats (max_ongoing_requests x max_replicas): claimed runs would be refused while it scales up" $deployment.max_queued_requests $seats) }}{{ end -}}
+{{- $seats -}}
+{{- end -}}
+
+{{/*
+The rayStartParams `resources` value of a worker group that runs one kind of
+app without a GPU: 100 of the named Ray resource, `pipeline_runner` or
+`cpu_model`. The pipeline runner and each model without a GPU ask for 1 of
+theirs, so Ray places them only there, never on a GPU worker's free CPUs.
+100 is only more than CPUs allow. Quoted the way KubeRay and Ray's autoscaler
+expect ('"{\"cpu_model\":100}"').
+*/}}
+{{- define "model-service.workerResource" -}}
+{{- dict . 100 | toJson | replace "\"" "\\\"" | printf "\"%s\"" | squote }}
+{{- end }}
+
+{{/*
+Deep-merge `patch` over `base` the way the catalog loader does
+(model_service.catalog.merge): mappings merge key by key, any other value
+replaces, null removes the key. Not sprig's mergeOverwrite, which keeps the
+base value when the patch says false, 0 or "". Renders JSON.
+*/}}
+{{- define "model-service.deepMerge" -}}
+{{- $merged := deepCopy .base }}
+{{- range $key, $value := .patch }}
+{{- if kindIs "invalid" $value }}
+{{- $_ := unset $merged $key }}
+{{- else if and (kindIs "map" $value) (kindIs "map" (get $merged $key)) }}
+{{- $_ := set $merged $key (include "model-service.deepMerge" (dict "base" (get $merged $key) "patch" $value) | fromJson) }}
+{{- else }}
+{{- $_ := set $merged $key $value }}
+{{- end }}
+{{- end }}
+{{- toJson $merged }}
+{{- end }}
+
+{{/*
+The documents of one catalog folder this release deploys, as JSON
+{id: document}: each catalog/<folder>/<id>.yaml (through the chart's `catalog`
+symlink to the repo's catalog/) that the values key `key` selects (["*"] or
+named IDs), with its environments/<environment>/<folder>/<id>.yaml
+patch merged in. Takes dict "root" ($), "folder" and "key".
+*/}}
+{{- define "model-service.catalogDocuments" -}}
+{{- $root := .root }}
+{{- $folder := .folder }}
+{{- $selected := index $root.Values .key | default list }}
+{{- $env := $root.Values.environment | default "" }}
+{{- $documents := dict }}
+{{- range $path, $_ := $root.Files.Glob (printf "catalog/%s/*.yaml" $folder) }}
+{{- $id := base $path | trimSuffix ".yaml" }}
+{{- if or (has "*" $selected) (has $id $selected) }}
+{{- $document := $root.Files.Get $path | fromYaml | default dict }}
+{{- if hasKey $document "Error" }}{{ fail (printf "%s is not valid YAML: %s" $path $document.Error) }}{{ end }}
+{{- $patch := $root.Files.Get (printf "environments/%s/%s/%s" $env $folder (base $path)) }}
+{{- if and $env $patch }}
+{{- $document = include "model-service.deepMerge" (dict "base" $document "patch" (fromYaml $patch | default dict)) | fromJson }}
+{{- end }}
+{{- $_ := set $documents $id $document }}
+{{- end }}
+{{- end }}
+{{- range $path, $_ := $root.Files.Glob (printf "environments/%s/%s/*.yaml" $env $folder) }}
+{{- if not ($root.Files.Get (printf "catalog/%s/%s" $folder (base $path))) }}{{ fail (printf "%s patches a file catalog/%s/ does not have" $path $folder) }}{{ end }}
+{{- end }}
+{{- range $selected }}
+{{- if and (ne . "*") (not (hasKey $documents .)) }}{{ fail (printf "%s names %s, but catalog/%s/%s.yaml does not exist" $.key . $folder .) }}{{ end }}
+{{- end }}
+{{- toJson $documents }}
+{{- end }}
+
+{{/*
+The models this release deploys, as JSON {id: document}: the
+catalog/models/ files `models` selects, patched for `environment`.
+*/}}
+{{- define "model-service.models" -}}
+{{- include "model-service.catalogDocuments" (dict "root" . "folder" "models" "key" "models") }}
+{{- end }}
+
+{{/*
+The pipelines this release deploys, as JSON {id: document}: the
+catalog/pipelines/ files `pipelines` selects, patched for `environment`. A
+pipeline whose `{model: <id>}` step (at the top level or in a loop's `do:`)
+names a model this release does not deploy fails the render, naming both.
+*/}}
+{{- define "model-service.pipelines" -}}
+{{- $pipelines := include "model-service.catalogDocuments" (dict "root" . "folder" "pipelines" "key" "pipelines") | fromJson }}
+{{- $models := include "model-service.models" . | fromJson }}
+{{- range $id, $pipeline := $pipelines }}
+{{- range $pipeline.steps | default list }}
+{{- $entries := list . }}
+{{- if and (kindIs "map" .) (hasKey . "do") }}
+{{- $entries = concat $entries .do }}
+{{- end }}
+{{- range $entries }}
+{{- if and (kindIs "map" .) (hasKey . "model") (not (hasKey $models (toString .model))) }}
+{{- fail (printf "pipeline %s calls model %s, which this release does not deploy: add it to models or leave %s out of pipelines" $id .model $id) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- toJson $pipelines }}
+{{- end }}
+
+{{/*
+One model's Serve application (the contract in
+model_service/model_host/__init__.py), plus the environment's env vars (modelSettings.env) as the replica's runtime_env.
+modelSettings.setupTimeoutSeconds, when set, goes to the application's
+runtime_env.config. Takes dict "id", "document" and "settings".
+*/}}
+{{- define "model-service.modelApplication" -}}
+{{- $id := .id }}
+{{- $model := .document }}
+{{- $batch := int64 (required (printf "model %s needs batching.max_size" $id) (dig "batching" "max_size" nil $model)) }}
+{{- $serving := $model.serving | default dict }}
+{{- $resources := $model.resources | default dict }}
+{{- $memory := required (printf "model %s needs resources.memory_gib" $id) $resources.memory_gib }}
+{{- $actor := dict "num_cpus" ($resources.cpus | default 1) "num_gpus" ($resources.gpus | default 0) "memory" (mulf $memory 1073741824 | int64) }}
+{{- if not ($resources.gpus | default 0) }}
+{{- $_ := set $actor "resources" (dict "cpu_model" 1) }}
+{{- end }}
+{{- with .settings.env }}
+{{- $_ := set $actor "runtime_env" (dict "env_vars" .) }}
+{{- end }}
+{{- $autoscaling := dict "min_replicas" ($serving.min_replicas | default 0) "max_replicas" ($serving.max_replicas | default 4) "target_ongoing_requests" ($serving.target_ongoing_requests | default (max (div $batch 2) 1)) }}
+{{- if not (kindIs "invalid" $serving.downscale_delay_s) }}
+{{- $_ := set $autoscaling "downscale_delay_s" $serving.downscale_delay_s }}
+{{- end }}
+{{- $userConfig := dict "id" $id "declaration" $model "cache_root" (required "modelSettings.cacheRoot is required" .settings.cacheRoot) }}
+{{- $deployment := dict "name" "Model" "max_ongoing_requests" ($serving.max_ongoing_requests | default (mul 2 $batch)) "max_queued_requests" ($serving.max_queued_requests | default (mul 16 $batch)) "autoscaling_config" $autoscaling "ray_actor_options" $actor "user_config" $userConfig }}
+{{- $application := dict "name" $id "route_prefix" (printf "/%s" $id) "import_path" "model_service.model_host.serve:app" "deployments" (list $deployment) }}
+{{- with .settings.setupTimeoutSeconds }}
+{{- $_ := set $application "runtime_env" (dict "config" (dict "setup_timeout_seconds" (int64 .))) }}
+{{- end }}
+{{- toYaml $application }}
+{{- end }}
+
+
+{{/*
+The environment a release deploys; every template that needs one calls this
+first, so a missing environment is the error a render reports.
+*/}}
+{{- define "model-service.environment" -}}
+{{- required "environment is required: the folder in environments/ this release deploys" .Values.environment -}}
+{{- end }}

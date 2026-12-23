@@ -1,0 +1,234 @@
+"""URL allowlist and workspace cleanup."""
+
+from __future__ import annotations
+
+import os
+import unittest
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import AsyncMock
+
+from components import EmpaiaGatewayError
+from components.value_types import scores as score_grid
+from model_service.contracts.json_values import JsonValue
+from model_service.contracts.result import RunResult, SharedArtifact
+from model_service.contracts.scheduling import (
+    ExecutionError,
+    InvalidScheduleRequestError,
+    PipelineScheduleRequest,
+    ProviderFailure,
+    ProviderFinishFailureError,
+    ProviderSuccess,
+)
+from model_service.providers.empaia.jobs.adapter import EmpaiaProviderAdapter
+from model_service.providers.empaia.jobs.inputs import job_workspace
+from tests.support.empaia_fixtures import slide_info, write_score_grid
+from tests.support.pipeline_catalog import REGISTRY
+
+
+def unused_gateway_factory(_context: object) -> object:
+    raise AssertionError("the gateway must not be created")
+
+
+# A prostate-cancer job as admission recorded it, publications included.
+JOB: dict[str, JsonValue] = {
+    "api_url": "https://empaia.invalid",
+    "job_id": "j",
+    "credential": "c",
+    "publications": {
+        "slide": "slide",
+        "namespace": "org.empaia.rationai.test.v3.0",
+        "outputs": {
+            "heatmap": {
+                "use": "continuous_pixelmap",
+                "options": {"type": "continuous_pixelmap"},
+            }
+        },
+    },
+}
+
+
+def heatmap_success(artifact: Path) -> ProviderSuccess:
+    """The job's result: the heatmap its one output wrote."""
+    return ProviderSuccess(
+        RunResult(
+            outputs={
+                "heatmap": SharedArtifact(str(artifact), score_grid.FORMAT.media_type)
+            }
+        )
+    )
+
+
+async def no_guard() -> None:
+    pass
+
+
+class ProviderSafetyTests(unittest.IsolatedAsyncioTestCase):
+    async def test_unlisted_appservice_never_receives_the_credential(self) -> None:
+        provider = EmpaiaProviderAdapter(
+            unused_gateway_factory,  # type: ignore[arg-type]
+            allowed_api_urls=("https://empaia.example",),
+            registry=REGISTRY,
+        )
+        for api_url in (
+            "https://attacker.example",
+            "https://empaia.example.evil",
+            "https://empaia.example/app-api",
+        ):
+            with (
+                self.subTest(api_url=api_url),
+                self.assertRaisesRegex(
+                    InvalidScheduleRequestError, "not an allowed App Service origin"
+                ),
+            ):
+                await provider.prepare(
+                    PipelineScheduleRequest(
+                        pipeline_id="prostate-cancer",
+                        provider="empaia",
+                        body={
+                            "installation_id": "installation-1",
+                            "api_url": api_url,
+                            "job_id": "job-1",
+                            "credential": "token",
+                        },
+                    ),
+                    datetime.now(UTC) + timedelta(hours=1),
+                )
+
+    async def test_an_empty_allowlist_refuses_every_job(self) -> None:
+        provider = EmpaiaProviderAdapter(
+            unused_gateway_factory,  # type: ignore[arg-type]
+            allowed_api_urls=(),
+            registry=REGISTRY,
+        )
+
+        with self.assertRaises(InvalidScheduleRequestError):
+            await provider.prepare(
+                PipelineScheduleRequest(
+                    pipeline_id="prostate-cancer",
+                    provider="empaia",
+                    body={
+                        "installation_id": "https://empaia.example/app-api",
+                        "api_url": "https://empaia.example/app-api",
+                        "job_id": "job-1",
+                        "credential": "token",
+                    },
+                ),
+                datetime.now(UTC) + timedelta(hours=1),
+            )
+
+    def job_workspaces(self, root: Path) -> tuple[Path, Path, Path]:
+        """Two attempts of job "j" (one with a heatmap) and another job's workspace."""
+        job = job_workspace(root, "https://empaia.invalid", "j")
+        artifact = job / "attempt-2" / "outputs" / "heatmap.npz"
+        artifact.parent.mkdir(parents=True)
+        write_score_grid(artifact)
+        (job / "attempt-1" / "outputs").mkdir(parents=True)
+        other_job = job_workspace(root, "https://empaia.invalid", "other")
+        other_job.mkdir()
+        return job, artifact, other_job
+
+    async def test_every_attempt_workspace_is_removed_after_publication(
+        self,
+    ) -> None:
+        gateway = AsyncMock()
+        gateway.set_before_mutation = lambda _callback: None
+        gateway.slide_info.return_value = slide_info()
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            job, artifact, other_job = self.job_workspaces(root)
+            provider = EmpaiaProviderAdapter(
+                lambda _context: gateway,
+                allowed_api_urls=("https://empaia.invalid",),
+                registry=REGISTRY,
+                workspace_root=root,
+            )
+
+            await provider.finish(
+                JOB, heatmap_success(artifact), before_mutation=no_guard
+            )
+
+            gateway.finalize.assert_awaited_once()
+            self.assertFalse(job.exists())
+            self.assertTrue(other_job.exists())
+
+    async def test_failed_jobs_free_their_workspace_even_if_reporting_fails(
+        self,
+    ) -> None:
+        gateway = AsyncMock()
+        gateway.set_before_mutation = lambda _callback: None
+        gateway.report_failure.side_effect = EmpaiaGatewayError(
+            "EMPAIA AppService is temporarily unavailable", retryable=True
+        )
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            job, _artifact, other_job = self.job_workspaces(root)
+            provider = EmpaiaProviderAdapter(
+                lambda _context: gateway,
+                allowed_api_urls=("https://empaia.invalid",),
+                registry=REGISTRY,
+                workspace_root=root,
+            )
+
+            with self.assertRaises(ProviderFinishFailureError):
+                await provider.finish(
+                    JOB,
+                    ProviderFailure(ExecutionError("model_failed", "it failed")),
+                    before_mutation=no_guard,
+                )
+
+            self.assertFalse(job.exists())
+            self.assertTrue(other_job.exists())
+
+    @unittest.skipIf(os.geteuid() == 0, "root removes read-only directories")
+    async def test_a_workspace_that_cannot_be_removed_is_reported(self) -> None:
+        gateway = AsyncMock()
+        gateway.set_before_mutation = lambda _callback: None
+        gateway.slide_info.return_value = slide_info()
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            _job, artifact, _other = self.job_workspaces(root)
+            provider = EmpaiaProviderAdapter(
+                lambda _context: gateway,
+                allowed_api_urls=("https://empaia.invalid",),
+                registry=REGISTRY,
+                workspace_root=root,
+            )
+            # As if another user had created it without letting others in.
+            artifact.parent.chmod(0o555)
+            try:
+                with self.assertLogs("model_service", "WARNING"):
+                    await provider.finish(
+                        JOB, heatmap_success(artifact), before_mutation=no_guard
+                    )
+            finally:
+                artifact.parent.chmod(0o755)
+
+            gateway.finalize.assert_awaited_once()
+            self.assertTrue(artifact.exists())
+
+    async def test_a_publication_that_fails_keeps_outputs_for_its_retry(
+        self,
+    ) -> None:
+        gateway = AsyncMock()
+        gateway.set_before_mutation = lambda _callback: None
+        gateway.finalize.side_effect = EmpaiaGatewayError(
+            "EMPAIA AppService is temporarily unavailable", retryable=True
+        )
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            _job, artifact, _other = self.job_workspaces(root)
+            provider = EmpaiaProviderAdapter(
+                lambda _context: gateway,
+                allowed_api_urls=("https://empaia.invalid",),
+                registry=REGISTRY,
+                workspace_root=root,
+            )
+
+            with self.assertRaises(ProviderFinishFailureError):
+                await provider.finish(
+                    JOB, heatmap_success(artifact), before_mutation=no_guard
+                )
+
+            self.assertTrue(artifact.exists())

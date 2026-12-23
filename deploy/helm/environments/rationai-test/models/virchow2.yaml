@@ -1,0 +1,6 @@
+# yaml-language-server: $schema=../../../../../catalog/.schemas/models.patch.schema.json
+# The test cluster has one MIG slice: one replica on half of it, beside
+# prov-gigapath, with smaller batches; it frees the slice after 300 s idle.
+batching: {max_size: 64}
+resources: {gpus: 0.5, cpus: 2}
+serving: {max_replicas: 1, downscale_delay_s: 300}

@@ -1,0 +1,67 @@
+"""Run a pipeline while the caller waits, without a durable execution record."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING
+
+from components import InvalidInvocation
+from model_service.contracts.pipeline_http import PipelineRunRequest
+from model_service.control_plane.pipeline_requests import prepared_run
+
+
+if TYPE_CHECKING:
+    from model_service.contracts.invocation import Invocation
+    from model_service.contracts.result import RunResult
+    from model_service.control_plane.scheduler.protocols import (
+        PipelineDispatch,
+        PipelineResolver,
+    )
+
+
+class SynchronousPipelineService:
+    """Resolves a pipeline at admission and runs it on the runner while the caller waits."""
+
+    def __init__(
+        self, resolve_pipeline: PipelineResolver, dispatch: PipelineDispatch
+    ) -> None:
+        """Keep where the deployed pipelines come from and the dispatch to the runner.
+
+        Args:
+            resolve_pipeline: Gives a deployed pipeline resolved with a run's
+                parameters, from the catalog in use.
+            dispatch: The HTTP client to the pipeline runner.
+        """
+        self._resolve_pipeline = resolve_pipeline
+        self._dispatch = dispatch
+
+    async def run(self, pipeline_id: str, invocation: Invocation) -> RunResult:
+        """Resolve the pipeline with the invocation's parameters, check it, run it.
+
+        The runner gets the resolved document, so it executes what was
+        checked here even if the catalog changes meanwhile. The invocation's
+        `parameters` record every parameter the run uses.
+
+        Args:
+            pipeline_id: The pipeline to run.
+            invocation: Inputs, parameters, output directory and deadline.
+
+        Returns:
+            Each published value's file and media type.
+
+        Raises:
+            UnknownPipelineError: If no deployed pipeline has this ID.
+            InvalidInvocation: For an invalid parameter, unknown or missing
+                inputs, or a deadline that has passed.
+            ConfirmedRejectionError: If the runner refused for lack of capacity.
+            RunFailure: If the run failed, e.g. `model_contract_mismatch`.
+            UnknownOutcomeError: If it is unknown whether the run happened.
+        """
+        resolved, invocation = prepared_run(
+            self._resolve_pipeline, pipeline_id, invocation
+        )
+        if invocation.deadline_at <= datetime.now(UTC):
+            raise InvalidInvocation("deadline_at must be in the future")
+        return await self._dispatch.run_pipeline(
+            PipelineRunRequest(invocation, resolved.document)
+        )

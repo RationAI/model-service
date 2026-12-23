@@ -1,0 +1,949 @@
+"""Check admission, leases, recovery, retries, cancellation, and provider finish."""
+
+from __future__ import annotations
+
+import asyncio
+import unittest
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from typing import TYPE_CHECKING, Any
+
+from model_service.contracts.failures import (
+    FailureCode,
+    RunFailure,
+    UnknownPipelineError,
+)
+from model_service.contracts.invocation import (
+    ExecutionContext,
+    Invocation,
+)
+from model_service.contracts.provider import ProviderAdapter
+from model_service.contracts.result import RunResult, SharedArtifact
+from model_service.contracts.scheduling import (
+    ExecutionStatus,
+    PipelineScheduleRequest,
+    PreparedInvocation,
+    ProviderCancellation,
+    ProviderFailure,
+    ProviderFinishFailureError,
+    ProviderSuccess,
+    SubmissionIdentity,
+)
+from model_service.control_plane.scheduler.execution_scheduler import ExecutionScheduler
+from model_service.control_plane.scheduler.internal_state import (
+    RenewDirective,
+    RetryPolicy,
+    WorkKind,
+)
+from model_service.control_plane.scheduler.protocols import (
+    ConfirmedRejectionError,
+    UnknownOutcomeError,
+)
+from model_service.control_plane.scheduler.running_work import ActiveWorkRegistry
+from model_service.control_plane.scheduler.store.storage import (
+    ExecutionRepositoryUnavailableError,
+)
+from model_service.control_plane.scheduler.worker import ExecutionWorker
+from model_service.providers.shared_storage.access import SharedStorageAccessFactory
+from model_service.providers.shared_storage.adapter import SharedStorageProviderAdapter
+from tests.support.memory_repository import FakeDispatch, InMemoryExecutionRepository
+from tests.support.scheduling import (
+    MutableClock,
+    StubSharedStorageProvider,
+    resolve_test_pipeline,
+)
+
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from model_service.contracts.json_values import JsonObject, JsonValue
+    from model_service.contracts.scheduling import (
+        BeforeMutation,
+        ProviderFinishOutcome,
+    )
+
+
+class RecordingProvider(StubSharedStorageProvider):
+    """Record provider outcomes and inject finish failures independently of workflow computation."""
+
+    def __init__(
+        self,
+        *,
+        protected_context: dict[str, JsonValue] | None = None,
+        finish_failures: list[ProviderFinishFailureError] | None = None,
+    ) -> None:
+        """Set protected context, queued finish failures, and an empty recorded-outcome list."""
+        self.protected_context = protected_context or {}
+        self.finish_failures = finish_failures or []
+        self.outcomes: list[ProviderFinishOutcome] = []
+
+    async def prepare(
+        self,
+        request: PipelineScheduleRequest,
+        deadline_at: datetime,
+    ) -> PreparedInvocation:
+        """Attach configured protected context to the minimal prepared invocation."""
+        prepared = await super().prepare(request, deadline_at)
+        return PreparedInvocation(
+            invocation=prepared.invocation,
+            protected_context=self.protected_context,
+        )
+
+    async def finish(
+        self,
+        _protected_context: dict[str, JsonValue],
+        outcome: ProviderFinishOutcome,
+        *,
+        before_mutation: BeforeMutation,
+    ) -> None:
+        """Record the outcome and raise the next injected finish failure if configured."""
+        del before_mutation
+        self.outcomes.append(outcome)
+        if self.finish_failures:
+            raise self.finish_failures.pop(0)
+
+
+class FlakySettlementRepository(InMemoryExecutionRepository):
+    """Fail the first settlements as an unreachable database would."""
+
+    def __init__(self, *, failures: int, **options: Any) -> None:
+        super().__init__(**options)
+        self.failures = failures
+
+    async def settle(self, *args: Any, **kwargs: Any) -> Any:
+        if self.failures:
+            self.failures -= 1
+            raise ExecutionRepositoryUnavailableError("database unavailable")
+        return await super().settle(*args, **kwargs)
+
+
+class ExecutionSchedulerTests(unittest.IsolatedAsyncioTestCase):
+    """Exercise admission, leases, recovery, retries, cancellation, and provider finish."""
+
+    async def test_persistent_renewal_failure_stops_provider_finish(self) -> None:
+        stopped = asyncio.Event()
+
+        class FailingRenewalRepository(InMemoryExecutionRepository):
+            async def renew(
+                self, execution_id: str, fencing_token: str, lease_duration: timedelta
+            ) -> RenewDirective:
+                raise ExecutionRepositoryUnavailableError("renewal unavailable")
+
+        class BlockingProvider(StubSharedStorageProvider):
+            async def finish(
+                self,
+                _protected_context: dict[str, JsonValue],
+                _outcome: ProviderFinishOutcome,
+                *,
+                before_mutation: BeforeMutation,
+            ) -> None:
+                try:
+                    await asyncio.Event().wait()
+                finally:
+                    stopped.set()
+
+        repository = FailingRenewalRepository()
+        scheduler, worker = self._scheduler_and_worker(
+            repository,
+            BlockingProvider(),
+            FakeDispatch({"a1": lambda _i, _c: RunResult(outputs={})}),
+            lease_duration=timedelta(milliseconds=30),
+        )
+        admitted = await scheduler.schedule(self._request())
+        self.assertTrue(await worker.run_once())
+
+        # Renewal keeps failing until the lease would have expired, then work stops.
+        self.assertTrue(await asyncio.wait_for(worker.run_once(), timeout=1))
+        self.assertTrue(stopped.is_set())
+        durable = await repository.get(admitted.execution.id)
+        self.assertEqual(durable.status, "running")
+        self.assertEqual(durable.work_kind, WorkKind.PROVIDER_FINISH)
+        self.assertFalse(durable.finish_mutation_started)
+
+    async def test_stalled_renewal_stops_dispatch_once_lease_would_expire(
+        self,
+    ) -> None:
+        stopped = asyncio.Event()
+
+        class StalledRenewalRepository(InMemoryExecutionRepository):
+            async def renew(
+                self, execution_id: str, fencing_token: str, lease_duration: timedelta
+            ) -> RenewDirective:
+                await asyncio.Event().wait()
+                raise AssertionError("unreachable")
+
+        async def dispatch(
+            _invocation: Invocation, _execution_context: ExecutionContext
+        ) -> RunResult:
+            try:
+                await asyncio.Event().wait()
+            finally:
+                stopped.set()
+            raise AssertionError("unreachable")
+
+        scheduler, worker = self._scheduler_and_worker(
+            StalledRenewalRepository(),
+            StubSharedStorageProvider(),
+            FakeDispatch({"a1": dispatch}),
+            lease_duration=timedelta(milliseconds=30),
+        )
+        await scheduler.schedule(self._request())
+
+        self.assertTrue(await asyncio.wait_for(worker.run_once(), timeout=1))
+        self.assertTrue(stopped.is_set())
+
+    async def test_transient_renewal_failure_does_not_abort_processing(self) -> None:
+        class FlakyRenewalRepository(InMemoryExecutionRepository):
+            failures = 1
+
+            async def renew(
+                self, execution_id: str, fencing_token: str, lease_duration: timedelta
+            ) -> RenewDirective:
+                if self.failures:
+                    self.failures -= 1
+                    raise ExecutionRepositoryUnavailableError("database blip")
+                return await super().renew(execution_id, fencing_token, lease_duration)
+
+        result = RunResult(outputs={})
+
+        async def dispatch(
+            _invocation: Invocation, _execution_context: ExecutionContext
+        ) -> RunResult:
+            await asyncio.sleep(0.15)
+            return result
+
+        repository = FlakyRenewalRepository()
+        scheduler, worker = self._scheduler_and_worker(
+            repository,
+            StubSharedStorageProvider(),
+            FakeDispatch({"a1": dispatch}),
+            lease_duration=timedelta(milliseconds=90),
+        )
+        admitted = await scheduler.schedule(self._request())
+
+        self.assertTrue(await asyncio.wait_for(worker.run_once(), timeout=1))
+
+        durable = await repository.get(admitted.execution.id)
+        self.assertEqual(repository.failures, 0)
+        self.assertEqual(durable.work_kind, WorkKind.PROVIDER_FINISH)
+        self.assertEqual(durable.result, result)
+
+    async def test_renewal_error_stops_dispatch_and_discards_late_result(self) -> None:
+        clock = MutableClock(datetime(2026, 9, 17, 8, tzinfo=UTC))
+        stopped = asyncio.Event()
+        calls = 0
+
+        class FailingRenewalRepository(InMemoryExecutionRepository):
+            """Provide the failing renewal repository fixture local to this failure or cancellation scenario."""
+
+            failed = False
+
+            async def renew(
+                self,
+                execution_id: str,
+                fencing_token: str,
+                lease_duration: timedelta,
+            ) -> RenewDirective:
+                """Inject a lease-renewal failure or stall to verify work stops when ownership cannot be maintained."""
+                if not self.failed:
+                    self.failed = True
+                    clock.advance(timedelta(seconds=2))
+                    raise ExecutionRepositoryUnavailableError("renewal unavailable")
+                return await super().renew(execution_id, fencing_token, lease_duration)
+
+        async def dispatch(
+            _invocation: Invocation,
+            _execution_context: ExecutionContext,
+        ) -> RunResult:
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                try:
+                    await asyncio.Event().wait()
+                except asyncio.CancelledError:
+                    stopped.set()
+                    return RunResult(outputs={"stale": SharedArtifact("/stale")})
+            return RunResult(outputs={})
+
+        repository = FailingRenewalRepository(
+            clock=clock,
+            processing_policy=RetryPolicy(3, timedelta(0), timedelta(0)),
+        )
+        scheduler, worker = self._scheduler_and_worker(
+            repository,
+            StubSharedStorageProvider(),
+            FakeDispatch({"a1": dispatch}),
+            clock=clock,
+            lease_duration=timedelta(milliseconds=30),
+        )
+        admitted = await scheduler.schedule(self._request())
+        worker_task = self._start_worker(worker)
+
+        await asyncio.wait_for(stopped.wait(), timeout=1)
+        await self._wait_for_status(
+            scheduler, admitted.execution.id, ExecutionStatus.SUCCEEDED
+        )
+        self.assertFalse(worker_task.done())
+        self.assertEqual(calls, 2)
+        self.assertEqual(
+            (await scheduler.get(admitted.execution.id)).result,
+            RunResult(outputs={}),
+        )
+
+    def _start_worker(self, worker: ExecutionWorker) -> asyncio.Task[None]:
+        """Start the worker polling loop and register async cleanup that cancels and joins it."""
+        stop = asyncio.Event()
+        task = asyncio.create_task(worker.run(stop, poll_interval=0.005))
+
+        async def cleanup() -> None:
+            """Cancel and join the test-owned background task so no worker is left running."""
+            stop.set()
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+        self.addAsyncCleanup(cleanup)
+        return task
+
+    async def _wait_for_status(
+        self, scheduler: ExecutionScheduler, execution_id: str, status: ExecutionStatus
+    ) -> None:
+        """Poll the in-memory scheduler until the expected status appears within a one- second test timeout."""
+        async with asyncio.timeout(1):
+            while (await scheduler.get(execution_id)).status != status:
+                await asyncio.sleep(0.005)
+
+    async def test_worker_runs_as_many_claims_as_the_runner_has_seats(self) -> None:
+        both_started = asyncio.Event()
+        started: list[str] = []
+        release = asyncio.Event()
+
+        async def dispatch(
+            invocation: Invocation, _execution_context: ExecutionContext
+        ) -> RunResult:
+            started.append(invocation.deadline_at.isoformat())
+            if len(started) == 2:
+                both_started.set()
+            await release.wait()
+            return RunResult(outputs={})
+
+        fake = FakeDispatch({"a1": dispatch, "a2": dispatch})
+        scheduler, worker = self._scheduler_and_worker(
+            InMemoryExecutionRepository(seats=2),
+            StubSharedStorageProvider(),
+            fake,
+        )
+        first = await scheduler.schedule(self._request("a", pipeline_id="a1"))
+        second = await scheduler.schedule(self._request("b", pipeline_id="a2"))
+        self._start_worker(worker)
+
+        await asyncio.wait_for(both_started.wait(), timeout=1)
+        release.set()
+        await self._wait_for_status(
+            scheduler, first.execution.id, ExecutionStatus.SUCCEEDED
+        )
+        await self._wait_for_status(
+            scheduler, second.execution.id, ExecutionStatus.SUCCEEDED
+        )
+        self.assertEqual({r.pipeline["id"] for r in fake.pipelines}, {"a1", "a2"})
+
+    async def test_admission_rejects_a_pipeline_that_is_not_deployed(self) -> None:
+        repository = InMemoryExecutionRepository()
+        scheduler, _ = self._scheduler_and_worker(
+            repository, StubSharedStorageProvider(), FakeDispatch({})
+        )
+
+        with self.assertRaises(UnknownPipelineError):
+            await scheduler.schedule(self._request(pipeline_id="missing"))
+        self.assertIsNone(
+            await repository.find_submission(
+                SubmissionIdentity("shared_storage", "request-1", "same-request")
+            )
+        )
+
+    async def test_a_replay_still_answers_after_the_pipeline_left_the_catalog(
+        self,
+    ) -> None:
+        repository = InMemoryExecutionRepository()
+        known = True
+
+        def resolve(pipeline_id: str, parameters: JsonObject | None) -> Any:
+            if not known:
+                raise UnknownPipelineError(pipeline_id)
+            return resolve_test_pipeline(pipeline_id, parameters)
+
+        provider = StubSharedStorageProvider()
+        scheduler = ExecutionScheduler(
+            repository=repository,
+            dispatch=FakeDispatch({}),
+            providers={provider.name: provider},
+            resolve_pipeline=resolve,
+            default_timeout=timedelta(hours=1),
+            maximum_timeout=timedelta(hours=6),
+            lease_duration=timedelta(seconds=300),
+            poll_interval=0.5,
+        )
+        first = await scheduler.schedule(self._request())
+
+        known = False
+        replayed = await scheduler.schedule(self._request())
+
+        self.assertFalse(replayed.created)
+        self.assertEqual(replayed.execution.id, first.execution.id)
+
+    async def test_provider_finish_retry_uses_stored_result_without_redispatch(
+        self,
+    ) -> None:
+        now = datetime(2026, 9, 17, 8, tzinfo=UTC)
+        result = RunResult(outputs={})
+        dispatches = 0
+
+        def dispatch(
+            _invocation: Invocation,
+            _execution_context: ExecutionContext,
+        ) -> RunResult:
+            nonlocal dispatches
+            dispatches += 1
+            return result
+
+        provider = RecordingProvider(
+            finish_failures=[
+                ProviderFinishFailureError(
+                    code="provider_temporarily_unavailable",
+                    safe_message="provider is temporarily unavailable",
+                    retryable=True,
+                )
+            ]
+        )
+        repository = InMemoryExecutionRepository(
+            clock=lambda: now,
+            finish_policy=RetryPolicy(3, timedelta(0), timedelta(0)),
+        )
+        scheduler, worker = self._scheduler_and_worker(
+            repository,
+            provider,
+            FakeDispatch({"a1": dispatch}),
+            clock=lambda: now,
+        )
+        admitted = await scheduler.schedule(self._request())
+
+        await worker.run_once()
+        await worker.run_once()
+        retrying = await scheduler.get(admitted.execution.id)
+
+        self.assertEqual(retrying.status, "running")
+        self.assertIsNone(retrying.result)
+        await worker.run_once()
+        completed = await scheduler.get(admitted.execution.id)
+        self.assertEqual(completed.status, "succeeded")
+        self.assertEqual(completed.result, result)
+        self.assertEqual(dispatches, 1)
+        self.assertTrue(
+            all(isinstance(outcome, ProviderSuccess) for outcome in provider.outcomes)
+        )
+
+    async def test_failure_and_cancellation_reports_do_not_reopen_terminal_state(
+        self,
+    ) -> None:
+        provider = RecordingProvider()
+        repository = InMemoryExecutionRepository()
+
+        def fail(
+            _invocation: Invocation,
+            _execution_context: ExecutionContext,
+        ) -> RunResult:
+            """Inject the configured remote failure for safe classification or terminal reporting checks."""
+            raise RunFailure(
+                code=FailureCode.INVALID_REQUEST,
+                safe_message="slide cannot be processed",
+                retryable=False,
+            )
+
+        scheduler, worker = self._scheduler_and_worker(
+            repository,
+            provider,
+            FakeDispatch({"a1": fail}),
+        )
+        failed = await scheduler.schedule(self._request("failure"))
+
+        await worker.run_once()
+        terminal_failure = await scheduler.get(failed.execution.id)
+        self.assertEqual(terminal_failure.status, "failed")
+        self.assertTrue(terminal_failure.provider_pending)
+        await worker.run_once()
+        reported_failure = await scheduler.get(failed.execution.id)
+        self.assertEqual(reported_failure.status, "failed")
+        self.assertFalse(reported_failure.provider_pending)
+        self.assertIsInstance(provider.outcomes[-1], ProviderFailure)
+
+        cancelled = await scheduler.schedule(self._request("cancellation"))
+        self.assertTrue(
+            (await scheduler.cancel(cancelled.execution.id)).provider_pending
+        )
+        await worker.run_once()
+        reported_cancellation = await scheduler.get(cancelled.execution.id)
+        self.assertEqual(reported_cancellation.status, "cancelled")
+        self.assertFalse(reported_cancellation.provider_pending)
+        self.assertIsInstance(provider.outcomes[-1], ProviderCancellation)
+
+    async def test_repeated_cancel_lets_the_cancellation_report_finish(self) -> None:
+        reporting = asyncio.Event()
+        release = asyncio.Event()
+
+        class SlowReportProvider(RecordingProvider):
+            async def finish(
+                self,
+                protected_context: dict[str, JsonValue],
+                outcome: ProviderFinishOutcome,
+                *,
+                before_mutation: BeforeMutation,
+            ) -> None:
+                reporting.set()
+                await release.wait()
+                await super().finish(
+                    protected_context, outcome, before_mutation=before_mutation
+                )
+
+        provider = SlowReportProvider()
+        scheduler = ExecutionScheduler(
+            repository=InMemoryExecutionRepository(),
+            dispatch=FakeDispatch({"a1": lambda _i, _c: RunResult(outputs={})}),
+            providers={provider.name: provider},
+            resolve_pipeline=resolve_test_pipeline,
+            default_timeout=timedelta(hours=1),
+            maximum_timeout=timedelta(hours=6),
+            lease_duration=timedelta(minutes=1),
+            poll_interval=0.01,
+        )
+        admitted = await scheduler.schedule(self._request())
+        await scheduler.cancel(admitted.execution.id)
+
+        async with scheduler.running():
+            await asyncio.wait_for(reporting.wait(), timeout=1)
+            await scheduler.cancel(admitted.execution.id)
+            release.set()
+            async with asyncio.timeout(1):
+                while (await scheduler.get(admitted.execution.id)).provider_pending:
+                    await asyncio.sleep(0.01)
+
+        self.assertIsInstance(provider.outcomes[-1], ProviderCancellation)
+
+    async def test_terminal_reporting_is_bounded_without_delaying_failure(self) -> None:
+        failures = [
+            ProviderFinishFailureError(
+                code="provider_unavailable",
+                safe_message="provider is unavailable",
+                retryable=True,
+            )
+            for _ in range(2)
+        ]
+        provider = RecordingProvider(finish_failures=failures)
+        repository = InMemoryExecutionRepository(
+            finish_policy=RetryPolicy(2, timedelta(0), timedelta(0))
+        )
+
+        def fail(
+            _invocation: Invocation,
+            _execution_context: ExecutionContext,
+        ) -> RunResult:
+            """Inject the configured remote failure for safe classification or terminal reporting checks."""
+            raise RunFailure(
+                code=FailureCode.INVALID_REQUEST,
+                safe_message="slide cannot be processed",
+                retryable=False,
+            )
+
+        scheduler, worker = self._scheduler_and_worker(
+            repository,
+            provider,
+            FakeDispatch({"a1": fail}),
+        )
+        admitted = await scheduler.schedule(self._request())
+
+        await worker.run_once()
+        self.assertEqual((await scheduler.get(admitted.execution.id)).status, "failed")
+        await worker.run_once()
+        await worker.run_once()
+
+        durable = await repository.get(admitted.execution.id)
+        self.assertEqual(durable.status, "failed")
+        self.assertEqual(durable.finish_attempts, 2)
+        self.assertIsNone(durable.work_kind)
+        self.assertFalse(await worker.run_once())
+
+    async def test_unknown_provider_finish_outcome_never_retries_publication(
+        self,
+    ) -> None:
+        provider = RecordingProvider(
+            finish_failures=[
+                ProviderFinishFailureError(
+                    code="provider_outcome_unknown",
+                    safe_message="provider publication outcome is unknown",
+                    retryable=True,
+                    outcome_unknown=True,
+                )
+            ]
+        )
+        repository = InMemoryExecutionRepository(
+            finish_policy=RetryPolicy(3, timedelta(0), timedelta(0))
+        )
+        scheduler, worker = self._scheduler_and_worker(
+            repository,
+            provider,
+            FakeDispatch(
+                {"a1": lambda _invocation, _execution_context: RunResult(outputs={})}
+            ),
+        )
+        admitted = await scheduler.schedule(self._request())
+
+        await worker.run_once()
+        await worker.run_once()
+
+        failed = await repository.get(admitted.execution.id)
+        self.assertEqual(failed.status, "failed")
+        self.assertEqual(failed.work_kind, WorkKind.PROVIDER_FAILURE_REPORT)
+        # The publication is not retried; the provider is told the job failed.
+        self.assertTrue(await worker.run_once())
+        self.assertEqual(
+            [type(outcome) for outcome in provider.outcomes],
+            [ProviderSuccess, ProviderFailure],
+        )
+        reported = await repository.get(admitted.execution.id)
+        self.assertEqual(reported.status, "failed")
+        self.assertIsNone(reported.work_kind)
+        self.assertFalse(await worker.run_once())
+
+    async def test_protected_context_stays_separate_from_durable_invocation(
+        self,
+    ) -> None:
+        provider = RecordingProvider(protected_context={"credential": "secret"})
+        repository = InMemoryExecutionRepository()
+        seen_contexts: list[ExecutionContext] = []
+
+        def dispatch(
+            invocation: Invocation, execution_context: ExecutionContext
+        ) -> RunResult:
+            self.assertNotIn("credential", invocation.input_access.state)
+            self.assertNotIn("processing_attempt_id", invocation.input_access.state)
+            seen_contexts.append(execution_context)
+            return RunResult(outputs={})
+
+        scheduler, worker = self._scheduler_and_worker(
+            repository,
+            provider,
+            FakeDispatch({"a1": dispatch}),
+        )
+        admitted = await scheduler.schedule(self._request())
+
+        durable = await repository.get(admitted.execution.id)
+        self.assertNotIn("credential", durable.invocation.input_access.state)
+        await worker.run_once()
+        self.assertEqual(seen_contexts[0].protected_context, {"credential": "secret"})
+        self.assertIsNotNone(seen_contexts[0].processing_attempt_id)
+        durable = await repository.get(admitted.execution.id)
+        self.assertNotIn("credential", durable.invocation.input_access.state)
+        self.assertNotIn("processing_attempt_id", durable.invocation.input_access.state)
+
+    async def test_a_brief_storage_outage_does_not_lose_finished_work(self) -> None:
+        now = datetime(2026, 9, 17, 8, tzinfo=UTC)
+        repository = FlakySettlementRepository(failures=2, clock=lambda: now)
+        scheduler, worker = self._scheduler_and_worker(
+            repository,
+            StubSharedStorageProvider(),
+            FakeDispatch({"a1": lambda _invocation, _context: RunResult(outputs={})}),
+            clock=lambda: now,
+        )
+        admitted = await scheduler.schedule(self._request())
+
+        with self.assertLogs("model_service.control_plane.scheduler.worker", "WARNING"):
+            self.assertTrue(await worker.run_once())
+
+        execution = await repository.get(admitted.execution.id)
+        self.assertEqual(repository.failures, 0)
+        self.assertIs(execution.work_kind, WorkKind.PROVIDER_FINISH)
+        self.assertEqual(execution.processing_attempts, 1)
+
+    async def test_confirmed_rejection_waits_without_consuming_an_attempt(
+        self,
+    ) -> None:
+        clock = MutableClock(datetime(2026, 9, 17, 8, tzinfo=UTC))
+        result = RunResult(outputs={})
+        outcomes: list[RunResult | Exception] = [
+            ConfirmedRejectionError(),
+            result,
+        ]
+
+        def dispatch(
+            _invocation: Invocation,
+            _execution_context: ExecutionContext,
+        ) -> RunResult:
+            outcome = outcomes.pop(0)
+            if isinstance(outcome, Exception):
+                raise outcome
+            return outcome
+
+        repository = InMemoryExecutionRepository(
+            clock=clock,
+            processing_policy=RetryPolicy(
+                max_attempts=2,
+                initial_backoff=timedelta(seconds=5),
+                maximum_backoff=timedelta(seconds=30),
+            ),
+        )
+        scheduler, worker = self._scheduler_and_worker(
+            repository,
+            StubSharedStorageProvider(),
+            FakeDispatch({"a1": dispatch}),
+            clock=clock,
+        )
+        admitted = await scheduler.schedule(self._request())
+
+        self.assertTrue(await worker.run_once())
+        waiting = await repository.get(admitted.execution.id)
+        self.assertEqual(waiting.status, "queued")
+        self.assertEqual(waiting.processing_attempts, 0)
+        self.assertEqual(waiting.processing_rejections, 1)
+        self.assertFalse(await worker.run_once())
+
+        clock.advance(timedelta(seconds=5))
+        self.assertTrue(await worker.run_once())
+        accepted = await repository.get(admitted.execution.id)
+        self.assertEqual(accepted.processing_attempts, 1)
+        self.assertEqual(accepted.status, "running")
+
+    async def test_unknown_dispatch_outcome_consumes_attempts_and_exhausts_policy(
+        self,
+    ) -> None:
+        clock = MutableClock(datetime(2026, 9, 17, 8, tzinfo=UTC))
+
+        def dispatch(
+            _invocation: Invocation,
+            _execution_context: ExecutionContext,
+        ) -> RunResult:
+            raise UnknownOutcomeError
+
+        repository = InMemoryExecutionRepository(
+            clock=clock,
+            processing_policy=RetryPolicy(
+                max_attempts=2,
+                initial_backoff=timedelta(0),
+                maximum_backoff=timedelta(0),
+            ),
+        )
+        scheduler, worker = self._scheduler_and_worker(
+            repository,
+            StubSharedStorageProvider(),
+            FakeDispatch({"a1": dispatch}),
+            clock=clock,
+        )
+        admitted = await scheduler.schedule(self._request())
+
+        self.assertTrue(await worker.run_once())
+        retrying = await repository.get(admitted.execution.id)
+        self.assertEqual(retrying.status, "queued")
+        self.assertEqual(retrying.processing_attempts, 1)
+
+        self.assertTrue(await worker.run_once())
+        failed = await scheduler.get(admitted.execution.id)
+        self.assertEqual(failed.status, "failed")
+        assert failed.error is not None
+        self.assertEqual(failed.error.code, "run_outcome_unknown")
+
+    async def test_a_timeout_beyond_the_maximum_is_clamped_to_it(self) -> None:
+        clock = MutableClock(datetime(2026, 9, 17, 8, tzinfo=UTC))
+        repository = InMemoryExecutionRepository(clock=clock)
+        provider = StubSharedStorageProvider()
+        scheduler = ExecutionScheduler(
+            repository=repository,
+            dispatch=FakeDispatch({}),
+            providers={provider.name: provider},
+            resolve_pipeline=resolve_test_pipeline,
+            default_timeout=timedelta(hours=1),
+            maximum_timeout=timedelta(hours=6),
+            lease_duration=timedelta(seconds=300),
+            poll_interval=0.5,
+        )
+
+        admitted = await scheduler.schedule(
+            PipelineScheduleRequest(
+                pipeline_id="a1",
+                provider="shared_storage",
+                body={},
+                idempotency_key="request-1",
+                requested_timeout_seconds=10**15,
+            )
+        )
+
+        stored = await repository.get(admitted.execution.id)
+        self.assertEqual(stored.deadline_at, clock() + timedelta(hours=6))
+
+    async def test_cancel_fences_then_stops_locally_owned_dispatch(self) -> None:
+        clock = MutableClock(datetime(2026, 9, 17, 8, tzinfo=UTC))
+        started = asyncio.Event()
+        stopped = asyncio.Event()
+
+        async def dispatch(
+            _invocation: Invocation,
+            _execution_context: ExecutionContext,
+        ) -> RunResult:
+            started.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                stopped.set()
+            raise AssertionError("unreachable")
+
+        repository = InMemoryExecutionRepository(clock=clock)
+        provider = StubSharedStorageProvider()
+        scheduler = ExecutionScheduler(
+            repository=repository,
+            dispatch=FakeDispatch({"a1": dispatch}),
+            providers={provider.name: provider},
+            resolve_pipeline=resolve_test_pipeline,
+            default_timeout=timedelta(hours=1),
+            maximum_timeout=timedelta(hours=6),
+            lease_duration=timedelta(minutes=1),
+            poll_interval=0.01,
+        )
+        admitted = await scheduler.schedule(
+            PipelineScheduleRequest(
+                pipeline_id="a1",
+                provider="shared_storage",
+                body={},
+                idempotency_key="request-1",
+            )
+        )
+        async with scheduler.running():
+            await asyncio.wait_for(started.wait(), timeout=1)
+            cancelled = await scheduler.cancel(admitted.execution.id)
+            repeated = await scheduler.cancel(admitted.execution.id)
+
+            self.assertEqual(cancelled.status, "cancelled")
+            self.assertEqual(repeated.status, "cancelled")
+            await asyncio.wait_for(stopped.wait(), timeout=1)
+        durable = await repository.get(admitted.execution.id)
+        self.assertEqual(durable.status, "cancelled")
+        self.assertIsNone(durable.fencing_token)
+
+    async def test_live_worker_renews_lease_before_another_worker_can_claim(
+        self,
+    ) -> None:
+        started = asyncio.Event()
+        release = asyncio.Event()
+        result = RunResult(outputs={})
+
+        async def dispatch(
+            _invocation: Invocation,
+            _execution_context: ExecutionContext,
+        ) -> RunResult:
+            started.set()
+            await release.wait()
+            return result
+
+        repository = InMemoryExecutionRepository()
+        provider = StubSharedStorageProvider()
+        dispatch_adapter = FakeDispatch({"a1": dispatch})
+        scheduler, first_worker = self._scheduler_and_worker(
+            repository,
+            provider,
+            dispatch_adapter,
+            lease_duration=timedelta(milliseconds=60),
+        )
+        replacement_worker = ExecutionWorker(
+            repository=repository,
+            active_work=ActiveWorkRegistry(),
+            providers={provider.name: provider},
+            dispatch=dispatch_adapter,
+            owner="worker-2",
+            lease_duration=timedelta(milliseconds=60),
+        )
+        await scheduler.schedule(self._request())
+        first_task = asyncio.create_task(first_worker.run_once())
+        await started.wait()
+
+        await asyncio.sleep(0.12)
+        self.assertFalse(await replacement_worker.run_once())
+        live = await repository.find_submission(
+            SubmissionIdentity("shared_storage", "request-1", "same-request")
+        )
+        assert live is not None
+        self.assertEqual(live.lease_owner, "worker-1")
+
+        release.set()
+        self.assertTrue(await first_task)
+        processing_complete = await repository.get(live.id)
+        self.assertEqual(processing_complete.status, "running")
+        self.assertEqual(processing_complete.result, result)
+
+    async def test_a_replay_skips_preparation(self) -> None:
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "slide.svs").touch()
+            provider = SharedStorageProviderAdapter(SharedStorageAccessFactory([root]))
+            scheduler, _ = self._scheduler_and_worker(
+                InMemoryExecutionRepository(), provider, FakeDispatch({})
+            )
+            request = PipelineScheduleRequest(
+                pipeline_id="a1",
+                provider="shared_storage",
+                body={
+                    "inputs": {"slide": {"kind": "shared_path", "path": "slide.svs"}},
+                    "input_access": {
+                        "kind": "shared_storage",
+                        "state": {"root": str(root)},
+                    },
+                },
+                idempotency_key="request-1",
+            )
+
+            first = await scheduler.schedule(request)
+            # Preparation would refuse the request now that the slide is gone.
+            (root / "slide.svs").unlink()
+            replay = await scheduler.schedule(request)
+
+        self.assertTrue(first.created)
+        self.assertFalse(replay.created)
+        self.assertEqual(replay.execution.id, first.execution.id)
+
+    @staticmethod
+    def _request(
+        key: str = "request-1",
+        *,
+        pipeline_id: str = "a1",
+    ) -> PipelineScheduleRequest:
+        return PipelineScheduleRequest(
+            pipeline_id=pipeline_id,
+            provider="shared_storage",
+            body={},
+            idempotency_key=key,
+        )
+
+    @staticmethod
+    def _scheduler_and_worker(
+        repository: InMemoryExecutionRepository,
+        provider: ProviderAdapter,
+        dispatch: FakeDispatch,
+        *,
+        clock: Callable[[], datetime] | None = None,
+        lease_duration: timedelta = timedelta(minutes=1),
+    ) -> tuple[ExecutionScheduler, ExecutionWorker]:
+        scheduler = ExecutionScheduler(
+            repository=repository,
+            dispatch=FakeDispatch({}),
+            providers={provider.name: provider},
+            resolve_pipeline=resolve_test_pipeline,
+            default_timeout=timedelta(hours=1),
+            maximum_timeout=timedelta(hours=6),
+            lease_duration=timedelta(seconds=300),
+            poll_interval=0.5,
+        )
+        worker = ExecutionWorker(
+            repository=repository,
+            active_work=ActiveWorkRegistry(),
+            providers={provider.name: provider},
+            dispatch=dispatch,
+            owner="worker-1",
+            lease_duration=lease_duration,
+        )
+        return scheduler, worker

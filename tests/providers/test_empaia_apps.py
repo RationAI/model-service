@@ -1,0 +1,743 @@
+"""Pipelines with `providers.empaia` become EMPAIA apps, registered in the marketplace at startup."""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import json
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+import httpx
+import jsonschema
+import jwt
+import pytest
+from pydantic import ValidationError as SettingsError
+
+from model_service.catalog import Catalog
+from model_service.providers.empaia.credentials import (
+    ClientCredentials,
+    NoCredentials,
+)
+from model_service.providers.empaia.ead.apps import (
+    CatalogApps,
+    PipelineApp,
+    pipeline_app,
+    pipeline_apps,
+)
+from model_service.providers.empaia.ead.vocabulary import VIEWER_CONFIG_KEY, AppMode
+from model_service.providers.empaia.registration import (
+    Marketplace,
+    register_as_apps_change,
+    register_until_done,
+)
+from model_service.providers.empaia.settings import EmpaiaSettings
+from model_service.providers.empaia.triggers import PreprocessingTriggers
+from tests.support.catalogs import load_catalog
+from tests.support.pipeline_catalog import REGISTRY, model_file, write
+
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+
+# The namespace an app this deployment registered once had, before the namespace
+# was derived from the pipeline's ID alone.
+OLD_NAMESPACE = "org.empaia.rationai.heatmap_prostate_classifier_1.v3.0"
+# EMPAIA preprocesses PROSTATE H&E slides with the app, whose viewer settings
+# the marketplace holds as its global configuration.
+PREPROCESSING = (
+    "modes:\n  standalone:\n  preprocessing:\n"
+    "    triggers: [{tissue: PROSTATE, stain: H_AND_E}]\n"
+    "viewer: {outputs: {heatmap: {render: shader}}}"
+)
+
+
+def tmp_app(tmp_path: Path, providers: str, pipeline_id: str = "a1") -> PipelineApp:
+    """The app of a small pipeline with this `providers.empaia` body."""
+    return pipeline_app(
+        tmp_catalog(tmp_path, providers, pipeline_id).pipelines[pipeline_id]
+    )
+
+
+def triggered_app(pipeline_id: str = "a1") -> PipelineApp:
+    """The app of a small pipeline that EMPAIA preprocesses PROSTATE H&E slides with."""
+    with tempfile.TemporaryDirectory() as tmp:
+        return tmp_app(Path(tmp), PREPROCESSING, pipeline_id)
+
+
+def tmp_catalog(
+    tmp_path: Path,
+    providers: str,
+    pipeline_id: str = "a1",
+    *,
+    model: str | None = None,
+    output: str = "{type: continuous_pixelmap}",
+) -> Catalog:
+    """A catalog of one small pipeline with this `providers.empaia` body and output."""
+    root = tmp_path / "catalog"
+    write(root, "models/m1.yaml", model or model_file())
+    write(
+        root,
+        f"pipelines/{pipeline_id}.yaml",
+        """
+        inputs:
+          slide: {type: slide}
+          region_of_interest: {type: regions, required: false}
+        parameters:
+          stride_fraction: {default: 0.5}
+          flag: {default: true}
+          min_valid_fraction: {default: 0.0}
+        steps:
+          - {step: pass_slide, from: {value: slide}, flag: {parameter: flag}, keep_as: passed}
+          - foreach:
+              step: tiles
+              from: {slide: passed, regions: region_of_interest}
+              tile_size: 64
+              mpp: 0.5
+              stride_fraction: {parameter: stride_fraction}
+              min_valid_fraction: {parameter: min_valid_fraction}
+            do: [{model: m1}]
+            combine: {step: stitch}
+            publish: heatmap
+        providers:
+          empaia:
+            name: Test heatmap
+            name_short: TestHM
+            description: Finds things.
+            outputs:
+        """.rstrip(" ")
+        + f"              heatmap: {output}\n"
+        + "\n".join(f"            {line}" for line in providers.splitlines()),
+    )
+    return load_catalog(root, registry=REGISTRY)
+
+
+def test_an_app_takes_its_namespace_image_regions_and_tags_from_its_pipeline(
+    tmp_path: Path,
+) -> None:
+    app = tmp_app(
+        tmp_path,
+        "modes:\n"
+        "  standalone:\n"
+        "  preprocessing:\n"
+        "    triggers:\n"
+        "      - {tissue: PROSTATE, stain: H_AND_E}\n"
+        "      - {tissue: PROSTATE, stain: ANY}\n"
+        "      - {tissue: ANY, stain: H_AND_E}\n"
+        "inputs:\n"
+        "  region_of_interest: {type: collection, items: polygon}",
+        "tissue-heatmap",
+    )
+
+    assert app.ead["namespace"] == "org.empaia.rationai.tissue_heatmap.v3.0"
+    assert app.image("model-service") == "http::model-service/pipelines/tissue-heatmap"
+    collection = app.ead["io"]["region_of_interest"]
+    assert (collection["type"], collection["items"]["type"]) == (
+        "collection",
+        "polygon",
+    )
+    assert app.modes == (AppMode.STANDALONE, AppMode.PREPROCESSING)
+    assert app.ead["description"] == (
+        "Finds things. Runs on the region of interest you draw. "
+        "Runs on the whole slide when the slide is preprocessed."
+    )
+    # The marketplace lists the app under each tag once, and `ANY` is no tag.
+    tags = app.portal_app("model-service", "org-1")["active_app_views"]["v3"]["tags"]
+    assert [t["name"] for t in tags["tissues"]] == ["PROSTATE"]
+    assert [t["name"] for t in tags["stains"]] == ["H_AND_E"]
+    # The marketplace's own tag lists, by EMPAIA's names.
+    assert set(tags) == {"tissues", "stains", "indications", "analysis", "clearances"}
+
+
+def channels_app(tmp_path: Path, pipeline_id: str = "a1") -> PipelineApp:
+    """The app of a pipeline whose two-channel scores are named Tumor and Stroma."""
+    catalog = tmp_catalog(
+        tmp_path,
+        "modes: {standalone: }",
+        pipeline_id,
+        model=model_file(output="type: scores, shape: [2, 1, 1]"),
+        output="{type: continuous_pixelmap, channels: [Tumor, Stroma]}",
+    )
+    return pipeline_app(catalog.pipelines[pipeline_id])
+
+
+def test_named_channels_become_ead_classes_the_pixelmap_maps_to(
+    tmp_path: Path,
+) -> None:
+    ead = channels_app(tmp_path).ead
+
+    assert ead["classes"] == {"Tumor": {"name": "Tumor"}, "Stroma": {"name": "Stroma"}}
+    assert ead["io"]["heatmap"]["channel_classes"] == [
+        f"{ead['namespace']}.classes.Tumor",
+        f"{ead['namespace']}.classes.Stroma",
+    ]
+
+
+def test_a_class_value_over_empaias_limit_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(jsonschema.ValidationError, match="100"):
+        channels_app(tmp_path, pipeline_id="a" * 70)
+
+
+def test_a_preprocessing_only_app_leaves_out_the_region_of_interest(
+    tmp_path: Path,
+) -> None:
+    app = tmp_app(tmp_path, "modes: {preprocessing: }")
+
+    assert "region_of_interest" not in app.ead["io"]
+    assert app.ead["description"] == "Finds things. Runs on the whole slide."
+    assert app.ead["modes"] == {
+        "preprocessing": {"inputs": ["slide"], "outputs": ["heatmap"]}
+    }
+    assert "configuration" not in app.ead
+
+
+def test_a_changed_ead_is_a_new_app_under_the_same_portal_app(tmp_path: Path) -> None:
+    # A workbench scope keeps the EAD of its app ID, so a change needs a new ID.
+    both = tmp_app(tmp_path / "both", "modes: {standalone: , preprocessing: }")
+    again = tmp_app(tmp_path / "again", "modes: {standalone: , preprocessing: }")
+    changed = tmp_app(tmp_path / "changed", "modes: {preprocessing: }")
+
+    assert again.app_id == both.app_id
+    assert changed.app_id != both.app_id
+    assert changed.portal_app_id == both.portal_app_id
+
+
+def test_parameters_become_standalone_inputs_described_by_their_options(
+    tmp_path: Path,
+) -> None:
+    app = tmp_app(
+        tmp_path,
+        "modes:\n"
+        "  standalone: {parameters: [min_valid_fraction, flag]}\n"
+        "  preprocessing:",
+    )
+
+    assert app.ead["io"]["min_valid_fraction"]["type"] == "float"
+    assert app.ead["io"]["min_valid_fraction"]["description"].startswith(
+        "How much of a tile each of `masks`"
+    )
+    assert app.ead["io"]["flag"]["type"] == "bool"
+    # EMPAIA starts preprocessing with the slide alone, so it runs on the file's values.
+    assert app.ead["modes"]["standalone"]["inputs"] == [
+        "slide",
+        "region_of_interest",
+        "min_valid_fraction",
+        "flag",
+    ]
+    assert app.ead["modes"]["preprocessing"]["inputs"] == ["slide"]
+    # The case browser pre-fills its form from the file's values and bounds;
+    # an exclusive bound (`lt=1`) has no place there.
+    assert VIEWER_CONFIG_KEY in app.ead["configuration"]["global"]
+    viewer = json.loads(app.global_configuration[VIEWER_CONFIG_KEY])
+    assert viewer["inputs"] == {
+        "min_valid_fraction": {"number": {"value": 0.0, "min": 0}},
+        "flag": {"bool": {"value": True}},
+    }
+
+
+def test_display_settings_land_in_the_block_of_the_inputs_type(
+    tmp_path: Path,
+) -> None:
+    app = tmp_app(
+        tmp_path,
+        "modes:\n"
+        "  standalone: {parameters: [stride_fraction]}\n"
+        "viewer:\n"
+        "  inputs:\n"
+        "    stride_fraction: {label: Stride, step: 0.0625, unit: tiles}\n"
+        "    region_of_interest: {keep_visible: false}",
+    )
+
+    viewer = json.loads(app.global_configuration[VIEWER_CONFIG_KEY])
+    assert viewer["inputs"] == {
+        "stride_fraction": {
+            "label": "Stride",
+            "number": {
+                "value": 0.5,
+                "min": 0.0625,
+                "max": 1,
+                "step": 0.0625,
+                "unit": "tiles",
+            },
+        },
+        "region_of_interest": {"annotation": {"keep_visible": False}},
+    }
+
+
+def test_a_display_setting_the_inputs_type_lacks_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(jsonschema.ValidationError):
+        tmp_app(
+            tmp_path,
+            "modes:\n"
+            "  standalone: {parameters: [flag]}\n"
+            "viewer: {inputs: {flag: {unit: px}}}",
+        )
+
+
+def test_viewer_entries_for_io_an_app_lacks_are_left_out(tmp_path: Path) -> None:
+    app = tmp_app(
+        tmp_path,
+        "modes: {preprocessing: }\n"
+        "viewer:\n"
+        "  inputs: {region_of_interest: {label: ROI}}\n"
+        "  outputs: {heatmap: {render: shader}}",
+    )
+
+    assert json.loads(app.global_configuration[VIEWER_CONFIG_KEY]) == {
+        "version": 2,
+        "inputs": {},
+        "outputs": {"heatmap": {"pixelmap": {"render": "shader"}}},
+    }
+
+
+def test_a_group_shader_draws_one_output_as_several_layers(tmp_path: Path) -> None:
+    app = tmp_app(
+        tmp_path,
+        "modes: {standalone: }\n"
+        "viewer:\n"
+        "  outputs:\n"
+        "    heatmap:\n"
+        "      shader:\n"
+        "        type: group\n"
+        "        order: [over_50, over_95]\n"
+        "        shaders:\n"
+        "          over_95: {type: heatmap, visible: false, params: {threshold: 95}}\n"
+        "          over_50: {type: heatmap, name: Over 50, params: {threshold: 50}}",
+    )
+
+    viewer = json.loads(app.global_configuration[VIEWER_CONFIG_KEY])
+    assert viewer["outputs"]["heatmap"]["pixelmap"]["shader"] == {
+        "type": "group",
+        "order": ["over_50", "over_95"],
+        "shaders": {
+            "over_95": {
+                "type": "heatmap",
+                "visible": False,
+                "params": {"threshold": 95},
+            },
+            "over_50": {
+                "type": "heatmap",
+                "name": "Over 50",
+                "params": {"threshold": 50},
+            },
+        },
+    }
+
+
+def token(lifetime: float) -> str:
+    now = time.time()
+    return jwt.encode(
+        {"iat": now, "exp": now + lifetime}, "a-key-nobody-checks-in-this-test-1234"
+    )
+
+
+class RegistrationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_apps_are_posted_with_client_credentials(self) -> None:
+        posted: list[tuple[str, dict[str, object]]] = []
+        configured: list[tuple[str, dict[str, object]]] = []
+        tokens = 0
+
+        def handle(request: httpx.Request) -> httpx.Response:
+            nonlocal tokens
+            if request.url.path.endswith("/openid-configuration"):
+                return httpx.Response(
+                    200, json={"token_endpoint": "https://idp.example/token"}
+                )
+            if request.url.path == "/token":
+                tokens += 1
+                return httpx.Response(200, json={"access_token": token(600)})
+            sent = (request.headers["authorization"], json.loads(request.content))
+            if request.method == "PUT":
+                configured.append((request.url.path, sent[1]))
+                return httpx.Response(200)
+            posted.append(sent)
+            return httpx.Response(201)
+
+        apps = [triggered_app()]
+        credentials = ClientCredentials("https://idp.example/realm", "ms", "secret")
+        marketplace = Marketplace(
+            "https://marketplace.example",
+            "org-1",
+            "model-service",
+            credentials,
+            transport=httpx.MockTransport(handle),
+        )
+
+        await marketplace.register(apps)
+        await marketplace.register(apps)
+
+        self.assertEqual(len(posted), 2)
+        self.assertTrue(all(header.startswith("Bearer ") for header, _ in posted))
+        self.assertEqual(tokens, 1, "a valid token is reused")
+        app = posted[0][1]["active_app_views"]["v3"]["app"]  # type: ignore[index]
+        self.assertEqual(app["id"], apps[0].app_id)
+        self.assertEqual(app["registry_image_url"], apps[0].image("model-service"))
+        self.assertEqual(
+            configured[0],
+            (
+                f"/v1/custom-mock/apps/{apps[0].app_id}/config/global",
+                apps[0].global_configuration,
+            ),
+        )
+
+    async def test_registration_is_retried_until_the_marketplace_answers(self) -> None:
+        # An unexpected error, outages, then the app: the portal app, its
+        # viewer configuration, then the marketplace's apps, none to retire.
+        answers: list[httpx.Response | Exception] = [
+            RuntimeError("unexpected"),
+            httpx.Response(503),
+            httpx.Response(401),
+            httpx.Response(401),
+            httpx.Response(201),
+            httpx.Response(200),
+            httpx.Response(200, json={"items": []}),
+        ]
+
+        def answer(_request: httpx.Request) -> httpx.Response:
+            next_answer = answers.pop(0)
+            if isinstance(next_answer, Exception):
+                raise next_answer
+            return next_answer
+
+        marketplace = Marketplace(
+            "https://marketplace.example",
+            "org-1",
+            "model-service",
+            NoCredentials(),
+            transport=httpx.MockTransport(answer),
+        )
+        app = triggered_app()
+
+        with self.assertLogs("model_service.providers.empaia.registration") as logs:
+            await register_until_done(marketplace, lambda: [app], retry_seconds=0)
+
+        self.assertEqual(answers, [])
+        # Repeated failures are a setting, not an outage: errors from the third.
+        self.assertEqual(
+            [r.levelname for r in logs.records][:3], ["WARNING", "WARNING", "ERROR"]
+        )
+
+    def test_a_medical_data_service_needs_a_marketplace(self) -> None:
+        with self.assertRaises(SettingsError):
+            EmpaiaSettings(mds_url="http://mds.example")
+
+
+def listed_app(portal_app_id: str, namespace: str, image: str) -> dict[str, Any]:
+    """A portal app as the marketplace mock lists it, trimmed to what owning reads."""
+    return {
+        "id": portal_app_id,
+        "active_app_views": {
+            "v1": None,
+            "v3": {
+                "app": {
+                    "id": f"app-of-{portal_app_id}",
+                    "ead": {"namespace": namespace},
+                    "registry_image_url": image,
+                }
+            },
+        },
+    }
+
+
+# An app this deployment registered under an earlier namespace, at a route no
+# pipeline has now.
+RETIRED_APP = listed_app(
+    "retired",
+    OLD_NAMESPACE,
+    "http::model-service/pipelines/heatmap-prostate-classifier-1",
+)
+# Apps model-service never registered: a RationAI container app under the same
+# namespace prefix, another model-service deployment's app, another vendor's.
+FOREIGN_APPS = [
+    listed_app(
+        "container",
+        "org.empaia.rationai.gigapath_embed_score.v3.0",
+        "registry.example/rationai/gigapath-embed-score:1.0",
+    ),
+    listed_app(
+        "other-deployment",
+        "org.empaia.rationai.constant.v3.0",
+        "http::model-service-dev/pipelines/constant",
+    ),
+    listed_app(
+        "other-vendor", "org.empaia.vendor.app.v3.0", "registry.example/vendor/app:1"
+    ),
+]
+
+
+class FakeMarketplace:
+    """The marketplace mock's portal-app routes, in memory, shared by every client."""
+
+    def __init__(self, *apps: dict[str, Any], refuse: str = "") -> None:
+        self.apps = {str(app["id"]): app for app in apps}
+        self.deleted: list[str] = []
+        self.refuse = refuse
+        self.refused = 0
+
+    def client(self) -> Marketplace:
+        async def handle(request: httpx.Request) -> httpx.Response:
+            # Let other clients' requests interleave, as against a real service.
+            await asyncio.sleep(0)
+            path = request.url.path.removeprefix("/v1")
+            if request.method == "POST" and path == "/custom-mock/portal-apps":
+                body = json.loads(request.content)
+                if body["id"] == self.refuse:
+                    self.refused += 1
+                    return httpx.Response(422)
+                self.apps[body["id"]] = body
+                return httpx.Response(200)
+            if request.method == "PUT" and path.startswith("/custom-mock/apps/"):
+                return httpx.Response(200)
+            if request.method == "PUT" and path == "/customer/portal-apps/query":
+                assert request.headers["organization-id"] == "org-1"
+                items = list(self.apps.values())
+                return httpx.Response(
+                    200, json={"item_count": len(items), "items": items}
+                )
+            if request.method == "DELETE" and path.startswith(
+                "/custom-mock/portal-apps/"
+            ):
+                portal_app_id = path.rsplit("/", 1)[1]
+                if self.apps.pop(portal_app_id, None) is None:
+                    return httpx.Response(404)
+                self.deleted.append(portal_app_id)
+                return httpx.Response(200)
+            return httpx.Response(405)
+
+        return Marketplace(
+            "https://marketplace.example",
+            "org-1",
+            "model-service",
+            NoCredentials(),
+            transport=httpx.MockTransport(handle),
+        )
+
+
+async def eventually(condition: Callable[[], bool]) -> None:
+    """Wait up to 5 s for the condition, letting other tasks run."""
+    with contextlib.suppress(TimeoutError):
+        async with asyncio.timeout(5):
+            while not condition():
+                await asyncio.sleep(0)
+
+
+class ReconcileTests(unittest.IsolatedAsyncioTestCase):
+    async def test_a_renamed_app_replaces_the_old_and_foreign_apps_stay(
+        self,
+    ) -> None:
+        marketplace = FakeMarketplace(RETIRED_APP, *FOREIGN_APPS)
+        app = triggered_app()
+
+        await register_until_done(marketplace.client(), lambda: [app], retry_seconds=0)
+
+        self.assertEqual(
+            sorted(marketplace.apps),
+            sorted([app.portal_app_id, *(a["id"] for a in FOREIGN_APPS)]),
+        )
+        self.assertEqual(marketplace.deleted, ["retired"])
+
+    async def test_replicas_reconciling_together_and_again_agree(self) -> None:
+        marketplace = FakeMarketplace(RETIRED_APP, *FOREIGN_APPS)
+        app = triggered_app()
+        expected = sorted([app.portal_app_id, *(a["id"] for a in FOREIGN_APPS)])
+
+        # Both retire the old app; neither takes the other's success as a failure.
+        with self.assertNoLogs(
+            "model_service.providers.empaia.registration", level="WARNING"
+        ):
+            await asyncio.gather(
+                register_until_done(
+                    marketplace.client(), lambda: [app], retry_seconds=0
+                ),
+                register_until_done(
+                    marketplace.client(), lambda: [app], retry_seconds=0
+                ),
+            )
+        self.assertEqual(sorted(marketplace.apps), expected)
+
+        # A replica restarting later replaces the app with itself, nothing more.
+        await register_until_done(marketplace.client(), lambda: [app], retry_seconds=0)
+
+        self.assertEqual(sorted(marketplace.apps), expected)
+        self.assertEqual(marketplace.deleted, ["retired"])
+        registered = marketplace.apps[app.portal_app_id]["active_app_views"]["v3"]
+        self.assertEqual(
+            (registered["app"]["id"], registered["app"]["ead"]), (app.app_id, app.ead)
+        )
+
+    async def test_a_catalog_reload_registers_its_apps_and_retires_the_removed(
+        self,
+    ) -> None:
+        marketplace = FakeMarketplace(*FOREIGN_APPS)
+        with tempfile.TemporaryDirectory() as tmp:
+            deployed = tmp_catalog(Path(tmp), "modes: {standalone: {}}", "a2")
+            reloaded = tmp_catalog(Path(tmp) / "reloaded", "modes: {standalone: {}}")
+        in_use = deployed
+        apps = CatalogApps(lambda: in_use)
+
+        async def expect_registered(catalog: Catalog) -> None:
+            expected = sorted(
+                [
+                    *(app.portal_app_id for app in pipeline_apps(catalog)),
+                    *(app["id"] for app in FOREIGN_APPS),
+                ]
+            )
+            await eventually(lambda: sorted(marketplace.apps) == expected)
+            self.assertEqual(sorted(marketplace.apps), expected)
+
+        following = asyncio.create_task(
+            register_as_apps_change(
+                marketplace.client(), apps.current, poll_seconds=0, retry_seconds=0
+            )
+        )
+        try:
+            await expect_registered(deployed)
+            # A reload swaps in a new catalog: the deployed apps gone, a1 added.
+            in_use = reloaded
+            await expect_registered(reloaded)
+        finally:
+            following.cancel()
+            await asyncio.gather(following, return_exceptions=True)
+        self.assertEqual(
+            sorted(marketplace.deleted),
+            sorted(app.portal_app_id for app in pipeline_apps(deployed)),
+        )
+
+    async def test_a_reload_replaces_an_app_the_marketplace_keeps_refusing(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            deployed = tmp_catalog(Path(tmp), "modes: {standalone: {}}", "a2")
+            refused = tmp_catalog(Path(tmp) / "refused", "modes: {standalone: {}}")
+        (app,) = pipeline_apps(refused)
+        marketplace = FakeMarketplace(refuse=app.portal_app_id)
+        in_use = refused
+        apps = CatalogApps(lambda: in_use)
+        following = asyncio.create_task(
+            register_as_apps_change(
+                marketplace.client(), apps.current, poll_seconds=0, retry_seconds=0
+            )
+        )
+        expected = sorted(app.portal_app_id for app in pipeline_apps(deployed))
+        try:
+            with self.assertLogs("model_service.providers.empaia.registration"):
+                await eventually(lambda: marketplace.refused > 0)
+                self.assertGreater(marketplace.refused, 0)
+                # The author fixes the pipeline: the reload drops the refused app.
+                in_use = deployed
+                await eventually(lambda: sorted(marketplace.apps) == expected)
+        finally:
+            following.cancel()
+            await asyncio.gather(following, return_exceptions=True)
+        self.assertEqual(sorted(marketplace.apps), expected)
+
+
+class TriggerTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self) -> None:
+        self.app = triggered_app()
+        self.items: list[dict[str, str]] = []
+        self.created = 0
+
+    def mds(self, owner: str) -> PreprocessingTriggers:
+        """A client for an in-memory Medical Data Service shared by every client."""
+
+        async def handle(request: httpx.Request) -> httpx.Response:
+            # Let other clients' requests interleave, as against a real service.
+            await asyncio.sleep(0)
+            if request.method == "GET":
+                return httpx.Response(200, json={"items": list(self.items)})
+            if request.method == "POST":
+                self.created += 1
+                body = json.loads(request.content)
+                self.items.append({"id": f"n{self.created}", **body})
+                return httpx.Response(201)
+            trigger_id = request.url.path.rsplit("/", 1)[1]
+            if all(item["id"] != trigger_id for item in self.items):
+                return httpx.Response(404)
+            self.items[:] = [i for i in self.items if i["id"] != trigger_id]
+            return httpx.Response(200)
+
+        return PreprocessingTriggers(
+            "http://mds.example",
+            owner,
+            NoCredentials(),
+            transport=httpx.MockTransport(handle),
+        )
+
+    def trigger(self, trigger_id: str, owner: str, tissue: str) -> dict[str, str]:
+        return {
+            "id": trigger_id,
+            "creator_id": owner,
+            "creator_type": "USER",
+            "portal_app_id": self.app.portal_app_id,
+            "tissue": tissue,
+            "stain": "H_AND_E",
+        }
+
+    async def test_owned_triggers_follow_the_apps_and_others_are_left_alone(
+        self,
+    ) -> None:
+        ours = "model-service:model-service"
+        self.items[:] = [
+            # Ours for the listed pair comes first in the list ...
+            self.trigger("a", ours, "PROSTATE"),
+            # ... yet someone else's already covers it, so ours goes.
+            self.trigger("b", "admin", "PROSTATE"),
+            # Ours, no longer listed.
+            self.trigger("c", ours, "BREAST"),
+            # Someone else's, not listed: never touched.
+            self.trigger("d", "admin", "LUNG"),
+        ]
+
+        await self.mds(ours).ensure([self.app])
+
+        self.assertEqual([item["id"] for item in self.items], ["b", "d"])
+
+        await self.mds(ours).ensure([])
+        self.assertEqual([item["id"] for item in self.items], ["b", "d"])
+
+    async def test_each_pipeline_triggers_its_own_app_only(self) -> None:
+        ours = "model-service:model-service"
+        # Ours, for the retired app the `a1` pipeline replaces.
+        self.items[:] = [
+            {**self.trigger("a", ours, "PROSTATE"), "portal_app_id": "retired"}
+        ]
+        other = triggered_app("a2")
+        marketplace = FakeMarketplace(RETIRED_APP)
+
+        await register_until_done(
+            marketplace.client(),
+            lambda: [self.app, other],
+            self.mds(ours),
+            retry_seconds=0,
+        )
+
+        self.assertEqual(
+            sorted((item["portal_app_id"], item["tissue"]) for item in self.items),
+            sorted(
+                [
+                    (self.app.portal_app_id, "PROSTATE"),
+                    (other.portal_app_id, "PROSTATE"),
+                ]
+            ),
+        )
+        self.assertEqual(
+            sorted(marketplace.apps),
+            sorted([self.app.portal_app_id, other.portal_app_id]),
+        )
+
+    async def test_replicas_starting_together_end_with_one_trigger(self) -> None:
+        ours = "model-service:model-service"
+        first, second = self.mds(ours), self.mds(ours)
+
+        await asyncio.gather(first.ensure([self.app]), second.ensure([self.app]))
+
+        self.assertEqual(len(self.items), 1)
+        self.assertEqual(
+            {k: v for k, v in self.items[0].items() if k != "id"},
+            {k: v for k, v in self.trigger("", ours, "PROSTATE").items() if k != "id"},
+        )

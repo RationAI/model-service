@@ -1,0 +1,4 @@
+# Generated editor schemas: tools read them from catalog/, the chart never does.
+catalog/.schemas/
+# Each environment's secret values: passed with -f, never packaged.
+environments/*/secrets.yaml

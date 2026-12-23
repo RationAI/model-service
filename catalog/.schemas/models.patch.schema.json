@@ -1,0 +1,894 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "ArrayInput": {
+      "additionalProperties": false,
+      "description": "A score map or an embedding, taken as one array.",
+      "properties": {
+        "type": {
+          "description": "The value type of the input.",
+          "enum": [
+            "scores",
+            "embedding"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "dtype": {
+          "const": "float32",
+          "default": "float32",
+          "description": "`float32`, as every model output is; the only dtype taken.",
+          "title": "Dtype",
+          "type": "string"
+        },
+        "shape": {
+          "description": "One item's shape without the batch axis, e.g. `[3, 512, 512]`.",
+          "items": {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "minItems": 1,
+          "title": "Shape",
+          "type": "array"
+        },
+        "mpp": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Microns per pixel of the data, where it sits on a slide.",
+          "title": "Mpp"
+        }
+      },
+      "title": "ArrayInput",
+      "type": "object"
+    },
+    "Batching": {
+      "additionalProperties": false,
+      "description": "How requests are batched for the runtime.",
+      "properties": {
+        "max_size": {
+          "description": "The largest batch the runtime gets.",
+          "exclusiveMinimum": 0,
+          "title": "Max Size",
+          "type": "integer"
+        },
+        "wait_s": {
+          "description": "Seconds a batch waits to fill up.",
+          "minimum": 0,
+          "title": "Wait S",
+          "type": "number"
+        }
+      },
+      "title": "Batching",
+      "type": "object"
+    },
+    "EmbeddingOutput": {
+      "additionalProperties": false,
+      "description": "One feature vector per summary for each tile.",
+      "properties": {
+        "type": {
+          "const": "embedding",
+          "description": "`scores` or `embedding`.",
+          "title": "Type",
+          "type": "string"
+        },
+        "summaries": {
+          "description": "Summary names, one vector each, e.g. `[global, local_mean]`.",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Summaries",
+          "type": "array"
+        },
+        "shape": {
+          "description": "A tile's shape, `[summaries, dim]`, e.g. `[2, 1280]`.",
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            }
+          ],
+          "title": "Shape",
+          "type": "array"
+        }
+      },
+      "title": "EmbeddingOutput",
+      "type": "object"
+    },
+    "ImageInput": {
+      "additionalProperties": false,
+      "description": "RGB pixels `(3, height, width)`, e.g. the tiles a pipeline cuts.",
+      "properties": {
+        "type": {
+          "const": "image",
+          "description": "The value type of the input.",
+          "title": "Type",
+          "type": "string"
+        },
+        "dtype": {
+          "default": "uint8",
+          "description": "The NumPy dtype of the pixels; `uint8` by default.",
+          "enum": [
+            "uint8",
+            "float32"
+          ],
+          "title": "Dtype",
+          "type": "string"
+        },
+        "shape": {
+          "description": "One item's shape without the batch axis, e.g. `[3, 512, 512]`.",
+          "items": {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "minItems": 1,
+          "title": "Shape",
+          "type": "array"
+        },
+        "mpp": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Microns per pixel of the data, where it sits on a slide.",
+          "title": "Mpp"
+        }
+      },
+      "title": "ImageInput",
+      "type": "object"
+    },
+    "Input": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ImageInput"
+        },
+        {
+          "$ref": "#/$defs/ArrayInput"
+        }
+      ]
+    },
+    "Output": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ScoresOutput"
+        },
+        {
+          "$ref": "#/$defs/EmbeddingOutput"
+        }
+      ]
+    },
+    "Resources": {
+      "additionalProperties": false,
+      "description": "What one replica reserves.",
+      "properties": {
+        "gpus": {
+          "default": 0,
+          "description": "GPUs per replica; 0.5 shares one.",
+          "minimum": 0,
+          "title": "Gpus",
+          "type": "number"
+        },
+        "cpus": {
+          "default": 1,
+          "description": "CPUs per replica.",
+          "exclusiveMinimum": 0,
+          "title": "Cpus",
+          "type": "number"
+        },
+        "memory_gib": {
+          "description": "Memory per replica in GiB.",
+          "exclusiveMinimum": 0,
+          "title": "Memory Gib",
+          "type": "number"
+        }
+      },
+      "title": "Resources",
+      "type": "object"
+    },
+    "ScoresOutput": {
+      "additionalProperties": false,
+      "description": "A score map per tile: `(channels, height, width)`.",
+      "properties": {
+        "type": {
+          "const": "scores",
+          "description": "`scores` or `embedding`.",
+          "title": "Type",
+          "type": "string"
+        },
+        "shape": {
+          "description": "`[channels, height, width]` of a tile's scores; `[1, 1, 1]` is one score per tile.",
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            }
+          ],
+          "title": "Shape",
+          "type": "array"
+        },
+        "range": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "`[low, high]` every score must lie in, e.g. `[0, 1]` for probabilities; a model returning logits then fails on its first batch.",
+          "title": "Range"
+        }
+      },
+      "title": "ScoresOutput",
+      "type": "object"
+    },
+    "Serving": {
+      "additionalProperties": false,
+      "description": "Scaling and queue limits; left out, they follow from `batching.max_size`.",
+      "properties": {
+        "min_replicas": {
+          "default": 0,
+          "description": "Replicas kept when idle.",
+          "minimum": 0,
+          "title": "Min Replicas",
+          "type": "integer"
+        },
+        "max_replicas": {
+          "default": 4,
+          "description": "The most replicas.",
+          "minimum": 1,
+          "title": "Max Replicas",
+          "type": "integer"
+        },
+        "target_ongoing_requests": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Requests per replica the autoscaler aims at; half a batch.",
+          "title": "Target Ongoing Requests"
+        },
+        "max_ongoing_requests": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Requests one replica takes at once; two batches.",
+          "title": "Max Ongoing Requests"
+        },
+        "max_queued_requests": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Requests queued before callers are refused; sixteen batches.",
+          "title": "Max Queued Requests"
+        },
+        "downscale_delay_s": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Seconds of low load before the autoscaler removes a replica; Ray Serve's default (600) when left out.",
+          "title": "Downscale Delay S"
+        }
+      },
+      "title": "Serving",
+      "type": "object"
+    },
+    "Triple": {
+      "maxItems": 3,
+      "minItems": 3,
+      "prefixItems": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "number"
+        }
+      ],
+      "type": "array"
+    },
+    "loader_huggingface": {
+      "additionalProperties": false,
+      "description": "Downloads one commit of a Hugging Face Hub repository.",
+      "properties": {
+        "repo": {
+          "description": "The repository ID, `<owner>/<name>`, e.g. `paige-ai/Virchow2`.",
+          "pattern": "^[\\w.-]+/[\\w.-]+$",
+          "title": "Repo",
+          "type": "string"
+        },
+        "revision": {
+          "description": "The full 40-character commit hash to download. A branch or tag can move, so the weights would change under the same file.",
+          "pattern": "^[0-9a-f]{40}$",
+          "title": "Revision",
+          "type": "string"
+        },
+        "files": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Glob patterns of the files to download, e.g. `[config.json, model.safetensors]`; left out, the whole repository.",
+          "title": "Files"
+        },
+        "use": {
+          "const": "huggingface",
+          "description": "The loader `huggingface`.",
+          "title": "Use",
+          "type": "string"
+        }
+      },
+      "title": "huggingface (loader)",
+      "type": "object"
+    },
+    "loader_local": {
+      "additionalProperties": false,
+      "description": "Weights at a path on the machine running the model, for tests and trials.",
+      "properties": {
+        "path": {
+          "description": "The weights file or directory on the machine running the model.",
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "use": {
+          "const": "local",
+          "description": "The loader `local`.",
+          "title": "Use",
+          "type": "string"
+        }
+      },
+      "title": "local (loader)",
+      "type": "object"
+    },
+    "loader_mlflow": {
+      "additionalProperties": false,
+      "description": "Downloads one artifact (e.g. an ONNX file) from MLflow.",
+      "properties": {
+        "uri": {
+          "description": "The artifact's URI, e.g. `mlflow-artifacts:/<experiment>/<run>/artifacts/<path>`; it names one run's file.",
+          "minLength": 1,
+          "title": "Uri",
+          "type": "string"
+        },
+        "sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The artifact's SHA-256 (`sha256sum` of the file). A run's artifact can be overwritten under the same URI; with this set, a download with other bytes is refused.",
+          "title": "Sha256"
+        },
+        "use": {
+          "const": "mlflow",
+          "description": "The loader `mlflow`.",
+          "title": "Use",
+          "type": "string"
+        }
+      },
+      "title": "mlflow (loader)",
+      "type": "object"
+    },
+    "runtime_onnx": {
+      "additionalProperties": false,
+      "description": "Runs an ONNX graph on ONNX Runtime, optionally through TensorRT.",
+      "properties": {
+        "tensorrt": {
+          "default": false,
+          "description": "Try TensorRT first, then CUDA, then CPU. The engine is built on the first start and cached; `describe()` shows which provider is active.",
+          "title": "Tensorrt",
+          "type": "boolean"
+        },
+        "workspace_gib": {
+          "default": 8,
+          "description": "GPU memory TensorRT may use to choose kernels; too little rules out the fast ones for large tiles.",
+          "exclusiveMinimum": 0,
+          "title": "Workspace Gib",
+          "type": "number"
+        },
+        "optimization_level": {
+          "default": 1,
+          "description": "TensorRT builder optimisation level: higher builds slower and may run faster.",
+          "maximum": 5,
+          "minimum": 0,
+          "title": "Optimization Level",
+          "type": "integer"
+        },
+        "fp16": {
+          "default": true,
+          "description": "Let TensorRT use FP16 kernels.",
+          "title": "Fp16",
+          "type": "boolean"
+        },
+        "threads": {
+          "default": 1,
+          "description": "ONNX Runtime's intra-op threads.",
+          "minimum": 1,
+          "title": "Threads",
+          "type": "integer"
+        },
+        "use": {
+          "const": "onnx",
+          "description": "The runtime `onnx`.",
+          "title": "Use",
+          "type": "string"
+        }
+      },
+      "title": "onnx (runtime)",
+      "type": "object"
+    },
+    "runtime_timm": {
+      "additionalProperties": false,
+      "description": "Runs a timm model on PyTorch, on the GPU when there is one.",
+      "properties": {
+        "num_classes": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Classifier outputs, passed to timm's constructor; 0 removes the head, so the model returns its features. Left out, the folder's config decides.",
+          "title": "Num Classes"
+        },
+        "mlp_layer": {
+          "anyOf": [
+            {
+              "const": "swiglu_packed",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The MLP block, passed to timm's constructor: `swiglu_packed` (timm's SwiGLUPacked, as Virchow2 needs). Left out, timm's default.",
+          "title": "Mlp Layer"
+        },
+        "act_layer": {
+          "anyOf": [
+            {
+              "const": "silu",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The activation, passed to timm's constructor: `silu` (torch's SiLU). Left out, timm's default.",
+          "title": "Act Layer"
+        },
+        "autocast": {
+          "default": "none",
+          "description": "`fp16` runs the forward pass under autocast: float16 on a GPU, bfloat16 on CPU, which has no float16 autocast. `none` runs float32.",
+          "enum": [
+            "fp16",
+            "none"
+          ],
+          "title": "Autocast",
+          "type": "string"
+        },
+        "use": {
+          "const": "timm",
+          "description": "The runtime `timm`.",
+          "title": "Use",
+          "type": "string"
+        }
+      },
+      "title": "timm (runtime)",
+      "type": "object"
+    },
+    "transform_center_crop": {
+      "additionalProperties": false,
+      "description": "Keeps the centre square of each uint8 tile, as torchvision's `CenterCrop`.",
+      "properties": {
+        "size": {
+          "description": "The edge of the centre square kept, in pixels.",
+          "exclusiveMinimum": 0,
+          "title": "Size",
+          "type": "integer"
+        },
+        "use": {
+          "const": "center_crop",
+          "description": "The transform `center_crop`.",
+          "title": "Use",
+          "type": "string"
+        }
+      },
+      "title": "center_crop (transform)",
+      "type": "object"
+    },
+    "transform_class_scores": {
+      "additionalProperties": false,
+      "description": "Gives a classifier's per-tile scores the axes of a score map.",
+      "properties": {
+        "use": {
+          "const": "class_scores",
+          "description": "The transform `class_scores`.",
+          "title": "Use",
+          "type": "string"
+        }
+      },
+      "title": "class_scores (transform)",
+      "type": "object"
+    },
+    "transform_cls_mean_pool": {
+      "additionalProperties": false,
+      "description": "Pools a ViT's tokens into two vectors: the class token and the patch mean.",
+      "properties": {
+        "registers": {
+          "default": 0,
+          "description": "Register tokens after the class token, left out of the mean (Virchow2 has 4).",
+          "minimum": 0,
+          "title": "Registers",
+          "type": "integer"
+        },
+        "use": {
+          "const": "cls_mean_pool",
+          "description": "The transform `cls_mean_pool`.",
+          "title": "Use",
+          "type": "string"
+        }
+      },
+      "title": "cls_mean_pool (transform)",
+      "type": "object"
+    },
+    "transform_normalize": {
+      "additionalProperties": false,
+      "description": "Turns uint8 RGB tiles into the float32 input most PyTorch models expect.",
+      "properties": {
+        "preset": {
+          "anyOf": [
+            {
+              "const": "imagenet",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Named mean and std: `imagenet` is mean (0.485, 0.456, 0.406), std (0.229, 0.224, 0.225). Give either this or `mean` and `std`.",
+          "title": "Preset"
+        },
+        "mean": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Triple"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Per-channel (RGB) mean, on the [0, 1] scale."
+        },
+        "std": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Triple"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Per-channel (RGB) standard deviation, on the [0, 1] scale."
+        },
+        "use": {
+          "const": "normalize",
+          "description": "The transform `normalize`.",
+          "title": "Use",
+          "type": "string"
+        }
+      },
+      "title": "normalize (transform)",
+      "type": "object"
+    },
+    "transform_one_summary": {
+      "additionalProperties": false,
+      "description": "Gives a model's vector the summaries axis an embedding has.",
+      "properties": {
+        "use": {
+          "const": "one_summary",
+          "description": "The transform `one_summary`.",
+          "title": "Use",
+          "type": "string"
+        }
+      },
+      "title": "one_summary (transform)",
+      "type": "object"
+    },
+    "transform_resize": {
+      "additionalProperties": false,
+      "description": "Resizes uint8 RGB tiles, as torchvision's `Resize` does to a PIL image.",
+      "properties": {
+        "size": {
+          "description": "The shorter edge after resizing, in pixels; the longer edge keeps the aspect ratio, so a square tile becomes `size` x `size`.",
+          "exclusiveMinimum": 0,
+          "title": "Size",
+          "type": "integer"
+        },
+        "interpolation": {
+          "default": "bilinear",
+          "description": "The resampling filter: `bilinear`, `bicubic` or `nearest`.",
+          "enum": [
+            "bilinear",
+            "bicubic",
+            "nearest"
+          ],
+          "title": "Interpolation",
+          "type": "string"
+        },
+        "use": {
+          "const": "resize",
+          "description": "The transform `resize`.",
+          "title": "Use",
+          "type": "string"
+        }
+      },
+      "title": "resize (transform)",
+      "type": "object"
+    },
+    "transform_score_map": {
+      "additionalProperties": false,
+      "description": "Gives a segmenter's per-pixel scores the channel axis of a score map.",
+      "properties": {
+        "use": {
+          "const": "score_map",
+          "description": "The transform `score_map`.",
+          "title": "Use",
+          "type": "string"
+        }
+      },
+      "title": "score_map (transform)",
+      "type": "object"
+    },
+    "transform_sigmoid": {
+      "additionalProperties": false,
+      "description": "Maps each logit to a probability on its own.",
+      "properties": {
+        "use": {
+          "const": "sigmoid",
+          "description": "The transform `sigmoid`.",
+          "title": "Use",
+          "type": "string"
+        }
+      },
+      "title": "sigmoid (transform)",
+      "type": "object"
+    },
+    "transform_softmax": {
+      "additionalProperties": false,
+      "description": "Turns each item's logits into probabilities that sum to 1.",
+      "properties": {
+        "use": {
+          "const": "softmax",
+          "description": "The transform `softmax`.",
+          "title": "Use",
+          "type": "string"
+        }
+      },
+      "title": "softmax (transform)",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Model files: a loader, a runtime, transforms, and what goes in and out.",
+  "properties": {
+    "loader": {
+      "description": "A loader: `{use: mlflow, uri: …}`.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/loader_huggingface"
+        },
+        {
+          "$ref": "#/$defs/loader_local"
+        },
+        {
+          "$ref": "#/$defs/loader_mlflow"
+        }
+      ],
+      "title": "Loader"
+    },
+    "runtime": {
+      "description": "A runtime: `{use: onnx, …}`.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/runtime_onnx"
+        },
+        {
+          "$ref": "#/$defs/runtime_timm"
+        }
+      ],
+      "title": "Runtime"
+    },
+    "pre": {
+      "default": null,
+      "description": "Transforms run on each tile before the runtime.",
+      "items": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/transform_center_crop"
+          },
+          {
+            "$ref": "#/$defs/transform_class_scores"
+          },
+          {
+            "$ref": "#/$defs/transform_cls_mean_pool"
+          },
+          {
+            "$ref": "#/$defs/transform_normalize"
+          },
+          {
+            "$ref": "#/$defs/transform_one_summary"
+          },
+          {
+            "$ref": "#/$defs/transform_resize"
+          },
+          {
+            "$ref": "#/$defs/transform_score_map"
+          },
+          {
+            "$ref": "#/$defs/transform_sigmoid"
+          },
+          {
+            "$ref": "#/$defs/transform_softmax"
+          }
+        ]
+      },
+      "title": "Pre",
+      "type": "array"
+    },
+    "post": {
+      "default": null,
+      "description": "Transforms run on each output after the runtime.",
+      "items": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/transform_center_crop"
+          },
+          {
+            "$ref": "#/$defs/transform_class_scores"
+          },
+          {
+            "$ref": "#/$defs/transform_cls_mean_pool"
+          },
+          {
+            "$ref": "#/$defs/transform_normalize"
+          },
+          {
+            "$ref": "#/$defs/transform_one_summary"
+          },
+          {
+            "$ref": "#/$defs/transform_resize"
+          },
+          {
+            "$ref": "#/$defs/transform_score_map"
+          },
+          {
+            "$ref": "#/$defs/transform_sigmoid"
+          },
+          {
+            "$ref": "#/$defs/transform_softmax"
+          }
+        ]
+      },
+      "title": "Post",
+      "type": "array"
+    },
+    "input": {
+      "$ref": "#/$defs/Input",
+      "description": "`{type: image, shape: [3, 512, 512], mpp: 0.468}`: the value type, dtype, shape and resolution the model takes."
+    },
+    "output": {
+      "$ref": "#/$defs/Output",
+      "description": "`{type: scores, shape: [1, 1, 1], …}` or `{type: embedding, summaries: […]}`."
+    },
+    "batching": {
+      "$ref": "#/$defs/Batching",
+      "description": "`{max_size: …, wait_s: …}`."
+    },
+    "resources": {
+      "$ref": "#/$defs/Resources",
+      "description": "`{gpus: …, cpus: …, memory_gib: …}`."
+    },
+    "serving": {
+      "$ref": "#/$defs/Serving",
+      "description": "Scaling and queue limits."
+    }
+  },
+  "title": "model (environment patch)",
+  "type": "object"
+}

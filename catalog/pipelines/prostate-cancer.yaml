@@ -1,0 +1,59 @@
+# yaml-language-server: $schema=../.schemas/pipelines.schema.json
+# The prostate cancer app ported with its outputs: tissue by saturation, scores
+# on full tiles of at least half tissue, and statistics over the score map.
+summary: Prostate cancer probability map, tissue mask and slide statistics.
+inputs:
+  slide: {type: slide}
+parameters:
+  stride_fraction: {default: 0.5}
+  min_valid_fraction: {default: 0.5}
+steps:
+  - {step: saturation_tissue, from: {slide: slide}, keep_as: tissue}
+  - {step: mask_scores, from: {mask: tissue}, publish: background_mask}
+  - foreach:
+      step: tiles
+      from: {slide: slide, masks: [tissue]}
+      tile_size: 512
+      mpp: 0.468
+      stride_fraction: {parameter: stride_fraction}
+      min_valid_fraction: {parameter: min_valid_fraction}
+      edge_tiles: drop
+    do:
+      - {model: prostate-classifier-1}
+    combine: {step: stitch}
+    keep_as: probability
+    publish: probability_mask
+  - {step: threshold, from: {scores: probability}, at_least: 0.5, keep_as: positive}
+  - {step: max, from: {scores: probability}, publish: maximum_prediction}
+  - {step: mean, from: {scores: probability, masks: [positive]}, publish: average_prediction}
+  # Both shares are of a whole grid, unscored cells included; their ratio is not capped at 1.
+  - {step: fraction, from: {mask: positive}, keep_as: positive_share}
+  - {step: fraction, from: {mask: tissue}, keep_as: tissue_share}
+  - {step: divide, from: {numerator: positive_share, denominator: tissue_share}, publish: positivity_coverage}
+providers:
+  empaia:
+    name: Prostate cancer
+    name_short: ProstCa
+    description: Classifies prostate tissue, and shows the tissue, the cancer probability and slide statistics.
+    modes:
+      standalone:
+      preprocessing:
+        # EMPAIA preprocesses slides with these EMPAIA tags (or ANY) with the app.
+        triggers:
+          - {tissue: PROSTATE, stain: H_AND_E}
+    outputs:
+      background_mask: {type: continuous_pixelmap}
+      probability_mask: {type: continuous_pixelmap}
+      maximum_prediction: {type: float}
+      average_prediction: {type: float}
+      positivity_coverage: {type: float}
+    # The AigoPath case browser's display settings (xOpat shader and its params).
+    viewer:
+      outputs:
+        probability_mask:
+          render: shader
+          label: Prostate Heatmap
+          visible: true
+          shader:
+            type: heatmap
+            params: {threshold: 65, opacity: 0.5, color: "#ffff00"}

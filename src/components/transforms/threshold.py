@@ -1,0 +1,67 @@
+"""The `threshold` item transform: a mask of where a stitched score map is high."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Annotated, ClassVar
+
+from pydantic import Field
+
+from components import MASK, SCORE_MAP, Items, ItemTransform, Mask, Options, Value
+
+
+if TYPE_CHECKING:
+    from components import Others
+
+
+class ThresholdOptions(Options):
+    """Options of `threshold`.
+
+    Attributes:
+        at_least: The score at or above which a cell is in.
+    """
+
+    at_least: Annotated[
+        float,
+        Field(
+            ge=0,
+            le=1,
+            allow_inf_nan=False,
+            description=(
+                "The score at or above which a cell is in the mask, from 0 to 1. "
+                "Cells no tile scored are never in."
+            ),
+        ),
+    ] = 0.5
+
+
+class Threshold(ItemTransform):
+    """Turns a stitched score map into a mask of the cells that score high.
+
+    `{step: threshold, from: {scores: probability}, at_least: 0.5, keep_as: positive}`.
+    A later `tiles` lists the mask under `masks` to cut the slide again only
+    where the first model found something, or a statistic reads it. The mask
+    is a picture on the map's own grid. A map with no such cell holds nothing.
+    """
+
+    name = "threshold"
+    Options = ThresholdOptions
+    main: ClassVar[str] = "scores"
+    takes: ClassVar[Value] = SCORE_MAP
+    gives: ClassVar[Value] = MASK
+    options: ThresholdOptions
+
+    def transform(self, items: Items, others: Others) -> Items:
+        """Give the mask of the cells of the map at the threshold.
+
+        Args:
+            items: The one map, NaN where no tile scored it, with its placement.
+            others: Unused.
+
+        Returns:
+            One item with the map's key and placement, holding the mask.
+        """
+        ((scores,),), (stitched,) = items.values, items.placements
+        # NaN, a cell no tile scored, is below every threshold.
+        positive = scores >= self.options.at_least
+        mask = Mask(positive, stitched.over(*positive.shape))
+        return Items.one(mask)

@@ -2,9 +2,11 @@
 
 This document outlines the models currently running on the Model Service. It provides the necessary details for SDK developers and clients to construct valid requests, including the endpoints, expected input formats, and output formats.
 
+The control plane lists what an instance runs with `GET /v1/models` and `GET /v1/pipelines`, see [HTTP API](guides/http-api.md).
+
 ## Overview of Endpoints
 
-All endpoints receive and return data over HTTP using `POST` requests. To minimize network overhead, image payloads and tensor outputs are compressed using **LZ4**.
+All model endpoints receive and return data over HTTP using `POST` requests. To minimize network overhead, image payloads and tensor outputs are compressed using **LZ4**.
 
 | Application Name          | Route Prefix             | Model Type                    |
 | ------------------------- | ------------------------ | ----------------------------- |
@@ -12,7 +14,46 @@ All endpoints receive and return data over HTTP using `POST` requests. To minimi
 | **Episeg 1**              | `/episeg-1`              | Semantic Segmentation         |
 | **Virchow2**              | `/virchow2`              | Foundation Model / Embeddings |
 | **Prov-GigaPath**         | `/prov-gigapath`         | Foundation Model / Embeddings |
-| **Heatmap Builder**       | `/heatmap-builder`       | Pipeline / Custom Builder     |
+| **Breast Carcinoma**      | `/breast-carcinoma-virchow2-1` | Binary Classification of Embeddings |
+| **Colorectal Carcinoma**  | `/colorectal-carcinoma-virchow2-1` | Binary Classification of Embeddings |
+| **Prostate Carcinoma**    | `/prostate-carcinoma-virchow2-1` | Binary Classification of Embeddings |
+| **Prostate Gleason**      | `/prostate-gleason-virchow2-1` | Multi-class Classification of Embeddings |
+
+The routes are on Ray Serve, the Service `<release>-serve-svc` on port 8000. One request carries one tile; the replica batches concurrent requests itself. Whole slides go through a [pipeline](#7-pipelines) on the control plane.
+
+### Request Format
+
+Every model route takes the same request:
+
+- **Input**: One LZ4 frame holding the tile's bytes in the model's declared input dtype and shape, in C order. An image is `uint8`, channels first, `(3, height, width)`.
+- **Header** `x-input-shape` (required): That shape, for example `3,512,512`. It must equal `declaration.input.shape` from `GET /v1/models/<model-id>`.
+- **Output**: One LZ4 frame holding the output's `float32` bytes in C order, with its shape in the `x-output-shape` header, for example `1,1,1`.
+
+Normalisation and resizing are part of the model file, so a caller sends plain pixels.
+
+This example sends a black 512 × 512 tile (3 × 512 × 512 = 786432 bytes) to `prostate-classifier-1` with the `lz4` command-line tool:
+
+```bash
+export SERVE=http://<release>-serve-svc.<namespace>.svc.cluster.local:8000
+
+head -c 786432 /dev/zero > tile.raw
+
+lz4 -c tile.raw \
+  | curl -sS -X POST "$SERVE/prostate-classifier-1/" \
+      -H "x-input-shape: 3,512,512" \
+      --data-binary @- \
+      -D reply-headers.txt \
+  | lz4 -d -c > score.raw
+
+grep -i x-output-shape reply-headers.txt   # x-output-shape: 1,1,1
+od -A n -t f4 score.raw                    # the score as a float
+```
+
+**Errors**: `400` when `x-input-shape` is missing or is not comma-separated integers, `422` when it differs from the declared shape or the body is not one whole LZ4 frame of exactly that many bytes. Both use the `invalid_request` code in the [error envelope](guides/http-api.md#errors). When the model's queue (`serving.max_queued_requests`) is full, Ray Serve refuses the request with `503`.
+
+A model scaled to zero starts a replica on the first request, which can take minutes: give the first call a long timeout. The routes have no authentication.
+
+`GET /<model-id>/describe` returns the model's `digest`, `weights_revision` and `execution_providers`, so you can see what a replica runs. It also starts a replica if none is running.
 
 ---
 
@@ -22,145 +63,58 @@ All endpoints receive and return data over HTTP using `POST` requests. To minimi
 
 A binary classification model (e.g., tumor vs. normal tissue).
 
-- **Input**: LZ4-compressed raw bytes of an image (RGB format).
-  - The model converts these bytes back to a NumPy array (`uint8`) of shape `(tile_size, tile_size, 3)`.
-- **Output**: A single floating-point number representing the classification score.
-
-**SDK example**:
-
-```python
-from rationai import Client
-
-with Client() as client:
-    score = client.models.classify_image(model="prostate-classifier-1", image=image, timeout=30.0)
-    print(f"Classification score: {score}")
-```
+- **Input**: RGB tile, `uint8`, shape `(3, 512, 512)` at 0.468 µm/px.
+- **Output**: A single floating-point number in 0..1 representing the classification score, shape `(1, 1, 1)`.
 
 ### 2. Semantic Segmentation (`/episeg-1`)
 
 A semantic segmentation model yielding a prediction map over the input image.
 
-- **Input**: LZ4-compressed raw bytes of an image (`uint8`).
-  - Expected layout before compression is `(tile_size, tile_size, 3)`.
-- **Output**: LZ4-compressed sequence of bytes representing an `np.float16` NumPy array.
-  - The client SDK should decompress this buffer and reconstruct the float16 array.
-- **SDK example**:
-
-```python
-from rationai import Client
-
-with Client() as client:
-    seg = client.models.segment_image(model="episeg-1", image=image, timeout=30.0)
-    # `seg` is returned as a NumPy array (float16 when configured). SDK handles LZ4 decompression.
-    print(seg.shape)
-```
+- **Input**: RGB tile, `uint8`, shape `(3, 1024, 1024)` at 0.468 µm/px.
+- **Output**: An epithelium score in 0..1 per pixel, shape `(1, 1024, 1024)`.
 
 ### 3. Virchow2 (`/virchow2`)
 
 A versatile foundation model (Virchow2) used primarily for generating embeddings or classification features.
 
-- **Input**: LZ4-compressed raw bytes of a tissue tile image (`uint8`, shape `(tile_size, tile_size, 3)`).
-- **Output**: Output tensor matching the user's requested specification.
-- **Headers**:
-  - `x-output-dtype` (optional, default: `float32`): Sets the return precision. Can be `float32` or `float16`.
-  - `x-pool-tokens` (optional, default: `true`): If `true`, returns a pooled result (usually `class_token` and `mean` patch tokens). If `false`, returns unpooled raw outputs.
-- **SDK example**:
-
-```python
-from rationai import Client
-import numpy as np
-
-with Client() as client:
-  emb = client.models.embed_image(
-    model="virchow2",
-    image=image,
-    output_dtype=np.float16,
-    timeout=30.0,
-    pool_tokens=False,
-  )
-  print(emb.shape)
-```
+- **Input**: RGB tile, `uint8`, shape `(3, 224, 224)` at 0.5 µm/px.
+- **Output**: Two embedding vectors of 1280 numbers, `global` (the class token) and `local_mean` (the mean of the patch tokens), shape `(2, 1280)`.
 
 ### 4. Prov-GigaPath (`/prov-gigapath`)
 
 A foundation model for pathology tile embeddings (Prov-GigaPath).
 
-- **Input**: LZ4-compressed raw bytes of a tissue tile image (`uint8`, shape `(tile_size, tile_size, 3)`).
-- **Output**: Output tensor matching the user's requested precision.
-- **Headers**:
-  - `x-output-dtype` (optional, default: `float32`): Sets the return precision (for example `float16`).
-- **SDK example**:
+- **Input**: RGB tile, `uint8`, shape `(3, 256, 256)` at 0.5 µm/px.
+- **Output**: One embedding vector of 1536 numbers, `tile`, shape `(1, 1536)`.
 
-```python
-from rationai import Client
-import numpy as np
+### 5. Carcinoma Classifiers (`/<tissue>-carcinoma-virchow2-1`)
 
-with Client() as client:
-  emb = client.models.embed_image(
-    model="prov-gigapath",
-    image=image,
-    output_dtype=np.float16,
-    timeout=30.0,
-  )
-  print(emb.shape)
-```
+Binary classifiers of carcinoma for `breast`, `colorectal` and `prostate` tissue. They take Virchow2's output, not a tile.
 
-### 5. Heatmap Builder (`/heatmap-builder`)
+- **Input**: Virchow2's two embedding vectors, `float32`, shape `(2, 1280)`.
+- **Output**: A carcinoma score in 0..1, shape `(1, 1, 1)`. A tile counts as positive from 0.95 (breast), 0.996 (colorectal) or 0.80 (prostate).
 
-A processing pipeline element for aggregating inferences into spatial heatmaps.
+### 6. Prostate Gleason Classifier (`/prostate-gleason-virchow2-1`)
 
-- **Input**: Typically takes standard HTTP POST requests with localized predictions to stitch into a global heatmap representations.
-- **Output**: Heatmap data structure (format depends on the implemented builder logic).
-- **SDK example**:
+Classifies a prostate tile as benign, Gleason pattern 3, or Gleason pattern 4 and above. It takes Virchow2's output, not a tile.
 
-```python
-from rationai import Client
+- **Input**: Virchow2's two embedding vectors, `float32`, shape `(2, 1280)`.
+- **Output**: One score in 0..1 per class, in that order, shape `(3, 1, 1)`.
 
-with Client() as client:
-  client.slide.heatmap(
-    model="prostate-classifier-1",
-    slide_path="/mnt/data/slide.mrxs",
-    tissue_mask_path="/mnt/data/mask.tif",
-    output_path="/mnt/data/output_heatmap.tif",
-    stride_fraction=0.5,
-    output_bigtiff_tile_height=512,
-    output_bigtiff_tile_width=512,
-    timeout=1000,
-  )
-```
+### 7. Pipelines
 
----
+Pipelines run a model over a whole slide and write output files. They run through the control plane, not a Serve route: [HTTP API](guides/http-api.md) shows how to start one and read its output.
 
-## SDK Integration Patterns
+| Pipeline | Calls | Writes |
+| --- | --- | --- |
+| `prostate-cancer` | `prostate-classifier-1` | `background_mask` and `probability_mask`, both a [`score_grid`](reference/formats.md#score_grid); `maximum_prediction`, `average_prediction` and `positivity_coverage`, [`value`](reference/formats.md#value) files |
+| `prostate-heatmap-mask` | `prostate-classifier-1` | `heatmap`, a `score_grid`. Takes the tissue mask as an input file. |
+| `episeg-heatmap` | `episeg-1` | `heatmap`, a [`score_pyramid`](reference/formats.md#score_pyramid) (`.tif`): one score per pixel as a pyramidal BigTIFF that opens lazily in any TIFF viewer |
+| `breast-carcinoma-heatmap` | `virchow2`, `breast-carcinoma-virchow2-1` | `heatmap`, a `score_grid` |
+| `colorectal-carcinoma-heatmap` | `virchow2`, `colorectal-carcinoma-virchow2-1` | `heatmap`, a `score_grid` |
+| `prostate-carcinoma-heatmap` | `virchow2`, `prostate-carcinoma-virchow2-1` | `heatmap`, a `score_grid` |
+| `prostate-gleason-virchow2-heatmap` | `virchow2`, `prostate-gleason-virchow2-1` | `heatmap`, a `score_grid` with one channel per class |
+| `virchow2-embeddings` | `virchow2` | `embeddings`, an [`embedding_table`](reference/formats.md#embedding_table) (`.h5`) |
+| `prov-gigapath-embeddings` | `prov-gigapath` | `embeddings`, an `embedding_table` |
 
-The RationAI SDK provides convenient methods for interacting with each model type. All image data is automatically compressed with LZ4 before transmission, and responses are automatically decompressed.
-
-### Using the RationAI Client
-
-Initialize the client and call model methods:
-
-```python
-from rationai import Client
-from PIL import Image
-import numpy as np
-
-with Client() as client:
-  image = Image.open("tissue_sample.tiff")
-
-  # Binary classification
-  score = client.models.classify_image(model="prostate-classifier-1", image=image)
-  print(f"Classification score: {score}")
-
-  # Semantic segmentation
-  segmentation = client.models.segment_image(model="episeg-1", image=image)
-  print(f"Segmentation shape: {segmentation.shape}")  # (num_classes, height, width)
-
-  # Embedding with custom options
-  embedding = client.models.embed_image(
-    model="virchow2",
-    image=image,
-    output_dtype=np.float16,
-    pool_tokens=False,
-  )
-  print(f"Embedding shape: {embedding.shape}")
-```
+`prostate-cancer`, the three carcinoma heatmaps and the Gleason heatmap are also offered as [EMPAIA apps](architecture/empaia.md).

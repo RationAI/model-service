@@ -1,0 +1,56 @@
+groupName: mig20-gpu-workers
+replicas: 0
+minReplicas: 0
+maxReplicas: 4
+rayStartParams:
+  num-gpus: "1"
+template:
+  spec:
+    securityContext:
+      fsGroup: 1000
+      fsGroupChangePolicy: OnRootMismatch
+      runAsNonRoot: true
+      runAsUser: 1000
+      seccompProfile:
+        type: RuntimeDefault
+    containers:
+      - name: ray-worker
+        image: "{{ required "rayGpuImage.repository is required" .Values.rayGpuImage.repository }}:{{ required "rayGpuImage.tag is required" .Values.rayGpuImage.tag }}"
+        imagePullPolicy: {{ .Values.rayGpuImage.pullPolicy }}
+        resources:
+          limits:
+            cpu: 8
+            memory: 24Gi
+            nvidia.com/mig-2g.20gb: 1
+          requests:
+            cpu: 8
+            memory: 24Gi
+        env:
+          {{- include "model-service.rayEnv" . | nindent 10 }}
+          {{- include "model-service.proxyEnv" .Values.proxy.workers | trim | nindent 10 }}
+          - name: HF_TOKEN
+            valueFrom:
+              secretKeyRef:
+                name: {{ .Release.Name }}-huggingface
+                key: token
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: ["ALL"]
+          runAsUser: 1000
+        lifecycle:
+          preStop:
+            exec:
+              command: ["/bin/sh", "-c", "ray stop"]
+        volumeMounts:
+          - name: trt-cache-volume
+            mountPath: /mnt/cache
+          - name: huggingface-cache
+            mountPath: /mnt/huggingface_cache
+    volumes:
+      - name: trt-cache-volume
+        persistentVolumeClaim:
+          claimName: {{ .Release.Name }}-trt-cache
+      - name: huggingface-cache
+        persistentVolumeClaim:
+          claimName: {{ .Release.Name }}-hf-cache

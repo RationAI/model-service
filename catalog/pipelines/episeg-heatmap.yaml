@@ -1,0 +1,25 @@
+# yaml-language-server: $schema=../.schemas/pipelines.schema.json
+# Tiles at the model's 1024 px and 0.468 µm/px, half a tile apart, each
+# tile's 1024 x 1024 score map averaged into the grid, an optional region
+# of interest. The map is as large as the slide level, so it is written as a
+# pyramidal 8-bit TIFF that viewers open lazily, not as a score grid.
+summary: Scores each pixel of a slide's tissue for epithelium into a heatmap.
+inputs:
+  slide: {type: slide}
+  region_of_interest: {type: regions, required: false}
+parameters:
+  stride_fraction: {default: 0.5}
+  min_valid_fraction: {default: 0.0}
+steps:
+  - {step: tissue_otsu, from: {slide: slide}, keep_as: tissue}
+  - foreach:
+      step: tiles
+      from: {slide: slide, masks: [tissue], regions: region_of_interest}
+      tile_size: 1024
+      mpp: 0.468
+      stride_fraction: {parameter: stride_fraction}
+      min_valid_fraction: {parameter: min_valid_fraction}
+    do:
+      - {model: episeg-1}
+    combine: {step: stitch}
+  - {step: score_pyramid, publish: heatmap}

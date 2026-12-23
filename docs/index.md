@@ -2,55 +2,62 @@
 
 ## Overview
 
-Model Service is a Helm based deployment framework for serving ML models on Kubernetes with Ray Serve.
+Model Service is a Helm based deployment framework for serving ML models and whole-slide pipelines on Kubernetes with Ray Serve.
 
 Problem solved:
-turn Python model code into stable HTTP endpoints that can batch requests, scale replicas, and run on CPU or GPU workers.
+turn trained model weights into stable HTTP endpoints that can batch requests, scale replicas, and run on CPU or GPU workers, and chain them into pipelines that turn a whole slide into output files.
 
 Use this documentation when:
 
 - you want to deploy a model as an API endpoint,
+- you want to run a model over whole slides as a pipeline,
 - you need to tune throughput and latency,
 - or you operate multi-model workloads on one Ray cluster.
 
 ## What You Get
 
-- Ray Serve applications managed by a Helm chart in `helm/rayservice/`.
-- Per-model configuration in `helm/rayservice/applications/`.
-- Default worker profiles in `helm/rayservice/workers/`.
+- Ray Serve applications managed by a Helm chart in `deploy/helm/`.
+- Per-model configuration in `catalog/models/`, and per-pipeline configuration in `catalog/pipelines/`.
+- Per-cluster values, worker profiles and patches in `deploy/helm/environments/<environment>/`.
+- A control plane that schedules pipeline runs over HTTP, with retries, deadlines and cancellation.
 - Operational guides for deployment, scaling, and troubleshooting.
 
 ## Two Ways to Use the Service
 
-Depending on your goal, you will either run a pre-built model or deploy a custom model:
+If you were given the URL of a running service, you only need the [HTTP API](guides/http-api.md). Deploying is for whoever runs the cluster.
 
-1. **Run an existing model**
-   If the model you need is already in [Available Models](available-models.md), you just install the Helm chart.
+Depending on your goal, you will either run a pre-built model or pipeline or deploy a new one:
+
+1. **Run an existing model or pipeline**
+   If the model you need is already in [Available Models](available-models.md), you build the images, create an environment, and install the chart.
    _Action:_ Go to [Quick Start](get-started/quick-start.md).
 
-2. **Deploy a new model**
-   If you're bringing a new ML architecture, follow the [Deployment Guide](guides/deployment-guide.md) which will guide you through the entire flow: Python implementation, Helm config, and deployment.
+2. **Deploy a new model or pipeline**
+   If you're bringing a new model, follow the [Deployment Guide](guides/deployment-guide.md) which will guide you through the entire flow: model file, Helm config, and deployment.
+   _Action:_ Go to [Adding New Models](guides/adding-models.md) and [Adding New Pipelines](guides/adding-pipelines.md).
 
 ## Start Here
 
 ### I want to run an existing model
 
-If the model is already implemented and you just need to spin it up on the cluster.
+If the model is already in the catalog and you just need to spin it up on the cluster.
 
 1. [Quick Start](get-started/quick-start.md)
 2. [Deployment Guide](guides/deployment-guide.md) (steps 2+: Helm config and deploy)
-3. [Troubleshooting](guides/troubleshooting.md)
+3. [HTTP API](guides/http-api.md) (to run its pipelines)
+4. [Troubleshooting](guides/troubleshooting.md)
 
 ### I want to deploy a new model
 
-If you are bringing a new ML architecture and need to write a custom Ray Serve application.
+If you are bringing a new model or pipeline.
 
 Start with the [Deployment Guide](guides/deployment-guide.md):
 
-1. **Step 1**: Prepare Python Entrypoint → this will point you to [Adding New Models](guides/adding-models.md)
+1. **Step 1**: Prepare the model file → this will point you to [Adding New Models](guides/adding-models.md), and to [Adding New Pipelines](guides/adding-pipelines.md) to run it over whole slides (including as an EMPAIA app)
 2. **Step 2–6**: Return to [Deployment Guide](guides/deployment-guide.md) for Helm config and deployment
-3. [Optimization Guide](guides/optimization-guide.md) (optional, for tuning performance)
-4. [Troubleshooting](guides/troubleshooting.md) (if anything goes wrong)
+3. [Writing Components](guides/writing-components.md) (only if a loader, runtime or transform you need is missing)
+4. [Optimization Guide](guides/optimization-guide.md) (optional, for tuning performance)
+5. [Troubleshooting](guides/troubleshooting.md) (if anything goes wrong)
 
 ## Documentation Map
 
@@ -60,15 +67,19 @@ Start with the [Deployment Guide](guides/deployment-guide.md):
 
 ### Guides
 
-- [Adding New Models](guides/adding-models.md): implement model code and bind routes.
+- [Adding New Models](guides/adding-models.md): write the model file and check it.
+- [Adding New Pipelines](guides/adding-pipelines.md): chain components and models into a whole-slide pipeline.
+- [Writing Components](guides/writing-components.md): add a loader, runtime, transform or other piece the catalog can name.
 - [Deployment Guide](guides/deployment-guide.md): safe deployment workflow and production checklist.
 - [Configuration Reference](guides/configuration-reference.md): source of truth for Helm and Ray Serve settings.
 - [Optimization Guide](guides/optimization-guide.md): TensorRT, precision, batch tuning, and session options.
+- [HTTP API](guides/http-api.md): schedule pipeline runs and read their status.
 - [Troubleshooting](guides/troubleshooting.md): diagnostics for deployment and runtime failures.
+- [Development Setup](guides/development.md): install, and the commands that check a change.
 
 ### Models
 
-- [Available Models](available-models.md): list of pre-configured models with endpoints and SDK patterns.
+- [Available Models](available-models.md): list of pre-configured models with their endpoints and input and output formats.
 
 ### Architecture
 
@@ -76,12 +87,19 @@ Start with the [Deployment Guide](guides/deployment-guide.md):
 - [Request Lifecycle](architecture/request-lifecycle.md): end-to-end request flow.
 - [Queues and Backpressure](architecture/queues-and-backpressure.md): overload behavior and queue tuning.
 - [Batching](architecture/batching.md): how request coalescing works per replica.
+- [EMPAIA Integration](architecture/empaia.md): how a pipeline becomes an EMPAIA app.
+
+### Reference
+
+Generated from the code by `uv run -m tools.generate`.
+
+- [Components](reference/components.md) and [Data Formats](reference/formats.md).
 
 ## Important Notes
 
-- Use a dedicated test release name (for example `rayservice-model-<test>`) while experimenting.
-- Keep default worker profiles unless you need specific hardware or scheduling behavior.
-- Tune application/deployment settings first, worker templates second.
+- Use a dedicated test release name (for example `model-service-<test>`) while experimenting.
+- Start from an example worker profile in `deploy/helm/environments/` and change it only for specific hardware or scheduling behavior.
+- Tune model and pipeline settings first, worker templates second.
 
 ## Glossary
 
@@ -89,6 +107,8 @@ Start with the [Deployment Guide](guides/deployment-guide.md):
 - Deployment (Ray Serve): scalable unit running one part of model code.
 - Replica: one running instance of a deployment.
 - Worker group: pool of Ray worker pods with its own resource profile.
+
+The full list of terms is in the [Glossary](glossary.md).
 
 ## Related Links
 

@@ -1,0 +1,50 @@
+# RationAI's sensitive cluster (namespace rationai-jobs-ns). The render fails
+# until these are filled in, each named by its error:
+# - rayImage.tag, rayGpuImage.tag, controlPlane.image.tag: the images to run;
+# - secrets.huggingface.token, in secrets.yaml beside this file (untracked).
+# Runs write their outputs under /mnt/projects: `projects-rw`, the writable
+# claim the workers mount there too (/mnt/data is the read-only `data-ro`).
+# The chart creates PostgreSQL, its database Secret and the cache claims.
+# EMPAIA is off here.
+environment: sensitive-cluster
+modelSettings:
+  env:
+    MLFLOW_TRACKING_URI: http://mlflow.rationai-mlflow:5000
+
+sharedStorageRoots: [/mnt/data, /mnt/projects]
+
+# The runner's worker group fits two replicas of 8 CPUs (maxReplicas 2),
+# so the runner has 8 seats, all of which its queue holds.
+pipelineRunner:
+  deployment:
+    max_queued_requests: 8
+    autoscaling_config:
+      max_replicas: 2
+
+storage:
+  storageClassName: nfs-csi
+
+workers: [runner, cpu-models, gpu]
+
+# Always, so a rebuilt tag is pulled again.
+rayImage:
+  repository: cerit.io/rationai/model-service-ray-cpu
+  tag: ""
+  pullPolicy: Always
+rayGpuImage:
+  repository: cerit.io/rationai/model-service-ray
+  tag: ""
+  pullPolicy: Always
+
+controlPlane:
+  image:
+    tag: ""
+  sharedStorage:
+    existingClaim: projects-rw
+    mountPath: /mnt/projects
+
+proxy:
+  head:
+    HTTPS_PROXY: http://proxy.ics.muni.cz:3128
+  workers:
+    HTTPS_PROXY: http://proxy.ics.muni.cz:3128

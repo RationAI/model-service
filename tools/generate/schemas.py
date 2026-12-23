@@ -1,0 +1,114 @@
+"""JSON Schema files for catalog files, and the line linking each file to its schema.
+
+Model and pipeline files each get `catalog/.schemas/<folder>.schema.json`
+and, for environment patches, `<folder>.patch.schema.json`. Each catalog file
+starts with a `# yaml-language-server: $schema=<relative path>` comment, which
+editors with the YAML language server read; the loader and Helm ignore it.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from model_service.catalog import models, pipelines
+from model_service.catalog.loader import FOLDERS, environments
+from model_service.composition.catalog import SECTIONS
+from tools.generate.file_models import (
+    file_schema,
+    model_schema,
+    patch_schema,
+    pipeline_schema,
+)
+
+
+if TYPE_CHECKING:
+    from model_service.registry import Registry
+
+
+SCHEMAS = ".schemas"
+MODELINE = "# yaml-language-server: $schema="
+
+
+def schema_files(registry: Registry, catalog: Path) -> dict[Path, str]:
+    """The schema of model and pipeline files, and of their patches.
+
+    Args:
+        registry: The components files may name.
+        catalog: The catalog directory, relative to the repo.
+
+    Returns:
+        File contents by path relative to the repo.
+    """
+    by_folder = {
+        models.FOLDER: model_schema(registry),
+        pipelines.FOLDER: pipeline_schema(registry, SECTIONS),
+    }
+    files = {}
+    for folder, model in by_folder.items():
+        schema = file_schema(model)
+        files[catalog / SCHEMAS / f"{folder}.schema.json"] = _json(schema)
+        files[catalog / SCHEMAS / f"{folder}.patch.schema.json"] = _json(
+            patch_schema(schema)
+        )
+    return files
+
+
+def linked_files(repo: Path, catalog: Path, envs: Path) -> dict[Path, str]:
+    """Every catalog file and environment patch, starting with the line that links its schema.
+
+    Args:
+        repo: The repository root.
+        catalog: The catalog directory, relative to `repo`.
+        envs: The folder of environments, relative to `repo`.
+
+    Returns:
+        File contents by path relative to the repo.
+    """
+    found: list[tuple[Path, str]] = []
+    for folder in FOLDERS:
+        found += [
+            (path, f"{folder}.schema.json")
+            for path in sorted((repo / catalog / folder).glob("*.yaml"))
+        ]
+        for environment in environments(repo / envs):
+            found += [
+                (path, f"{folder}.patch.schema.json")
+                for path in sorted((environment / folder).glob("*.yaml"))
+            ]
+    files = {}
+    for path, schema in found:
+        up = Path(os.path.relpath(repo / catalog / SCHEMAS, path.parent))
+        files[path.relative_to(repo)] = with_modeline(
+            path.read_text(), f"{MODELINE}{(up / schema).as_posix()}"
+        )
+    return files
+
+
+def with_modeline(text: str, line: str) -> str:
+    """The file with `line` as its first line, replacing an older modeline.
+
+    Args:
+        text: The file's content.
+        line: The modeline.
+
+    Returns:
+        The content starting with `line`.
+    """
+    first, _, rest = text.partition("\n")
+    body = rest if first.startswith(MODELINE) else text
+    return f"{line}\n{body}"
+
+
+def _json(schema: dict[str, object]) -> str:
+    """A schema as the JSON file holds it.
+
+    Args:
+        schema: The JSON schema.
+
+    Returns:
+        The schema, indented, with a final newline.
+    """
+    return json.dumps(schema, indent=2, ensure_ascii=False) + "\n"

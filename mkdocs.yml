@@ -1,5 +1,5 @@
 site_name: Model Service Documentation
-site_description: Model deployment infrastructure for RationAI using Ray Serve on Kubernetes
+site_description: Model and pipeline deployment infrastructure for RationAI using Ray Serve on Kubernetes
 repo_url: https://github.com/RationAI/model-service
 edit_uri: edit/main/docs/
 
@@ -11,8 +11,11 @@ theme:
     primary: indigo
     accent: indigo
   features:
-    - navigation.tabs
     - navigation.sections
+    - navigation.expand
+    - navigation.footer
+    - navigation.top
+    - toc.follow
     - search.suggest
     - search.highlight
     - content.code.copy
@@ -26,20 +29,33 @@ nav:
   - Guides:
       - Deployment Guide: guides/deployment-guide.md
       - Adding New Models: guides/adding-models.md
+      - Adding New Pipelines: guides/adding-pipelines.md
+      - Writing Components: guides/writing-components.md
       - Configuration Reference: guides/configuration-reference.md
       - Optimization Guide: guides/optimization-guide.md
+      - HTTP API: guides/http-api.md
       - Troubleshooting: guides/troubleshooting.md
+      - Development Setup: guides/development.md
   - Architecture:
       - Overview: architecture/overview.md
       - Request Lifecycle: architecture/request-lifecycle.md
       - Batching: architecture/batching.md
       - Queues and Backpressure: architecture/queues-and-backpressure.md
+      - EMPAIA Integration: architecture/empaia.md
   - Available Models: available-models.md
+  - Reference:
+      - Components: reference/components.md
+      - Data Formats: reference/formats.md
+      - Glossary: glossary.md
 
 markdown_extensions:
   - admonition
   - pymdownx.details
-  - pymdownx.superfences
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
   - pymdownx.highlight:
       anchor_linenums: true
   - pymdownx.inlinehilite

@@ -1,0 +1,202 @@
+"""Specify the EMPAIA job boundary, protected credentials, and configurable gateway factory.
+
+Provider admission and finish use this boundary in the scheduler process; input access
+uses it in the pipeline runner.
+"""
+
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from collections.abc import Awaitable, Callable
+from enum import StrEnum
+from typing import Annotated, Protocol
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from components import EmpaiaJobGateway
+from model_service.contracts.json_values import JsonValue
+from model_service.providers.empaia.ead.vocabulary import AppMode
+
+
+type MutationGuard = Callable[[], Awaitable[None]]
+
+PROVIDER_NAME = "empaia"
+INPUT_ACCESS_KIND = "empaia"
+
+
+class JobMode(StrEnum):
+    """How the EMPAIA job was started, as AppService reports it."""
+
+    STANDALONE = "STANDALONE"
+    PREPROCESSING = "PREPROCESSING"
+    POSTPROCESSING = "POSTPROCESSING"
+    REPORT = "REPORT"
+
+    def app_mode(self) -> AppMode | None:
+        """The app mode this job runs in.
+
+        Returns:
+            The app mode of the same name, or None for a mode no app offers.
+        """
+        return {
+            JobMode.STANDALONE: AppMode.STANDALONE,
+            JobMode.PREPROCESSING: AppMode.PREPROCESSING,
+        }.get(self)
+
+
+class ComponentUse(BaseModel):
+    """A converter or publisher as admission recorded it.
+
+    Attributes:
+        use: The component's name.
+        options: Its options, every one written out.
+    """
+
+    model_config = ConfigDict(strict=True, frozen=True, extra="forbid")
+
+    use: Annotated[str, Field(min_length=1)]
+    options: dict[str, JsonValue]
+
+
+class EmpaiaJob(BaseModel):
+    """Name one EMPAIA job: the App Service it belongs to and its ID.
+
+    Attributes:
+        api_url: The job's App Service URL.
+        job_id: The EMPAIA job ID.
+    """
+
+    model_config = ConfigDict(strict=True, frozen=True, extra="forbid")
+
+    api_url: Annotated[str, Field(min_length=1)]
+    job_id: Annotated[str, Field(min_length=1)]
+
+
+class EmpaiaInputState(EmpaiaJob):
+    """The non-secret job state input access reads, as admitted.
+
+    Attributes:
+        slide: The app's slide input, which other inputs reference.
+        inputs: Each file input's converter, as a `ComponentUse`, by input name.
+    """
+
+    slide: Annotated[str, Field(min_length=1)]
+    inputs: dict[str, ComponentUse]
+
+
+class Publications(BaseModel):
+    """What admission fixed about publishing a pipeline's outputs.
+
+    Attributes:
+        slide: The app's slide input, which outputs reference.
+        namespace: The app's EAD namespace, which prefixes the class values
+            outputs name.
+        outputs: Each published output's publisher, as a `ComponentUse`, by output
+            name, in publication order.
+    """
+
+    model_config = ConfigDict(strict=True, frozen=True, extra="forbid")
+
+    slide: Annotated[str, Field(min_length=1)]
+    namespace: Annotated[str, Field(min_length=1)]
+    outputs: dict[str, ComponentUse]
+
+
+class EmpaiaJobContext(EmpaiaJob):
+    """Add a private job credential to the job; the credential is hidden from repr.
+
+    Attributes:
+        credential: The job's App Service token.
+    """
+
+    credential: Annotated[str, Field(min_length=1, repr=False)]
+
+
+class AdmittedEmpaiaJobContext(EmpaiaJobContext):
+    """The protected context stored with an admitted job's execution.
+
+    Attributes:
+        publications: How the pipeline's outputs are published, as admitted.
+    """
+
+    publications: Publications
+
+    def protected_values(self) -> dict[str, JsonValue]:
+        """Extract API origin, job ID, credential and publications for encrypted durable context.
+
+        Returns:
+            The values by field name, credential included.
+        """
+        return {
+            "api_url": self.api_url,
+            "job_id": self.job_id,
+            "credential": self.credential,
+            "publications": self.publications.model_dump(mode="json"),
+        }
+
+
+class EmpaiaGateway(EmpaiaJobGateway, ABC):
+    """The App Service calls of one job, one method per SDK call family.
+
+    The calls converters and publishers make are those of
+    `components.EmpaiaJobGateway`, so a new EMPAIA type needs no new method.
+    This adds the mutation guard, configuration and mode reads, progress,
+    finalization, failure and closing.
+    """
+
+    @abstractmethod
+    def set_before_mutation(self, callback: MutationGuard) -> None:
+        """Install an async guard to persist the scheduler's mutation marker before external writes."""
+        ...
+
+    @abstractmethod
+    async def get_configuration(self) -> dict[str, JsonValue]:
+        """Fetch the job's resolved app configuration as JSON values."""
+        ...
+
+    @abstractmethod
+    async def get_mode(self) -> JobMode:
+        """Fetch how the job was started."""
+        ...
+
+    @abstractmethod
+    async def finalize(self) -> None:
+        """Mark the external job's successful completion after its outputs are published."""
+        ...
+
+    @abstractmethod
+    async def report_progress(self, fraction: float) -> None:
+        """Report how far the job got, which the viewer shows while it runs.
+
+        Args:
+            fraction: Share of the work done, from 0 to 1.
+        """
+        ...
+
+    @abstractmethod
+    async def report_failure(self, message: str) -> None:
+        """Report a safe failure or cancellation message to the external job."""
+        ...
+
+    @abstractmethod
+    async def close(self) -> None:
+        """Release the gateway's HTTP resources after admission, input use, or reporting."""
+        ...
+
+
+class EmpaiaGatewayFactory(Protocol):
+    """Construct an invocation-scoped gateway from protected job connection settings."""
+
+    def __call__(self, context: EmpaiaJobContext) -> EmpaiaGateway:
+        """Create a gateway for one external job using its origin, ID, and private credential.
+
+        Args:
+            context: The job's connection settings.
+
+        Returns:
+            The gateway; the caller closes it.
+
+        Raises:
+            EmpaiaGatewayError: If the connection settings are incomplete.
+        """
+        ...

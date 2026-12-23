@@ -1,108 +1,102 @@
 # Model Service
 
-Model deployment infrastructure for RationAI using Ray Serve on Kubernetes.
+Model deployment infrastructure for RationAI using Ray Serve on Kubernetes. It runs pathology models and whole-slide pipelines that are YAML files in a catalog, behind a control plane that serves the HTTP API and runs pipelines as durable jobs.
 
 This repository contains:
 
-- `builders/`: WSI output aggregation services (e.g., `heatmap_builder.py`).
-- `docker/`: Dockerfiles for building CPU and GPU environments.
-- `docs/`: MkDocs documentation and architecture guides.
-- `helm/rayservice/`: A Helm chart that renders and deploys a KubeRay `RayService`.
-- `models/`: Python entrypoints for model implementations (e.g., `binary_classifier.py`, `virchow2.py`).
+- `catalog/`: One YAML file per model (`models/`) and per pipeline (`pipelines/`). The file name is the ID.
+- `deploy/helm/`: A Helm chart that deploys a KubeRay `RayService`, the control plane and PostgreSQL, with one folder per environment.
+- `deploy/images/`: Dockerfiles for the control plane and the Ray CPU and GPU images.
+- `docs/`: MkDocs documentation.
+- `src/components/`: The classes catalog files name with `use:` and the data formats.
+- `src/model_service/`: Catalog loader, control plane, model host and pipeline runner.
+- `tests/`: The test suite. `tests/catalog` checks the catalog files.
+- `tools/generate/`: Run with `uv run -m tools.generate`; writes the JSON Schemas and `docs/reference/`.
 
 ## Documentation
 
-- MkDocs content: `docs/`
-- Key pages:
-  - `docs/available-models.md`
-  - `docs/get-started/quick-start.md`
-  - `docs/guides/deployment-guide.md`
-  - `docs/guides/adding-models.md`
-  - `docs/guides/configuration-reference.md`
-  - `docs/guides/troubleshooting.md`
-  - `docs/architecture/overview.md`
-  - `docs/architecture/request-lifecycle.md`
-  - `docs/architecture/queues-and-backpressure.md`
-  - `docs/architecture/batching.md`
+Start at `docs/index.md`. Key pages:
+
+- `docs/get-started/quick-start.md`
+- `docs/available-models.md`
+- `docs/guides/deployment-guide.md`
+- `docs/guides/adding-models.md`
+- `docs/guides/adding-pipelines.md`
+- `docs/guides/writing-components.md`
+- `docs/guides/http-api.md`
+- `docs/guides/troubleshooting.md`
+- `docs/architecture/overview.md`
+- `docs/reference/` (generated)
 
 ## Quick Start (Kubernetes)
 
-Full walkthrough: `docs/get-started/quick-start.md`.
+Full walkthrough: `docs/guides/deployment-guide.md` to deploy, `docs/get-started/quick-start.md` to run a pipeline.
 
 ### Prerequisites
 
 - Kubernetes cluster with KubeRay operator installed
-- `kubectl` configured for the cluster
-- `helm` installed locally
+- `kubectl` and `helm`
+- The images built and an environment folder `deploy/helm/environments/<environment>/` with `values.yaml` and `secrets.yaml`
 
 ### Deploy
 
 ```bash
-helm upgrade --install <release-name> helm/rayservice -n <namespace>
+helm upgrade --install <release-name> deploy/helm -n <namespace> \
+  -f deploy/helm/environments/<environment>/values.yaml \
+  -f deploy/helm/environments/<environment>/secrets.yaml
 kubectl get rayservice <release-name> -n <namespace>
 ```
 
-Use a dedicated test release name (for example `rayservice-model-my-model`) so local testing actions do not affect a shared main deployment.
-
-### Access locally
+### Access Locally
 
 ```bash
-kubectl port-forward -n <namespace> svc/<release-name>-serve-svc 8000:8000
+kubectl port-forward -n <namespace> svc/<release-name>-control-plane 8080:8080
+export API=http://localhost:8080
 ```
 
-### Test the reference model (`BinaryClassifier`)
+### Test the Reference Pipeline (`prostate-cancer`)
 
-The reference deployment in `helm/rayservice/applications/prostate-classifier-1.yaml` exposes an app at the route prefix:
-
-- `/prostate-classifier-1`
-
-`models/binary_classifier.py` expects a **request body that is LZ4-compressed raw bytes** of a single RGB tile:
-
-- dtype: `uint8`
-- shape: `(tile_size, tile_size, 3)`
-- byte order: row-major (NumPy default)
-
-Example (Python):
+Schedule it on a slide that lies on shared storage:
 
 ```bash
-pip install numpy lz4 requests
+curl "$API/v1/pipelines"
+
+curl -X POST "$API/v1/pipelines/prostate-cancer/schedule" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: $(uuidgen)" \
+  -d '{
+        "inputs": {"slide": {"kind": "shared_path", "path": "slides/a.mrxs"}},
+        "input_access": {"kind": "shared_storage", "state": {"root": "/mnt/data"}},
+        "output_dir": "out/a"
+      }'
+
+# Poll until succeeded, failed or cancelled.
+curl "$API/v1/executions/<execution-id>"
 ```
 
-```python
-import lz4.frame
-import numpy as np
-import requests
+`root` must lie within a storage root the deployment allows. `path` and `output_dir` are relative to it.
 
-tile_size = 512  # must match RayService user_config.tile_size
-tile = np.zeros((tile_size, tile_size, 3), dtype=np.uint8)
-
-payload = lz4.frame.compress(tile.tobytes())
-
-resp = requests.post(
-  "http://localhost:8000/prostate-classifier-1/",
-  data=payload,
-  headers={"Content-Type": "application/octet-stream"},
-  timeout=60,
-)
-resp.raise_for_status()
-print(resp.json() if resp.headers.get("content-type", "").startswith("application/json") else resp.text)
-```
-
-### Clean up
+### Clean Up
 
 ```bash
 helm uninstall <release-name> -n <namespace>
 ```
 
+## Development
+
+A new model or pipeline is one YAML file in `catalog/`. Python is needed only for a missing component. See `docs/guides/development.md`.
+
+```bash
+export UV_CACHE_DIR=.cache/uv
+uv sync --all-extras --no-extra gpu --group docs
+uv run pytest
+```
+
 ## Support
 
-- **Issues:** Report bugs or request features via [GitHub Issues](https://github.com/RationAI/model-service/issues)
-- **Contact:** RationAI team at Masaryk University
+- **Issues:** [GitHub Issues](https://github.com/RationAI/model-service/issues)
+- **Contact:** RationAI team at Masaryk University, Faculty of Informatics
 
 ## License
 
-This project is licensed under the MIT License. See the `LICENSE` file for details.
-
-## Authors
-
-Developed and maintained by the RationAI team at Masaryk University, Faculty of Informatics.
+MIT. See `LICENSE`.

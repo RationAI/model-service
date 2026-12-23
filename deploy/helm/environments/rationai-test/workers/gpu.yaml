@@ -1,0 +1,81 @@
+groupName: gpu-workers
+# One is always up, so a job doesn't wait for a free MIG slice and a pod.
+replicas: 1
+minReplicas: 1
+maxReplicas: 1
+rayStartParams:
+  num-cpus: "4"
+  num-gpus: "1"
+  object-store-memory: "1073741824"
+template:
+  spec:
+    securityContext:
+      fsGroup: 1000
+      fsGroupChangePolicy: OnRootMismatch
+      runAsNonRoot: true
+      runAsUser: 1000
+      seccompProfile:
+        type: RuntimeDefault
+    containers:
+      - name: ray-worker
+        image: "{{ required "rayGpuImage.repository is required" .Values.rayGpuImage.repository }}:{{ required "rayGpuImage.tag is required" .Values.rayGpuImage.tag }}"
+        imagePullPolicy: {{ .Values.rayGpuImage.pullPolicy }}
+        resources:
+          requests:
+            cpu: 4
+            ephemeral-storage: 8Gi
+            memory: 18Gi
+            nvidia.com/mig-2g.20gb: 1
+          limits:
+            cpu: 4
+            ephemeral-storage: 40Gi
+            memory: 20Gi
+            nvidia.com/mig-2g.20gb: 1
+        env:
+          {{- include "model-service.rayEnv" . | nindent 10 }}
+          {{- include "model-service.proxyEnv" .Values.proxy.workers | trim | nindent 10 }}
+          {{- $_ := required "secrets.mlflow.username is required: the GPU workers read weights from the public MLflow with it" .Values.secrets.mlflow.username }}
+          - name: MLFLOW_TRACKING_USERNAME
+            valueFrom:
+              secretKeyRef:
+                name: {{ .Release.Name }}-mlflow
+                key: username
+          - name: MLFLOW_TRACKING_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: {{ .Release.Name }}-mlflow
+                key: token
+          - name: HF_TOKEN
+            valueFrom:
+              secretKeyRef:
+                name: {{ .Release.Name }}-huggingface
+                key: token
+          # Downloaded weights go to the node's disk while a model loads them.
+          - name: TMPDIR
+            value: /mnt/tmp
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: ["ALL"]
+          runAsUser: 1000
+        lifecycle:
+          preStop:
+            exec:
+              command: ["/bin/sh", "-c", "ray stop"]
+        volumeMounts:
+          - name: tmp
+            mountPath: /mnt/tmp
+          - name: trt-cache
+            mountPath: /mnt/cache
+          - name: hf-cache
+            mountPath: /mnt/huggingface_cache
+    volumes:
+      - name: tmp
+        emptyDir:
+          sizeLimit: 32Gi
+      - name: trt-cache
+        persistentVolumeClaim:
+          claimName: {{ .Release.Name }}-trt-cache
+      - name: hf-cache
+        persistentVolumeClaim:
+          claimName: {{ .Release.Name }}-hf-cache

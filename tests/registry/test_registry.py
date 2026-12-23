@@ -1,0 +1,77 @@
+"""The folder scan finds components by slot and name and refuses ambiguity."""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from components import Transform, slots
+from model_service.registry import Registry, RegistryError
+from tests.support.components.providers.empaia.converters.text import Text as TextIn
+from tests.support.components.providers.empaia.publishers.text import Text as TextOut
+from tests.support.components.transforms.mean_intensity import MeanIntensity
+
+
+TEST_COMPONENTS = "tests.support.components"
+
+
+def test_a_scanned_component_is_found_in_every_slot_its_kind_allows() -> None:
+    registry = Registry.scan(TEST_COMPONENTS)
+
+    assert registry.lookup(slots.STEPS, "mean_intensity") is MeanIntensity
+    assert registry.lookup(slots.POST, "mean_intensity") is MeanIntensity
+    assert registry.lookup(slots.RUNTIME, "mean_intensity") is None
+
+
+def test_names_are_unique_per_kind_not_across_kinds() -> None:
+    registry = Registry.scan(TEST_COMPONENTS)
+
+    assert registry.lookup(slots.EMPAIA_INPUTS, "text") is TextIn
+    assert registry.lookup(slots.EMPAIA_OUTPUTS, "text") is TextOut
+
+
+def refusal(package: str) -> str:
+    with pytest.raises(RegistryError) as raised:
+        Registry.scan(f"tests.support.broken_components.{package}")
+    return str(raised.value)
+
+
+def test_two_components_of_one_kind_with_one_name_fail_the_scan() -> None:
+    message = refusal("duplicate")
+
+    assert all(n in message for n in ["twin", "transforms.first", "transforms.second"])
+
+
+def test_two_components_of_one_slot_with_one_name_fail_the_scan() -> None:
+    message = refusal("shared_slot")
+
+    assert all(n in message for n in ["twin", "transforms.twin", "gathers.twin"])
+    assert "steps" in message
+
+
+def test_a_component_in_another_kinds_folder_fails_the_scan() -> None:
+    message = refusal("misplaced")
+
+    assert "transforms.stray_gather" in message and "misplaced/gathers/" in message
+
+
+def test_a_component_beside_the_kind_folders_fails_the_scan() -> None:
+    message = refusal("unfiled")
+
+    assert "unfiled.loose_transform" in message and "unfiled/transforms/" in message
+
+
+def test_a_template_copied_without_a_name_of_its_own_fails_the_scan() -> None:
+    message = refusal("unnamed")
+
+    assert "unnamed.transforms.select_class" in message and "my_component" in message
+
+
+def test_a_name_that_is_not_snake_case_fails_when_the_class_is_created() -> None:
+    with pytest.raises(TypeError, match="snake_case"):
+
+        class _Bad(Transform):
+            name = "Mean-Pool"
+
+            def __call__(self, values: np.ndarray) -> np.ndarray:
+                return values
